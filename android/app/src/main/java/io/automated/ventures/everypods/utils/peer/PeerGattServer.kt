@@ -162,10 +162,15 @@ object PeerGattServer {
         handler.post { close(reason) }
     }
 
-    /** Drops the session for a peer that was removed from the configuration. */
+    /**
+     * A peer was removed from the configuration: its link stops carrying peer traffic, but stays open "for setup
+     * only", as for any central that is not a peer. Ending it here would drop the SETUP_ACK when the removal
+     * comes from a computer's setup request on this very link: the computer then never learns the removal, and
+     * this phone shows "removal pending" for ever (seen with Windows over Bluetooth LE, 28 Nov).
+     */
     fun forget(address: String) {
         if (!threadStarted) return
-        handler.post { sessions.remove(address.uppercase())?.let { endSession(it, "peer removed") } }
+        handler.post { sessions[address.uppercase()]?.let { unready(it, "peer removed") } }
     }
 
     /** Queues one legacy packet to [address]; false if no ready session reaches it. */
