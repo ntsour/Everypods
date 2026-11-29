@@ -2386,6 +2386,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 val wornMask = (if (earDetection[6] == 0x00.toByte()) 1 else 0) or
                     (if (earDetection[7] == 0x00.toByte()) 2 else 0)
                 processEarDetectionChange(earDetection, firstOnLink = wearReportBaseline.isFirstOnLink(generation))
+                shareHolderEarState(earDetection, generation)
                 gestureHandler.post {
                     // Sensor reports can precede the engine's Connected publication.
                     // Keep current-socket evidence; action eligibility still requires Connected.
@@ -4323,8 +4324,47 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var lastSharedBattery: ByteArray? = null
     private var lastSharedBatteryAtMs = 0L
 
+    /** The peer that sent the last [PeerBatteryPacket]; its report stays valid while it holds the AirPods. */
+    @Volatile private var peerBatterySource: String? = null
+
     private fun peerReportsBudInEar(): Boolean =
-        peerBudInEar && SystemClock.elapsedRealtime() - peerBatteryAtMs < PEER_BATTERY_FRESH_MS
+        io.automated.ventures.everypods.utils.peer.PeerWearEvidence.budWorn(
+            SystemClock.elapsedRealtime(), peerBatteryAtMs, peerBudInEar, peerBatterySource,
+            CrossDevice.holders, PEER_BATTERY_FRESH_MS,
+        )
+
+    private var lastHolderEar: Pair<Boolean, Boolean>? = null
+    private var lastHolderEarGeneration = -1L
+
+    /**
+     * We hold the AirPods (their control link reported wear): tell the peers when the ear state changes, so a
+     * phone taking them over knows a bud is worn and holds its playback (see PeerWearEvidence). Connected
+     * AirPods advertise rarely, so the advert-based [sharePeerBattery] alone left that evidence minutes old.
+     * Sent only on a change, and once at the start of each control link.
+     */
+    private fun shareHolderEarState(earDetection: ByteArray, generation: Long) {
+        if (earDetection.size < 8 || !CrossDevice.isPeerConnected) return
+        // Bytes 6 and 7 are the primary and secondary bud; 0x00 = in an ear. Only "any bud in an ear" is used.
+        val ear = (earDetection[6] == 0x00.toByte()) to (earDetection[7] == 0x00.toByte())
+        if (generation == lastHolderEarGeneration && ear == lastHolderEar) return
+        lastHolderEar = ear
+        lastHolderEarGeneration = generation
+        val batteries = batteryNotification.getBattery()
+        fun level(component: Int) = batteries.firstOrNull { it.component == component }
+            ?.takeIf { it.status != BatteryStatus.DISCONNECTED }
+        val left = level(BatteryComponent.LEFT)
+        val right = level(BatteryComponent.RIGHT)
+        val case = level(BatteryComponent.CASE)
+        val packet = io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.encode(
+            io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading(
+                left?.level, right?.level, case?.level,
+                left?.status == BatteryStatus.CHARGING, right?.status == BatteryStatus.CHARGING,
+                case?.status == BatteryStatus.CHARGING,
+                ear.first, ear.second,
+            ))
+        Log.d(TAG, "Sharing our ear state with peers: ${ear.first} ${ear.second}")
+        CrossDevice.sendToConnectedPeers(packet)
+    }
 
     /** Forward our advert-derived battery to linked peers that may not receive the advert. */
     private fun sharePeerBattery(status: BLEManager.AirPodsStatus?) {
@@ -4352,6 +4392,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         Handler(Looper.getMainLooper()).post {
             peerBudInEar = reading.leftInEar || reading.rightInEar
             peerBatteryAtMs = SystemClock.elapsedRealtime()
+            peerBatterySource = source
             lastPeerReading = reading
             applyPeerBattery("received from $source")
         }
