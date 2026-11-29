@@ -1089,4 +1089,10 @@ Protocol requests: %4$d</string>
     <string name="crash_kind_anr">App not responding</string>
     <string name="crash_kind_native">Native crash</string>
     <string name="crash_kind_other">Crash</string>
+    <string name="announce_call_from">Call from %1$s</string>
+    <string name="announce_app_call_from">%1$s call from %2$s</string>
+    <string name="announce_call_unknown">Incoming call</string>
+    <string name="announce_app_call_unknown">Incoming %1$s call</string>
+    <string name="ui_announce_callers">Announce callers</string>
+    <string name="ui_announce_callers_desc">Say who\'s calling when a phone or app call rings. Works with either EveryPods notification access.</string>
 </resources>

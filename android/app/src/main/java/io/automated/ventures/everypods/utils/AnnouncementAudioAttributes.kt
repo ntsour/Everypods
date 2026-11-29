@@ -45,9 +45,21 @@ object AnnouncementAudioAttributes {
 
     @Volatile private var lastLoggedUsage: Int = -1
 
-    /** Pure selection logic, unit-tested. */
-    internal fun chooseUsage(assistantStreamMuted: Boolean, assistantStreamVolume: Int): Int =
-        if (assistantStreamMuted || assistantStreamVolume <= 0) {
+    /**
+     * Pure selection logic, unit-tested.
+     *
+     * [callAudioActive]: the phone is ringing or in a call (audio mode RINGTONE /
+     * IN_CALL / IN_COMMUNICATION). Android silences USAGE_ASSISTANT playback then
+     * (verified on Pixel 10: caller announcements reached bt_sco but were inaudible),
+     * while accessibility speech stays audible during ringing and calls (it is
+     * what TalkBack uses to read callers aloud).
+     */
+    internal fun chooseUsage(
+        assistantStreamMuted: Boolean,
+        assistantStreamVolume: Int,
+        callAudioActive: Boolean = false,
+    ): Int =
+        if (callAudioActive || assistantStreamMuted || assistantStreamVolume <= 0) {
             AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
         } else {
             AudioAttributes.USAGE_ASSISTANT
@@ -59,7 +71,11 @@ object AnnouncementAudioAttributes {
         val state = runCatching {
             am.isStreamMute(STREAM_ASSISTANT) to am.getStreamVolume(STREAM_ASSISTANT)
         }.getOrNull() ?: return AudioAttributes.USAGE_ASSISTANT
-        val usage = chooseUsage(state.first, state.second)
+        val mode = runCatching { am.mode }.getOrDefault(AudioManager.MODE_NORMAL)
+        val callAudioActive = mode == AudioManager.MODE_RINGTONE ||
+            mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION
+        val usage = chooseUsage(state.first, state.second, callAudioActive)
         if (usage != lastLoggedUsage) {
             lastLoggedUsage = usage
             if (usage == AudioAttributes.USAGE_ASSISTANT) {
@@ -67,7 +83,7 @@ object AnnouncementAudioAttributes {
             } else {
                 Log.w(
                     TAG,
-                    "Assistant stream is silent (muted=${state.first}, volume=${state.second}); " +
+                    "Call audio active=$callAudioActive or assistant stream is silent (muted=${state.first}, volume=${state.second}); " +
                         "announcements fall back to USAGE_ASSISTANCE_ACCESSIBILITY (media volume)"
                 )
             }

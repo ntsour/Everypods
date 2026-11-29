@@ -1071,4 +1071,10 @@ Protokollanfragen: %4$d</string>
     <string name="crash_kind_anr">App reagiert nicht</string>
     <string name="crash_kind_native">Nativer Absturz</string>
     <string name="crash_kind_other">Absturz</string>
+    <string name="announce_call_from">Anruf von %1$s</string>
+    <string name="announce_app_call_from">%1$s-Anruf von %2$s</string>
+    <string name="announce_call_unknown">Eingehender Anruf</string>
+    <string name="announce_app_call_unknown">Eingehender %1$s-Anruf</string>
+    <string name="ui_announce_callers">Anrufer ansagen</string>
+    <string name="ui_announce_callers_desc">Sagt an, wer anruft, wenn ein Telefon- oder App-Anruf klingelt. Funktioniert mit jedem der beiden EveryPods-Benachrichtigungszugriffe.</string>
 </resources>

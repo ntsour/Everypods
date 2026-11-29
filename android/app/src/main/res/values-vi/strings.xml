@@ -1072,4 +1072,10 @@ Yêu cầu giao thức: %4$d</string>
     <string name="crash_kind_anr">Ứng dụng không phản hồi</string>
     <string name="crash_kind_native">Sự cố gốc</string>
     <string name="crash_kind_other">Sự cố</string>
+    <string name="announce_call_from">Cuộc gọi từ %1$s</string>
+    <string name="announce_app_call_from">Cuộc gọi %1$s từ %2$s</string>
+    <string name="announce_call_unknown">Cuộc gọi đến</string>
+    <string name="announce_app_call_unknown">Cuộc gọi %1$s đến</string>
+    <string name="ui_announce_callers">Thông báo người gọi</string>
+    <string name="ui_announce_callers_desc">Đọc tên người gọi khi có cuộc gọi điện thoại hoặc ứng dụng. Hoạt động với một trong hai quyền truy cập thông báo của EveryPods.</string>
 </resources>

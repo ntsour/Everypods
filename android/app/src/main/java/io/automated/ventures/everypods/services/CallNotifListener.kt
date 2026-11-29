@@ -657,14 +657,103 @@ class CallNotifListener : NotificationListenerService() {
         // Re-scan currently posted notifications so we pick up an in-progress call.
         clearSnapshots()
         try {
-            activeNotifications?.forEach { handle(it) }
+            activeNotifications?.forEach {
+                if (io.automated.ventures.everypods.BuildConfig.DEBUG) dumpCallNotificationExtras(it)
+                announceCaller(it)
+                handle(it)
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "scan active notifications failed: ${t.message}")
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (io.automated.ventures.everypods.BuildConfig.DEBUG) dumpCallNotificationExtras(sbn)
+        announceCaller(sbn)
         handle(sbn)
+    }
+
+    private fun announceCaller(sbn: StatusBarNotification) {
+        try {
+            io.automated.ventures.everypods.utils.CallerAnnouncer.onNotificationPosted(
+                applicationContext,
+                sbn,
+                io.automated.ventures.everypods.utils.CallerAnnouncer.rankingMatches(this, sbn),
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "announceCaller failed: ${t.message}")
+        }
+    }
+
+    /**
+     * DEBUG BUILDS ONLY. Dumps every extra of any call notification (any package,
+     * dialers included) so we can check what caller info is exposed — in particular
+     * whether EXTRA_CALL_PERSON carries the contact name. Logs caller names and
+     * numbers, so it must never run in release builds.
+     *
+     *   adb logcat -s CallExtrasDump
+     */
+    private fun dumpCallNotificationExtras(sbn: StatusBarNotification) {
+        try {
+            val n = sbn.notification ?: return
+            val extras = n.extras ?: return
+            val template = extras.getString(Notification.EXTRA_TEMPLATE)
+            val isCall = n.category == Notification.CATEGORY_CALL ||
+                extras.containsKey(Notification.EXTRA_CALL_TYPE) ||
+                template?.endsWith("\$CallStyle") == true
+            if (!isCall) return
+            val tag = "CallExtrasDump"
+            val callType = extras.getInt(Notification.EXTRA_CALL_TYPE, 0)
+            val callTypeName = when (callType) {
+                Notification.CallStyle.CALL_TYPE_INCOMING -> "INCOMING"
+                Notification.CallStyle.CALL_TYPE_ONGOING -> "ONGOING"
+                Notification.CallStyle.CALL_TYPE_SCREENING -> "SCREENING"
+                0 -> "none"
+                else -> "unknown($callType)"
+            }
+            Log.d(tag, "──── ${sbn.packageName} key=${sbn.key} id=${sbn.id} tag=${sbn.tag}")
+            Log.d(
+                tag,
+                "category=${n.category} template=$template callType=$callTypeName " +
+                    "channel=${n.channelId} ongoing=${n.flags and Notification.FLAG_ONGOING_EVENT != 0} " +
+                    "fgs=${n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0} " +
+                    "fullScreenIntent=${n.fullScreenIntent != null} visibility=${n.visibility} " +
+                    "publicVersion=${n.publicVersion != null} actions=${n.actions?.size ?: 0} " +
+                    "user=${sbn.user}"
+            )
+            n.actions?.forEachIndexed { i, a -> Log.d(tag, "  action[$i] title=\"${a.title}\"") }
+            dumpBundle(tag, extras, "  ")
+            Log.d(tag, "──── end ${sbn.packageName}")
+        } catch (t: Throwable) {
+            Log.w("CallExtrasDump", "dump failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun dumpBundle(tag: String, bundle: android.os.Bundle, indent: String, depth: Int = 0) {
+        for (key in bundle.keySet().sorted()) {
+            @Suppress("DEPRECATION")
+            val value = try { bundle.get(key) } catch (t: Throwable) { "<unreadable: ${t.javaClass.simpleName}>" }
+            Log.d(tag, "$indent$key = ${describeExtra(value)}")
+            if (value is android.os.Bundle && depth < 2) dumpBundle(tag, value, "$indent  ", depth + 1)
+        }
+    }
+
+    private fun describeExtra(value: Any?): String = when (value) {
+        null -> "null"
+        is android.app.Person ->
+            "Person(name=\"${value.name}\", uri=${value.uri}, key=${value.key}, " +
+                "important=${value.isImportant}, bot=${value.isBot}, icon=${value.icon != null})"
+        is CharSequence -> "\"$value\" (${value.javaClass.simpleName})"
+        is PendingIntent -> "PendingIntent(creator=${value.creatorPackage})"
+        is Icon -> "Icon(type=${value.type})"
+        is android.graphics.Bitmap -> "Bitmap(${value.width}x${value.height})"
+        is android.os.Bundle -> "Bundle(${value.size()} keys)"
+        is Array<*> -> value.joinToString(prefix = "[", postfix = "]") { describeExtra(it) }
+        is IntArray -> value.contentToString()
+        is LongArray -> value.contentToString()
+        is BooleanArray -> value.contentToString()
+        is List<*> -> value.joinToString(prefix = "List[", postfix = "]") { describeExtra(it) }
+        else -> "$value (${value.javaClass.simpleName})"
     }
 
     override fun onListenerDisconnected() {
@@ -674,6 +763,7 @@ class CallNotifListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        io.automated.ventures.everypods.utils.CallerAnnouncer.onNotificationRemoved(sbn)
         if (sbn.packageName !in WATCHED_PACKAGES) return
         Log.d(TAG, "Call notification removed; releasing snapshot")
         publishSnapshot(sbn.key, null)

@@ -1037,4 +1037,10 @@
     <string name="crash_kind_anr">Η εφαρμογή δεν αποκρίνεται</string>
     <string name="crash_kind_native">Εγγενές σφάλμα</string>
     <string name="crash_kind_other">Σφάλμα</string>
+    <string name="announce_call_from">Κλήση από %1$s</string>
+    <string name="announce_app_call_from">Κλήση %1$s από %2$s</string>
+    <string name="announce_call_unknown">Εισερχόμενη κλήση</string>
+    <string name="announce_app_call_unknown">Εισερχόμενη κλήση %1$s</string>
+    <string name="ui_announce_callers">Ανακοίνωση καλούντος</string>
+    <string name="ui_announce_callers_desc">Λέει ποιος καλεί όταν χτυπά μια κλήση τηλεφώνου ή εφαρμογής. Λειτουργεί με οποιαδήποτε από τις δύο προσβάσεις ειδοποιήσεων του EveryPods.</string>
 </resources>

@@ -31,13 +31,15 @@ import io.automated.ventures.everypods.services.ServiceManager
  * Single source of truth for the NotificationAnnouncements feature's
  * SharedPreferences keys, defaults, and language-string lookup.
  *
- * Used by [TtsEngine], [CallAnnouncer], the announcement service, and the
+ * Used by [TtsEngine], [CallerAnnouncer], the announcement service, and the
  * settings screen, so all of them agree on key names and defaults.
  */
 object AnnouncementPrefs {
     private const val TAG = "AnnouncementPrefs"
 
     const val KEY_ENABLED = "announce_enabled"
+    /** Speak the caller of incoming phone/VoIP calls. Independent of the master switch. */
+    const val KEY_ANNOUNCE_CALLERS = "announce_callers"
     const val KEY_ONLY_IN_EAR = "announce_only_in_ear"
     /** 1.0.4: also announce on non-AirPods Bluetooth outputs (car, speakers). Default off. */
     const val KEY_ANNOUNCE_ON_OTHER_BT = "announce_on_other_bluetooth"
@@ -77,6 +79,9 @@ object AnnouncementPrefs {
 
     fun isEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_ENABLED, true)
+
+    fun announceCallers(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_ANNOUNCE_CALLERS, true)
 
     fun onlyInEar(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_ONLY_IN_EAR, false)

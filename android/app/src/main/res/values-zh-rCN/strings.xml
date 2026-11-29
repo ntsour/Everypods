@@ -1071,4 +1071,10 @@
     <string name="crash_kind_anr">应用无响应</string>
     <string name="crash_kind_native">原生崩溃</string>
     <string name="crash_kind_other">崩溃</string>
+    <string name="announce_call_from">来电：%1$s</string>
+    <string name="announce_app_call_from">%1$s来电：%2$s</string>
+    <string name="announce_call_unknown">来电</string>
+    <string name="announce_app_call_unknown">%1$s来电</string>
+    <string name="ui_announce_callers">播报来电者</string>
+    <string name="ui_announce_callers_desc">电话或应用来电响铃时，播报来电者。使用任一 EveryPods 通知使用权均可。</string>
 </resources>
