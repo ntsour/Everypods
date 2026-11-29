@@ -7283,12 +7283,18 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     val headGestureLog = _headGestureLog.asStateFlow()
     private val _headGestureTesting = kotlinx.coroutines.flow.MutableStateFlow(false)
     val headGestureTesting = _headGestureTesting.asStateFlow()
+    private val GESTURE_TICK_FAST_MS = 250L
+    private val GESTURE_TICK_IDLE_MS = 5_000L
     private var gestureControllerRunning = false
     private val gestureTick = object : Runnable {
         override fun run() {
             if (!gestureControllerRunning) return
             reconcileHeadGestures()
-            gestureHandler.postDelayed(this, 250)
+            // Fast only while gestures can happen here. Otherwise the events that matter (connection, audio mode,
+            // calls, wear) reconcile on their own, and polling at 4 Hz cost several binder calls on the main thread
+            // all day (the Xiaomi Pad, 29 Nov: ~5,000 audio-mode reads in two hours without the AirPods).
+            val fast = isConnected() || diagnosticTrackingRequested || gestureTesting
+            gestureHandler.postDelayed(this, if (fast) GESTURE_TICK_FAST_MS else GESTURE_TICK_IDLE_MS)
         }
     }
 
