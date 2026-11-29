@@ -5511,6 +5511,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 PlaybackHold.onA2dpConnecting(bluetoothDevice.address)
                             } else if (connectionState == BluetoothProfile.STATE_CONNECTED) {
                                 PlaybackHold.onA2dpConnected(bluetoothDevice.address)
+                            } else if (connectionState == BluetoothProfile.STATE_DISCONNECTED) {
+                                PlaybackHold.onA2dpDisconnected(bluetoothDevice.address)
                             }
                         } else {
                             // Headset (HFP) transitions drive the call-status phases.

@@ -43,6 +43,31 @@ enum class HoldPhase { REQUESTING_RELEASE, CONNECTING, ROUTING, CONNECTED, FAILE
  */
 enum class HoldKind { MEDIA, CALL }
 
+/**
+ * What an attempt's timeout does while Android is still connecting the AirPods' media profile. Android's first
+ * connect can take ~21.5 s before it fails or succeeds (29 Nov: the AirPods answered the page 160 ms after
+ * leaving the PC, link setup stalled, CONNECTION_TIMEOUT after 21.5 s, and the stack's next try connected in
+ * 90 ms). The hold gave up at 10 s, in the middle of a connect that then worked.
+ */
+object HoldConnectWait {
+    /** An attempt whose profile is still connecting may run this long in all. */
+    const val CONNECTING_CAP_MS = 25_000L
+
+    /**
+     * At the attempt's normal timeout: how much longer to wait (ms), or null to fail now. [profileConnecting]: the
+     * media profile last reported STATE_CONNECTING for our device in this attempt.
+     */
+    fun extraWait(nowMs: Long, attemptStartedAtMs: Long, profileConnecting: Boolean): Long? {
+        if (!profileConnecting) return null
+        val left = attemptStartedAtMs + CONNECTING_CAP_MS - nowMs
+        return if (left > 0) left else null
+    }
+
+    /** The profile went back to disconnected: past the normal budget, the slow connect failed (end it now). */
+    fun failedSlowConnect(nowMs: Long, attemptStartedAtMs: Long, attemptTimeoutMs: Long): Boolean =
+        nowMs >= attemptStartedAtMs + attemptTimeoutMs
+}
+
 data class HoldStatus(
     val phase: HoldPhase,
     val deviceName: String,
@@ -222,6 +247,7 @@ object PlaybackHold {
         focusRequest = req
         mac = deviceMac
         kind = HoldKind.MEDIA
+        profileConnecting = false
         active = true
         releasedAtUptime = 0L
         holdToken++
@@ -236,20 +262,46 @@ object PlaybackHold {
         startMute(am)
     }
 
-    /** A2DP profile reported STATE_CONNECTING for our MAC. */
     private var headsetConnected = false
+    /** The media profile reported STATE_CONNECTING for our MAC and has not settled since (see [HoldConnectWait]). */
+    private var profileConnecting = false
 
+    /** A2DP profile reported STATE_CONNECTING for our MAC. */
     fun onA2dpConnecting(deviceMac: String) = onMain {
         if (!active || !deviceMac.equals(mac, true)) return@onMain
+        profileConnecting = true
         if (current?.phase == HoldPhase.REQUESTING_RELEASE) {
             Log.d(TAG, "A2DP connecting → CONNECTING")
             setPhase(HoldPhase.CONNECTING)
         }
     }
 
+    /**
+     * A2DP profile reported STATE_DISCONNECTED for our MAC. While the hold waits past its normal budget for a slow
+     * connect (see [HoldConnectWait]), this is that connect failing: the first time, retry at once (the stack's
+     * next try connected in 90 ms on 29 Nov); after that, show the failure.
+     */
+    fun onA2dpDisconnected(deviceMac: String) = onMain {
+        if (!active || !deviceMac.equals(mac, true)) return@onMain
+        val wasConnecting = profileConnecting
+        profileConnecting = false
+        val s = current ?: return@onMain
+        if (!wasConnecting || s.phase != HoldPhase.CONNECTING) return@onMain
+        val now = SystemClock.uptimeMillis()
+        if (!HoldConnectWait.failedSlowConnect(now, s.attemptStartedAtMs, ATTEMPT_TIMEOUT_MS)) return@onMain
+        Log.w(TAG, "attempt ${s.attempt}: Bluetooth connect failed after ${now - s.attemptStartedAtMs}ms")
+        handler.removeCallbacks(attemptTimeout)
+        attemptTimeout.run()
+        if (s.attempt == 1 && current?.phase == HoldPhase.FAILED) {
+            Log.d(TAG, "retrying once at once")
+            retry()
+        }
+    }
+
     /** A2DP profile reported STATE_CONNECTED for our MAC. */
     fun onA2dpConnected(deviceMac: String) = onMain {
         if (!active || !deviceMac.equals(mac, true)) return@onMain
+        profileConnecting = false
         if (kind == HoldKind.CALL) {
             // Media link up; the call link (HFP) usually follows a few seconds later.
             val p = current?.phase
@@ -281,6 +333,7 @@ object PlaybackHold {
         mac = deviceMac
         kind = HoldKind.CALL
         headsetConnected = false
+        profileConnecting = false
         active = true
         holdToken++
         val phase = if (CrossDevice.isPeerConnected) HoldPhase.REQUESTING_RELEASE else HoldPhase.CONNECTING
@@ -448,10 +501,21 @@ object PlaybackHold {
         }, CONNECTED_LINGER_MS)
     }
 
-    private val attemptTimeout = Runnable {
+    private val attemptTimeout: Runnable = Runnable {
         if (!active) return@Runnable
         val s = current ?: return@Runnable
         if (s.phase == HoldPhase.CONNECTED || s.phase == HoldPhase.FAILED) return@Runnable
+        if (s.phase == HoldPhase.CONNECTING) {
+            val wait = HoldConnectWait.extraWait(SystemClock.uptimeMillis(), s.attemptStartedAtMs, profileConnecting)
+            if (wait != null) {
+                Log.d(TAG, "attempt ${s.attempt}: Bluetooth still connecting; waiting up to ${wait}ms more")
+                // The overlay's progress runs to the new end.
+                current = s.copy(attemptTimeoutMs = HoldConnectWait.CONNECTING_CAP_MS)
+                publish(current)
+                handler.postDelayed(attemptTimeout, wait)
+                return@Runnable
+            }
+        }
         Log.w(TAG, "attempt ${s.attempt} timed out in ${s.phase} → FAILED (still holding)")
         handler.removeCallbacks(routePoll)
         // FAILED is a hold-ending path for the mute, too.
@@ -506,6 +570,7 @@ object PlaybackHold {
         cancelAllTimers()
         active = false
         headsetConnected = false
+        profileConnecting = false
         kind = HoldKind.MEDIA
         clearStatusNow()
     }
