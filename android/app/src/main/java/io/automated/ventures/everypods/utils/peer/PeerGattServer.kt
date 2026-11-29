@@ -121,10 +121,8 @@ object PeerGattServer {
     private var server: BluetoothGattServer? = null
     private var tx: BluetoothGattCharacteristic? = null
     private var service: BluetoothGattService? = null
-    /** Centrals that reached ready since the server was opened: their handles are current. */
-    private val freshCentrals = HashSet<String>()
-    /** Centrals already nudged since the server was opened (one nudge each). */
-    private val nudgedCentrals = HashSet<String>()
+    /** Which centrals have current handles, and which may be nudged (see [CentralFreshness]). */
+    private val freshness = CentralFreshness()
     private var lastNudgeMs = 0L
     /** True while a nudge's re-add is pending: onServiceAdded must not restart advertising. */
     private var readding = false
@@ -227,8 +225,7 @@ object PeerGattServer {
         running = true
         advertiseRetries = 0
         advertiseGivenUp = false
-        freshCentrals.clear()
-        nudgedCentrals.clear()
+        freshness.reset()
         readding = false
         if (!s.addService(svc)) {
             Log.w(TAG, "addService refused")
@@ -267,11 +264,11 @@ object PeerGattServer {
      * centrals connected at that moment; a bonded central that reconnects later keeps its cached handles (the Mac
      * then writes HELLO into another app's attributes; Windows fails discovery with 0x80070016). Removing and
      * re-adding the service while this central is connected makes the stack indicate Service Changed to it, and it
-     * rediscovers. Once per central per server lifetime, at most every [NUDGE_MIN_INTERVAL_MS].
+     * rediscovers. Once per central per re-add ([CentralFreshness]), at most every [NUDGE_MIN_INTERVAL_MS].
      */
     private fun nudgeStaleCentral(address: String, session: Session) {
         if (!running || sessions[address] !== session || session.ready) return
-        if (address in freshCentrals || address in nudgedCentrals || !allowed(address)) return
+        if (!freshness.mayNudge(address) || !allowed(address)) return
         // This phone is the central on links it dials itself (to another phone); that peer never subscribes here.
         if (PeerGattClient.isTarget(address)) return
         val now = SystemClock.elapsedRealtime()
@@ -281,10 +278,10 @@ object PeerGattServer {
         }
         val s = server ?: return
         val old = service ?: return
-        nudgedCentrals.add(address)
         lastNudgeMs = now
-        // Connected centrals get this Service Changed; one that is away now will have stale handles next time.
-        freshCentrals.retainAll(sessions.keys)
+        // Every central's handles move. One that gets the Service Changed rediscovers and subscribes again (fresh);
+        // one that misses it (away, or dropping right now) is nudged when it next connects without subscribing.
+        freshness.nudging(address)
         Log.d(TAG, "[$address] connected ${STALE_CHECK_MS / 1000} s without subscribing (stale handles?); " +
             "re-adding the service so it gets Service Changed")
         val (svc, txChar) = buildService()
@@ -477,7 +474,6 @@ object PeerGattServer {
         session.ready = true
         session.lastKeepAliveMs = SystemClock.elapsedRealtime()
         readyAddresses.add(session.address)
-        freshCentrals.add(session.address)
         Log.d(TAG, "[${session.address}] link ready with '${hello.name}' (${hello.installationId.take(8)})")
         deliver { onSessionReady(session.address, hello) }
         updateAdvertisingRate()
@@ -608,7 +604,7 @@ object PeerGattServer {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     if (allowed(key)) {
                         val session = sessionFor(device)
-                        if (key !in freshCentrals && key !in nudgedCentrals) {
+                        if (freshness.mayNudge(key)) {
                             handler.postDelayed({ nudgeStaleCentral(key, session) }, STALE_CHECK_MS)
                         }
                     }
@@ -644,6 +640,7 @@ object PeerGattServer {
                     session.decoder.reset()
                     session.subscribed = true
                     sessionSubscribed[session.address] = true
+                    freshness.subscribed(session.address)
                     session.lastHeardMs = SystemClock.elapsedRealtime()
                     listener?.let { enqueue(session, PeerGattRecords.encodeHello(it.localHello())) }
                     maybeReady(session)
