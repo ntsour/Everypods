@@ -1072,4 +1072,10 @@ Requêtes du protocole : %4$d</string>
     <string name="crash_kind_anr">L\'app ne répond pas</string>
     <string name="crash_kind_native">Plantage natif</string>
     <string name="crash_kind_other">Plantage</string>
+    <string name="announce_call_from">Appel de %1$s</string>
+    <string name="announce_app_call_from">Appel %1$s de %2$s</string>
+    <string name="announce_call_unknown">Appel entrant</string>
+    <string name="announce_app_call_unknown">Appel %1$s entrant</string>
+    <string name="ui_announce_callers">Annoncer l\'appelant</string>
+    <string name="ui_announce_callers_desc">Annonce qui appelle quand un appel téléphonique ou d\'application sonne. Fonctionne avec l\'un ou l\'autre des accès aux notifications d\'EveryPods.</string>
 </resources>

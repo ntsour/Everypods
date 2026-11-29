@@ -1072,4 +1072,10 @@ Pedidos do protocolo: %4$d</string>
     <string name="crash_kind_anr">A app não responde</string>
     <string name="crash_kind_native">Falha nativa</string>
     <string name="crash_kind_other">Falha</string>
+    <string name="announce_call_from">Chamada de %1$s</string>
+    <string name="announce_app_call_from">Chamada de %1$s de %2$s</string>
+    <string name="announce_call_unknown">Chamada recebida</string>
+    <string name="announce_app_call_unknown">Chamada recebida de %1$s</string>
+    <string name="ui_announce_callers">Anunciar quem liga</string>
+    <string name="ui_announce_callers_desc">Diz quem está ligando quando uma chamada do telefone ou de um app toca. Funciona com qualquer um dos dois acessos a notificações do EveryPods.</string>
 </resources>

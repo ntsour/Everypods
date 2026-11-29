@@ -1072,4 +1072,10 @@
     <string name="crash_kind_anr">Застосунок не відповідає</string>
     <string name="crash_kind_native">Нативний збій</string>
     <string name="crash_kind_other">Збій</string>
+    <string name="announce_call_from">Дзвінок від %1$s</string>
+    <string name="announce_app_call_from">Дзвінок %1$s від %2$s</string>
+    <string name="announce_call_unknown">Вхідний дзвінок</string>
+    <string name="announce_app_call_unknown">Вхідний дзвінок %1$s</string>
+    <string name="ui_announce_callers">Оголошувати абонента</string>
+    <string name="ui_announce_callers_desc">Називає, хто телефонує, коли дзвонить телефон або застосунок. Працює з будь-яким із двох доступів EveryPods до сповіщень.</string>
 </resources>

@@ -1072,4 +1072,10 @@
     <string name="crash_kind_anr">應用程式沒有回應</string>
     <string name="crash_kind_native">原生當機</string>
     <string name="crash_kind_other">當機</string>
+    <string name="announce_call_from">來電：%1$s</string>
+    <string name="announce_app_call_from">%1$s來電：%2$s</string>
+    <string name="announce_call_unknown">來電</string>
+    <string name="announce_app_call_unknown">%1$s來電</string>
+    <string name="ui_announce_callers">播報來電者</string>
+    <string name="ui_announce_callers_desc">電話或應用程式來電響鈴時，播報來電者。使用任一 EveryPods 通知存取權均可。</string>
 </resources>

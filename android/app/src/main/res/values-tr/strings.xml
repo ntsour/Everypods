@@ -1072,4 +1072,10 @@ Protokol istekleri: %4$d</string>
     <string name="crash_kind_anr">Uygulama yanıt vermiyor</string>
     <string name="crash_kind_native">Yerel çökme</string>
     <string name="crash_kind_other">Çökme</string>
+    <string name="announce_call_from">%1$s arıyor</string>
+    <string name="announce_app_call_from">%1$s araması: %2$s</string>
+    <string name="announce_call_unknown">Gelen arama</string>
+    <string name="announce_app_call_unknown">Gelen %1$s araması</string>
+    <string name="ui_announce_callers">Arayanı duyur</string>
+    <string name="ui_announce_callers_desc">Bir telefon veya uygulama araması çaldığında kimin aradığını söyler. EveryPods\'un iki bildirim erişiminden herhangi biriyle çalışır.</string>
 </resources>

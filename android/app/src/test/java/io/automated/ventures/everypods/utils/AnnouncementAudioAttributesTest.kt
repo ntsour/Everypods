@@ -81,4 +81,16 @@ class AnnouncementAudioAttributesTest {
         assertFalse(AnnouncementAudioAttributes.isAnnouncementSpeech(
             AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY, AudioAttributes.CONTENT_TYPE_SONIFICATION))
     }
+
+    @Test
+    fun ringingOrInCallUsesAccessibilityEvenWhenAssistantStreamIsAudible() {
+        assertEquals(
+            AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY,
+            AnnouncementAudioAttributes.chooseUsage(
+                assistantStreamMuted = false,
+                assistantStreamVolume = 14,
+                callAudioActive = true,
+            )
+        )
+    }
 }

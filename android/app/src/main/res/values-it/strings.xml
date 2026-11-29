@@ -1072,4 +1072,10 @@ Richieste protocollo: %4$d</string>
     <string name="crash_kind_anr">L\'app non risponde</string>
     <string name="crash_kind_native">Arresto anomalo nativo</string>
     <string name="crash_kind_other">Arresto anomalo</string>
+    <string name="announce_call_from">Chiamata da %1$s</string>
+    <string name="announce_app_call_from">Chiamata %1$s da %2$s</string>
+    <string name="announce_call_unknown">Chiamata in arrivo</string>
+    <string name="announce_app_call_unknown">Chiamata %1$s in arrivo</string>
+    <string name="ui_announce_callers">Annuncia chi chiama</string>
+    <string name="ui_announce_callers_desc">Dice chi sta chiamando quando squilla una chiamata del telefono o di un\'app. Funziona con uno qualsiasi dei due accessi alle notifiche di EveryPods.</string>
 </resources>

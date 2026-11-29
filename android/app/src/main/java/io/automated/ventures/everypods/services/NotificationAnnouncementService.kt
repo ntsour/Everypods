@@ -33,6 +33,8 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import io.automated.ventures.everypods.utils.AnnouncementPrefs
 import io.automated.ventures.everypods.utils.AnnouncementCoordinator
+import io.automated.ventures.everypods.utils.CallerAnnouncement
+import io.automated.ventures.everypods.utils.CallerAnnouncer
 import io.automated.ventures.everypods.utils.ElevenLabsEngine
 import io.automated.ventures.everypods.utils.TtsEngine
 
@@ -128,10 +130,32 @@ class NotificationAnnouncementService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName !in IGNORED_PACKAGES) {
+            try {
+                CallerAnnouncer.onNotificationPosted(
+                    applicationContext, sbn, CallerAnnouncer.rankingMatches(this, sbn)
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "CallerAnnouncer failed: ${t.message}")
+            }
+            // Never speak an incoming call twice (caller announcement + generic notification).
+            if (AnnouncementPrefs.announceCallers(applicationContext) && isIncomingCall(sbn)) return
+        }
         if (!shouldAnnounce(sbn)) return
         val text = buildAnnouncement(sbn) ?: return
         if (isDuplicateAnnouncement(sbn, text)) return
         announceText(text)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.packageName in IGNORED_PACKAGES) return
+        CallerAnnouncer.onNotificationRemoved(sbn)
+    }
+
+    private fun isIncomingCall(sbn: StatusBarNotification): Boolean = try {
+        sbn.notification?.let { CallerAnnouncement.isIncomingCall(CallerAnnouncement.infoFrom(it)) } == true
+    } catch (_: Throwable) {
+        false
     }
 
     private fun isMediaStyleNotification(n: Notification): Boolean {

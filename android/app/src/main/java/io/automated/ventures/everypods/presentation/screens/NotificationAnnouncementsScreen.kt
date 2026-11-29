@@ -107,6 +107,7 @@ fun NotificationAnnouncementsScreen(navController: NavController, target: String
     }
 
     var enabled by remember { mutableStateOf(prefs.getBoolean(AnnouncementPrefs.KEY_ENABLED, true)) }
+    var announceCallers by remember { mutableStateOf(AnnouncementPrefs.announceCallers(context)) }
     var skipDuringCall by remember { mutableStateOf(AnnouncementPrefs.skipDuringCall(context)) }
     var skipDuringMedia by remember { mutableStateOf(AnnouncementPrefs.skipDuringMedia(context)) }
     var onlyInEar by remember { mutableStateOf(prefs.getBoolean(AnnouncementPrefs.KEY_ONLY_IN_EAR, false)) }
@@ -214,6 +215,17 @@ fun NotificationAnnouncementsScreen(navController: NavController, target: String
                     onCheckedChange = {
                         enabled = it
                         prefs.edit().putBoolean(AnnouncementPrefs.KEY_ENABLED, it).apply()
+                    }
+                )
+                HorizontalDivider(thickness = 1.dp, color = Color(0x40888888), modifier = Modifier.padding(horizontal = 12.dp))
+                StyledToggle(
+                    label = stringResource(R.string.ui_announce_callers),
+                    description = stringResource(R.string.ui_announce_callers_desc),
+                    checked = announceCallers,
+                    independent = false,
+                    onCheckedChange = {
+                        announceCallers = it
+                        prefs.edit().putBoolean(AnnouncementPrefs.KEY_ANNOUNCE_CALLERS, it).apply()
                     }
                 )
                 HorizontalDivider(thickness = 1.dp, color = Color(0x40888888), modifier = Modifier.padding(horizontal = 12.dp))
