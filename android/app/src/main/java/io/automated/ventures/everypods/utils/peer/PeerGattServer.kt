@@ -23,6 +23,7 @@ import android.os.HandlerThread
 import android.os.ParcelUuid
 import android.os.SystemClock
 import android.util.Log
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -67,7 +68,14 @@ object PeerGattServer {
 
     private const val TICK_MS = 1_000L
     private const val NOTIFY_TIMEOUT_MS = 2_000L
-    private const val IDLE_UNREADY_MS = 30_000L
+    /**
+     * A ready central quiet this long is sent a PING (the computers and phones answer with PONG). Usually our own
+     * legacy keep-alive ([KEEPALIVE_MS]) draws the central's only traffic, and on a slow phone it runs late: the
+     * Xiaomi Pad's came 25-35 s apart and the link was dropped as silent (29 Nov).
+     */
+    private const val PROBE_AFTER_MS = 25_000L
+    /** A ready central that sent nothing this long, PING included, is gone: the link is ended and disconnected. */
+    private const val IDLE_UNREADY_MS = 45_000L
     private const val KEEPALIVE_MS = 20_000L
     private const val ADVERTISE_RETRY_BASE_MS = 2_000L
     private const val ADVERTISE_RETRY_MAX_MS = 30_000L
@@ -104,6 +112,9 @@ object PeerGattServer {
         var ready = false
         var lastHeardMs = SystemClock.elapsedRealtime()
         var lastKeepAliveMs = SystemClock.elapsedRealtime()
+        /** When we last sent a silence probe; 0 = none since we last heard from the central. */
+        var lastProbeMs = 0L
+        var probeSequence = 0
         var refusedNotifies = 0
     }
 
@@ -171,6 +182,17 @@ object PeerGattServer {
     fun forget(address: String) {
         if (!threadStarted) return
         handler.post { sessions[address.uppercase()]?.let { unready(it, "peer removed") } }
+    }
+
+    /** Drops our GATT connection from [address] (handler thread), so a central we gave up on learns it at once. */
+    private fun disconnect(address: String) {
+        val s = server ?: return
+        val device = context?.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(address) ?: return
+        try {
+            s.cancelConnection(device)
+        } catch (e: Exception) {
+            Log.w(TAG, "[$address] disconnect failed: ${e.message}")
+        }
     }
 
     /** Queues one legacy packet to [address]; false if no ready session reaches it. */
@@ -532,6 +554,7 @@ object PeerGattServer {
             return
         }
         session.lastHeardMs = SystemClock.elapsedRealtime()
+        session.lastProbeMs = 0L
         for (record in records) when (record.type) {
             PeerGattRecords.HELLO -> {
                 val hello = try { PeerGattRecords.parseHello(record.payload) } catch (e: PeerGattRecords.ProtocolException) {
@@ -579,6 +602,16 @@ object PeerGattServer {
                 if (session.outbox.expireInFlight(now, NOTIFY_TIMEOUT_MS)) pump(session)
                 if (session.ready && now - session.lastHeardMs > IDLE_UNREADY_MS) {
                     unready(session, "silent for ${IDLE_UNREADY_MS / 1000} s")
+                    // Say so: kept connected, the central keeps writing into a link we ignore until its own
+                    // probes fail (~45 s on Windows). Disconnected, it reconnects within seconds.
+                    disconnect(session.address)
+                    continue
+                }
+                if (session.ready && session.lastProbeMs == 0L && now - session.lastHeardMs >= PROBE_AFTER_MS) {
+                    session.lastProbeMs = now
+                    session.probeSequence += 1
+                    val seq = ByteBuffer.allocate(4).putInt(session.probeSequence).array()
+                    enqueue(session, PeerGattRecords.encode(PeerGattRecords.PING, seq))
                 }
                 if (session.ready && now - session.lastKeepAliveMs >= KEEPALIVE_MS) {
                     session.lastKeepAliveMs = now
