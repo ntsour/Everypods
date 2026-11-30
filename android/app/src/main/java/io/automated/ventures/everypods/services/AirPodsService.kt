@@ -2603,12 +2603,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             override fun onProximityKeysReceived(proximityKeys: ByteArray) {
                 val keys = aacpManager.parseProximityKeysResponse(proximityKeys)
                 Log.d("AirPodsParser", "Proximity keys: $keys")
-                sharedPreferences.edit {
+                sharedPreferences.edit(commit = true) {
                     for (key in keys) {
-                        Log.d("AirPodsParser", "Proximity key: ${key.key.name} = ${key.value}")
+                        Log.d("AirPodsParser", "Proximity key: ${key.key.name} (${key.value.size} bytes)")
                         putString(key.key.name, Base64.encode(key.value))
                     }
                 }
+                // Computers count only our AirPods' beacons once they have the keys.
+                CrossDevice.shareAirPodsKeys()
             }
 
             override fun onStemPressReceived(stemPress: ByteArray) {
