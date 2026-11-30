@@ -1294,6 +1294,35 @@ object CrossDevice {
 
     private fun isLinkedOverGatt(mac: String): Boolean = PeerGattServer.isReady(mac) || isAuthorizedGattClientLink(mac)
 
+    /**
+     * Sends the AirPods' keys (IRK, encryption key) to authorized computer peers, so they count only our AirPods'
+     * beacons ([io.automated.ventures.everypods.utils.peer.AirPodsKeysPacket]). With [onlyTo], to that peer only
+     * (it just linked); otherwise to every linked computer (the keys changed). Phones read their own keys.
+     */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun shareAirPodsKeys(onlyTo: String? = null) {
+        val ctx = gattContext ?: ServiceManager.getService()?.applicationContext ?: return
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        fun key(type: io.automated.ventures.everypods.bluetooth.AACPManager.Companion.ProximityKeyType) =
+            prefs.getString(type.name, null)?.let { runCatching { kotlin.io.encoding.Base64.decode(it) }.getOrNull() }
+        val packet = io.automated.ventures.everypods.utils.peer.AirPodsKeysPacket.encode(
+            io.automated.ventures.everypods.utils.peer.AirPodsKeysPacket.Keys(
+                key(io.automated.ventures.everypods.bluetooth.AACPManager.Companion.ProximityKeyType.IRK),
+                key(io.automated.ventures.everypods.bluetooth.AACPManager.Companion.ProximityKeyType.ENC_KEY),
+            )) ?: return
+        val connections = io.automated.ventures.everypods.relay.DeviceConnectionStore(ctx)
+        val targets = (onlyTo?.let { listOf(it) } ?: configuredPeers.toList())
+            .filter { mac ->
+                configuredPeers.any { it.equals(mac, ignoreCase = true) } && isConnectedTo(mac) &&
+                    connections.coordinationAuthorized(mac) && isComputerPeer(adapter, mac)
+            }
+        for (mac in targets) {
+            sendTo(mac, packet)
+            Log.d(TAG, "[$mac] sent the AirPods' keys")  // never the bytes
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun isComputerPeer(adapter: android.bluetooth.BluetoothAdapter, mac: String): Boolean = runCatching {
         adapter.getRemoteDevice(mac).bluetoothClass?.majorDeviceClass ==
@@ -1389,6 +1418,7 @@ object CrossDevice {
                 else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
             startLeV2(address, hello, central = false)
             refreshCallRelay()  // a computer that just linked hears about a call already running elsewhere
+            shareAirPodsKeys(address)
         }
 
         override fun onLegacyPacket(address: String, packet: ByteArray) = processPacket(packet, address)
@@ -1533,6 +1563,7 @@ object CrossDevice {
             else
                 CrossDevicePackets.AIRPODS_DISCONNECTED.packet
         )
+        runCatching { socket.remoteDevice.address }.getOrNull()?.let { shareAirPodsKeys(it) }
 
         // Server-side keep-alive: when this device is "server only" (role election
         // suppressed our client), nothing else generates app-layer traffic between
