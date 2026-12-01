@@ -24,14 +24,12 @@ data class GymZone(
     val hasLocation get() = latitude != null && longitude != null &&
         latitude in -90.0..90.0 && longitude in -180.0..180.0
     /**
-     * Radius actually registered for the arrival geofence. Play Services geofences are
-     * unreliable below ~100 m, so small zones are registered at [GymAutomationRule.MIN_GEOFENCE_RADIUS_M].
+     * Radius registered for the arrival geofence. Play Services geofences are unreliable below
+     * ~100 m, so the slider never offers less; the guard covers unnormalized zones.
      */
-    val geofenceRadiusMeters get() = maxOf(radiusMeters, GymAutomationRule.MIN_GEOFENCE_RADIUS_M)
+    val geofenceRadiusMeters get() = maxOf(radiusMeters, GymAutomationRule.MIN_RADIUS_M)
     /** Outer (departure) boundary: geofenced radius + max(50 m, 25 %). Always outside the inner fence. */
     val exitRadiusMeters get() = geofenceRadiusMeters + maxOf(50, geofenceRadiusMeters / 4)
-    /** True when the chosen zone is below what geofencing reliably resolves. */
-    val isBelowReliableRadius get() = radiusMeters < GymAutomationRule.MIN_GEOFENCE_RADIUS_M
     fun sameGeometry(o: GymZone) = latitude == o.latitude && longitude == o.longitude && radiusMeters == o.radiusMeters
 }
 
@@ -55,10 +53,10 @@ data class GymAutomationRule(
     companion object {
         const val SCHEMA = 2
         const val DEFAULT_RADIUS_M = 160
-        const val MIN_RADIUS_M = 20
+        /** Smallest radius geofencing reliably resolves; older stored values below it load as this. */
+        const val MIN_RADIUS_M = 100
         const val MAX_RADIUS_M = 300
         const val RADIUS_STEP_M = 20
-        const val MIN_GEOFENCE_RADIUS_M = 100
         /** 2 geofences per zone; well under Android's 100-per-app limit. */
         const val MAX_ZONES = 10
 
@@ -197,6 +195,7 @@ object GymAutomationRepository {
         put("hrAttempted", j.hrAttempted); put("hrStartAttempts", j.hrStartAttempts)
         put("gymAnnouncementPending", j.gymAnnouncementPending)
         j.lastFixElapsedMs?.let { put("lastFixElapsedMs", it) }
+        j.beyondArrivalSince?.let { put("beyondArrivalSince", it) }
         put("transitionElapsedMs", JSONObject().apply { j.transitionElapsedMs.forEach { (id, ms) -> put(id, ms) } })
         put("inside", JSONObject().apply { j.insideZones.forEach { (k, v) -> put(k, v) } })
     }.toString()
@@ -218,6 +217,7 @@ object GymAutomationRepository {
             hrStartAttempts = o.optInt("hrStartAttempts", 0).coerceAtLeast(0),
             gymAnnouncementPending = o.optBoolean("gymAnnouncementPending", false),
             lastFixElapsedMs = o.optLong("lastFixElapsedMs", -1L).takeIf { it >= 0 },
+            beyondArrivalSince = o.optLong("beyondArrivalSince", -1L).takeIf { it >= 0 },
             transitionElapsedMs = o.optJSONObject("transitionElapsedMs")?.let { times ->
                 times.keys().asSequence().associateWith { times.getLong(it) }
             }.orEmpty(),

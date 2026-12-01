@@ -47,6 +47,8 @@ data class Journal(
     val gymAnnouncementPending: Boolean = false,
     val lastFixElapsedMs: Long? = null,
     val transitionElapsedMs: Map<String, Long> = emptyMap(),
+    /** Elapsed-realtime when we were first seen clearly beyond every arrival radius (same boot only). */
+    val beyondArrivalSince: Long? = null,
 )
 
 /** Live state the coordinator reads just before reducing. */
@@ -80,6 +82,8 @@ data class Snapshot(
 sealed interface Event {
     /** Inner-boundary arrival for [revision]. */
     data class Arrived(val revision: Long, val visitId: String, val zoneId: String = SINGLE_ZONE, val observedAt: Long? = null) : Event
+    /** Inner-boundary EXIT for [revision]: starts the beyond-arrival dwell timer, never departs by itself. */
+    data class LeftArrival(val revision: Long, val zoneId: String = SINGLE_ZONE, val observedAt: Long? = null) : Event
     /** Outer-boundary EXIT for [revision]. */
     data class Exited(val revision: Long, val zoneId: String = SINGLE_ZONE, val observedAt: Long? = null) : Event
     /** Grace timer fired (or reconciliation found the deadline elapsed). */
@@ -104,6 +108,8 @@ sealed interface Event {
         val zones: Map<String, Long> = emptyMap(),
         val observedAt: Long? = null,
         val outsideZoneIds: Set<String> = emptySet(),
+        /** Clearly beyond every arrival radius; null when unusable. Only used while presence is UNKNOWN. */
+        val beyondArrival: Boolean? = null,
     ) : Event
     /** Process start; journal restored from storage. */
     data object ColdStart : Event
@@ -122,6 +128,8 @@ sealed interface Effect {
     data class StartHr(val method: String) : Effect
     data object StopHr : Effect
     data object AnnounceGym : Effect
+    /** Spoken only when worn, connected AirPods can hear it (never through the phone speaker). */
+    data object AnnounceGymOff : Effect
     data object CancelGraceCheck : Effect
 }
 
@@ -149,10 +157,19 @@ object GymAutomationReducer {
                 } else {
                     Journal(ruleRevision = s.ruleRevision, presence = Presence.INSIDE, visitId = e.visitId, bootId = s.bootId)
                 }
-                n = n.copy(insideZones = n.insideZones + (e.zoneId to e.revision),
+                n = n.copy(insideZones = n.insideZones + (e.zoneId to e.revision), beyondArrivalSince = null,
                     lastFixElapsedMs = j.lastFixElapsedMs, transitionElapsedMs = j.transitionElapsedMs)
                 n = rememberTransition(n, e.zoneId, e.observedAt)
                 n = apply(n, s, fx)
+            }
+            is Event.LeftArrival -> {
+                if (!s.ruleEnabled || !s.isCurrent(e.zoneId, e.revision)) return Result(j, emptyList())
+                // Only a zone this visit is in counts (initial EXITs also arrive for distant zones).
+                if (n.presence == Presence.INSIDE && n.visitId != null && n.beyondArrivalSince == null &&
+                    e.zoneId in n.insideZones) {
+                    n = n.copy(beyondArrivalSince = e.observedAt ?: s.now)
+                }
+                return Result(n, emptyList())
             }
             is Event.Exited -> {
                 if (!s.ruleEnabled || !s.isCurrent(e.zoneId, e.revision)) return Result(j, emptyList())
@@ -181,12 +198,31 @@ object GymAutomationReducer {
             is Event.PresenceFix -> {
                 if (!s.ruleEnabled || e.revision != s.ruleRevision) return Result(j, emptyList())
                 when (e.presence) {
-                    Presence.UNKNOWN -> return Result(j, emptyList()) // ambiguous stays unknown
+                    Presence.UNKNOWN -> {
+                        // Ambiguous never ends a visit, except a long, clear stay beyond the arrival radius.
+                        if (n.presence != Presence.INSIDE || n.visitId == null) return Result(j, emptyList())
+                        val at = e.observedAt ?: s.now
+                        when (e.beyondArrival) {
+                            true -> {
+                                val since = n.beyondArrivalSince ?: at
+                                if (at - since >= PresenceEvidence.DWELL_TIMEOUT_MS) {
+                                    if (n.departureDeadline != null) fx += Effect.CancelGraceCheck
+                                    n = depart(n, s, fx)
+                                } else if (n.beyondArrivalSince != since) {
+                                    n = n.copy(beyondArrivalSince = since)
+                                }
+                            }
+                            false -> n = n.copy(beyondArrivalSince = null)
+                            null -> Unit
+                        }
+                        return Result(n, fx)
+                    }
                     Presence.INSIDE -> {
                         if (n.departureDeadline != null) fx += Effect.CancelGraceCheck
                         n = if (n.visitId != null) {
                             // Remembered visit confirmed: keep its suppression and applied flag (no replay).
-                            n.copy(presence = Presence.INSIDE, departureDeadline = null, locationUnavailable = false, bootId = s.bootId)
+                            n.copy(presence = Presence.INSIDE, departureDeadline = null, locationUnavailable = false,
+                                bootId = s.bootId, beyondArrivalSince = null)
                         } else {
                             Journal(ruleRevision = s.ruleRevision, presence = Presence.INSIDE, visitId = e.visitId, bootId = s.bootId)
                         }
@@ -242,7 +278,7 @@ object GymAutomationReducer {
                 if (n.bootId != s.bootId) {
                     // Previous boot's evidence is meaningless; keep config + suppression.
                     n = n.copy(presence = if (n.visitId != null) Presence.UNKNOWN else n.presence,
-                        departureDeadline = null, bootId = s.bootId, insideZones = emptyMap(),
+                        departureDeadline = null, bootId = s.bootId, insideZones = emptyMap(), beyondArrivalSince = null,
                         lastFixElapsedMs = null, transitionElapsedMs = emptyMap())
                 } else if (n.departureDeadline != null) {
                     // Complete an already-confirmed departure left by an older build.
@@ -266,7 +302,7 @@ object GymAutomationReducer {
                     // ENTER) re-adds it if we are still there.
                     val kept = n.insideZones.filter { (id, rev) -> s.isCurrent(id, rev) }
                     val lostLast = n.insideZones.isNotEmpty() && kept.isEmpty()
-                    n = n.copy(ruleRevision = s.ruleRevision, insideZones = kept,
+                    n = n.copy(ruleRevision = s.ruleRevision, insideZones = kept, beyondArrivalSince = null,
                         transitionElapsedMs = n.transitionElapsedMs.filterKeys { it in s.zoneRevisions })
                     if (lostLast && n.presence == Presence.INSIDE && n.visitId != null) {
                         // A geometry edit is not evidence of departure; request a fresh fix.
@@ -333,7 +369,10 @@ object GymAutomationReducer {
     private fun depart(j: Journal, s: Snapshot, fx: MutableList<Effect>): Journal {
         if (s.restoreOnExit) {
             if (j.ownsHr && s.hrActive && s.hrOwner == HeartRateSource.AUTOMATION) fx += Effect.StopHr
-            if (j.ownsGym && !j.gymWasOn && s.gymOn) fx += Effect.DisableGym
+            if (j.ownsGym && !j.gymWasOn && s.gymOn) {
+                fx += Effect.DisableGym
+                if (s.gymAnnouncementReady) fx += Effect.AnnounceGymOff
+            }
         }
         return Journal(ruleRevision = j.ruleRevision, presence = Presence.OUTSIDE, bootId = s.bootId,
             lastFixElapsedMs = j.lastFixElapsedMs, transitionElapsedMs = j.transitionElapsedMs)

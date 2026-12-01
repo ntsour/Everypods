@@ -987,7 +987,6 @@ Pedidos do protocolo: %4$d</string>
     <string name="gym_perm_bg_step2">Passo 2 de 2: nas definições, abra Permissões, depois Localização, e escolha «Permitir sempre».</string>
     <string name="gym_map_offline">Não foi possível carregar o mapa. Pode introduzir coordenadas ou usar a localização atual.</string>
     <string name="gym_auto_radius_title">Raio de deteção</string>
-    <string name="gym_auto_radius_small_warning">Zonas com menos de 100 m podem ativar-se tarde ou não se ativar. O EveryPods deteta na mesma a chegada a menos de 100 m do marcador.</string>
     <string name="gym_auto_search_keywords">ginásio, academia, localização, geocerca, chegada, zona, automatização, local</string>
     <string name="gym_auto_radius_search_keywords">raio, distância, tamanho da zona, metros, geocerca</string>
     <string name="gym_map_search_keywords">mapa, marcador, pin, OpenStreetMap, local, localização do ginásio, escolher</string>

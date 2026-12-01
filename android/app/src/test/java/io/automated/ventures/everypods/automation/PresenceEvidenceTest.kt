@@ -40,4 +40,28 @@ class PresenceEvidenceTest {
         assertTrue(PresenceEvidence.canRequest(PresenceEvidence.FIX_TIMEOUT_MS, 0, inFlight = false, connectedNow = true))
         assertFalse(PresenceEvidence.canRequest(PresenceEvidence.FIX_COOLDOWN_MS, 0, inFlight = true, connectedNow = true))
     }
+
+    @Test fun beyondArrivalNeedsWholeAccuracyCirclePastRadius() {
+        assertEquals(true, PresenceEvidence.beyondArrival(140.0, 16.0, 1_000, 100))
+        assertEquals(false, PresenceEvidence.beyondArrival(90.0, 16.0, 1_000, 100))
+        assertEquals(false, PresenceEvidence.beyondArrival(100.0, 100.0, 1_000, 100))
+        // Coarse or straddling fixes cannot prove a return: they neither start nor reset the timer.
+        assertEquals(null, PresenceEvidence.beyondArrival(150.0, 100.0, 1_000, 100))
+        assertEquals(null, PresenceEvidence.beyondArrival(116.0, 16.0, 1_000, 100))
+    }
+
+    @Test fun beyondArrivalIsNullForUnusableFixes() {
+        assertEquals(null, PresenceEvidence.beyondArrival(140.0, 16.0, PresenceEvidence.MAX_FIX_AGE_MS + 1, 100))
+        assertEquals(null, PresenceEvidence.beyondArrival(140.0, 16.0, -1, 100))
+        assertEquals(null, PresenceEvidence.beyondArrival(140.0, 0.0, 1_000, 100))
+        assertEquals(null, PresenceEvidence.beyondArrival(Double.NaN, 16.0, 1_000, 100))
+    }
+
+    @Test fun combineBeyondArrivalAcrossZones() {
+        assertEquals(true, PresenceEvidence.combineBeyondArrival(listOf(true, true)))
+        assertEquals(false, PresenceEvidence.combineBeyondArrival(listOf(true, false)))
+        assertEquals(null, PresenceEvidence.combineBeyondArrival(listOf(true, null)))
+        assertEquals(false, PresenceEvidence.combineBeyondArrival(listOf(false, null)))
+        assertEquals(null, PresenceEvidence.combineBeyondArrival(emptyList()))
+    }
 }

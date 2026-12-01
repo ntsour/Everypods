@@ -37,6 +37,12 @@ object GymGeofenceRegistrar {
     private const val REFRESH = "geofences_refresh"
     private const val LAST_SUCCESS = "geofences_last_success"
     private const val RETRY_ATTEMPT = "geofences_retry_attempt"
+    private const val SCHEMA_KEY = "geofences_schema"
+    /**
+     * 2: inner fences also report EXIT (beyond-arrival dwell). 3: inner fences also report an
+     * initial EXIT. Bumping forces one full re-registration.
+     */
+    private const val FENCE_SCHEMA = 3
 
     fun hasPermissions(ctx: Context) =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
@@ -73,7 +79,7 @@ object GymGeofenceRegistrar {
         // A persisted success is historical. Reconcile once on first interactive launch
         // of a new process so reopening after a force-stop restores the fences.
         val desired = rule.validZones.flatMap { listOf(innerId(it), outerId(it)) }.toSet()
-        if (!checkedThisProcess || prefs.getBoolean(REFRESH, false) ||
+        if (!checkedThisProcess || prefs.getBoolean(REFRESH, false) || prefs.getInt(SCHEMA_KEY, 0) != FENCE_SCHEMA ||
             prefs.getStringSet(CONFIRMED, emptySet()) != desired || prefs.getStringSet(POSSIBLE, emptySet()) != desired) {
             sync(ctx, force = !checkedThisProcess)
         }
@@ -159,7 +165,8 @@ object GymGeofenceRegistrar {
         val desired = if (rule.enabled) zones.flatMap { listOf(innerId(it), outerId(it)) }.toSet() else emptySet()
         val confirmed = prefs.getStringSet(CONFIRMED, emptySet()).orEmpty().toSet()
         val possible = prefs.getStringSet(POSSIBLE, emptySet()).orEmpty().toSet() + confirmed
-        val refresh = recovered || prefs.getBoolean(REFRESH, true)
+        val schemaStale = rule.enabled && prefs.getInt(SCHEMA_KEY, 0) != FENCE_SCHEMA
+        val refresh = recovered || schemaStale || prefs.getBoolean(REFRESH, true)
         val registrationGeneration = invalidation
         val additions = if (refresh) desired else desired - confirmed
         val obsolete = possible - desired
@@ -169,7 +176,7 @@ object GymGeofenceRegistrar {
             if (!rule.enabled) {
                 stage = "remove_disabled"
                 withTimeout(6_000) { client.removeGeofences(pendingIntent(ctx)).awaitCompletion() }
-                prefs.edit().remove(CONFIRMED).remove(POSSIBLE).remove(REFRESH).remove(LAST_SUCCESS).commit()
+                prefs.edit().remove(CONFIRMED).remove(POSSIBLE).remove(REFRESH).remove(LAST_SUCCESS).remove(SCHEMA_KEY).commit()
                 checkedThisProcess = false
                 GymAutomationDiagnostics.record(ctx, "registration removed reason=rule_off")
                 return false
@@ -184,25 +191,37 @@ object GymGeofenceRegistrar {
                         GymAutomationDiagnostics.record(ctx, "registration zone=$index rev=${zone.revision} innerM=${zone.geofenceRadiusMeters} outerM=${zone.exitRadiusMeters}")
                     }
                     listOf(
-                        fence(zone, innerId(zone), zone.geofenceRadiusMeters, Geofence.GEOFENCE_TRANSITION_ENTER),
+                        fence(zone, innerId(zone), zone.geofenceRadiusMeters,
+                            Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT),
                         fence(zone, outerId(zone), zone.exitRadiusMeters, Geofence.GEOFENCE_TRANSITION_EXIT),
                     )
                 }.filter { it.requestId in additions }
-                val request = GeofencingRequest.Builder()
-                    .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
-                    .addGeofences(fences).build()
+                // Inner fences also report an initial EXIT, so registering while already outside the
+                // arrival radius starts the dwell timer. Outer fences never get an initial EXIT: a
+                // registration-time "outside" alone must not end a visit.
+                val (inner, outer) = fences.partition { it.requestId.endsWith(":in") }
+                val requests = listOf(
+                    inner to (GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_EXIT),
+                    outer to GeofencingRequest.INITIAL_TRIGGER_ENTER,
+                ).filter { it.first.isNotEmpty() }.map { (list, trigger) ->
+                    GeofencingRequest.Builder().setInitialTrigger(trigger).addGeofences(list).build()
+                }
                 GymAutomationDiagnostics.record(ctx, "registration add rev=${rule.revision} fences=${fences.size} ${GymAutomationDiagnostics.environment(ctx)}")
                 try {
-                    withTimeout(6_000) { client.addGeofences(request, pendingIntent(ctx)).awaitCompletion() }
+                    withTimeout(6_000) {
+                        requests.forEach { client.addGeofences(it, pendingIntent(ctx)).awaitCompletion() }
+                    }
                 } finally {
                     fullRefreshInFlight = false
                 }
                 prefs.edit().putStringSet(CONFIRMED, desired)
                     .putBoolean(REFRESH, registrationGeneration != invalidation)
+                    .putInt(SCHEMA_KEY, FENCE_SCHEMA)
                     .putLong(LAST_SUCCESS, System.currentTimeMillis()).commit()
                 checkedThisProcess = true
                 GymAutomationDiagnostics.record(ctx, "registration success rev=${rule.revision} zones=${zones.size}")
             }
+            else if (schemaStale) prefs.edit().putInt(SCHEMA_KEY, FENCE_SCHEMA).commit() // no fences to re-add
             if (obsolete.isNotEmpty()) {
                 stage = "remove_obsolete"
                 withTimeout(6_000) { client.removeGeofences(obsolete.toList()).awaitCompletion() }

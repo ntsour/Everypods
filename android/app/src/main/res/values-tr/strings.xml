@@ -987,7 +987,6 @@ Protokol istekleri: %4$d</string>
     <string name="gym_perm_bg_step2">Adım 2/2: ayarlarda İzinler, ardından Konum bölümünü açın ve “Her zaman izin ver” seçeneğini seçin.</string>
     <string name="gym_map_offline">Harita yüklenemedi. Koordinatları yazabilir veya mevcut konumunuzu kullanabilirsiniz.</string>
     <string name="gym_auto_radius_title">Algılama yarıçapı</string>
-    <string name="gym_auto_radius_small_warning">100 m altındaki bölgeler geç tetiklenebilir veya hiç tetiklenmeyebilir. EveryPods varışı yine de iğneye 100 m mesafede algılar.</string>
     <string name="gym_auto_search_keywords">spor salonu, konum, coğrafi sınır, varış, bölge, otomasyon, yer</string>
     <string name="gym_auto_radius_search_keywords">yarıçap, mesafe, bölge boyutu, metre, coğrafi sınır</string>
     <string name="gym_map_search_keywords">harita, iğne, raptiye, OpenStreetMap, yer, spor salonu konumu, seç</string>

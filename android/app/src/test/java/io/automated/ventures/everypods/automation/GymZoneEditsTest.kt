@@ -21,14 +21,14 @@ class GymZoneEditsTest {
 
     @Test fun smallDragDeltasMoveTheRadiusInTwentyMetreSteps() {
         val s = GymRadiusSliderState(100)
-        drag(s, totalPx = 900f / 14f * 3f) // three stops right, in 60 tiny deltas
+        drag(s, totalPx = 900f / 10f * 3f) // three stops right, in 60 tiny deltas
         assertEquals(160, s.meters)
         assertEquals(160, s.pendingWrite())
         drag(s, totalPx = -2000f)
-        assertEquals(20, s.meters)
+        assertEquals(100, s.meters)
         drag(s, totalPx = 5000f)
         assertEquals(300, s.meters)
-        assertTrue((20..300 step 20).contains(s.meters))
+        assertTrue((100..300 step 20).contains(s.meters))
     }
 
     @Test fun oldBindingSnappedEveryDeltaAndNeverMoved() {
@@ -44,7 +44,7 @@ class GymZoneEditsTest {
 
     @Test fun ownEchoIsIgnoredExternalChangeIsApplied() {
         val s = GymRadiusSliderState(100)
-        drag(s, totalPx = 900f / 14f)
+        drag(s, totalPx = 900f / 10f)
         val w = s.pendingWrite()!!
         s.markPersisted(w)
         assertFalse(s.onStored(w))

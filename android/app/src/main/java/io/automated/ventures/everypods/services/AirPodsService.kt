@@ -910,6 +910,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 isConnected() && isA2dpConnected() &&
                 gymHrWear.isWorn(BluetoothConnectionManager.connectionGeneration())
         override fun announceGymEnabled() = announceGymModeToggle()
+        override fun announceGymDisabled() = announceGymModeToggle()
         override fun heartRateOwner() = this@AirPodsService.heartRateOwner()
         // Same shared step as the case shortcut; the service still rechecks Wahoo,
         // capability and ownership and publishes failures.
@@ -3732,7 +3733,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 reconcileHeadGestures()
                 onGymHeartRateChanged(config.gymModeEnabled)
                 setupStemActions()
-                if (!config.gymModeEnabled || !GymAutomationCoordinator.writingGym) announceGymModeToggle()
+                // Automation announces its own changes only when the AirPods are worn.
+                if (!GymAutomationCoordinator.writingGym) announceGymModeToggle()
                 refreshGymModeNotification()
             }
 

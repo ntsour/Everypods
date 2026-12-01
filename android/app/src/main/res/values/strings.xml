@@ -1022,7 +1022,6 @@ Protocol requests: %4$d</string>
     <string name="gym_perm_bg_step2">Step 2 of 2: in settings, open Permissions, then Location, and choose “Allow all the time”.</string>
     <string name="gym_map_offline">Map tiles could not be loaded. You can still type coordinates or use your current location.</string>
     <string name="gym_auto_radius_title">Detection radius</string>
-    <string name="gym_auto_radius_small_warning">Zones smaller than 100 m may trigger late or not at all. EveryPods still detects arrival within 100 m of the pin.</string>
     <string name="gym_auto_search_keywords">gym, location, geofence, arrive, zone, automation, place</string>
     <string name="gym_auto_radius_search_keywords">radius, distance, zone size, meters, metres, geofence</string>
     <string name="gym_map_search_keywords">map, pin, OpenStreetMap, place, gym location, pick</string>

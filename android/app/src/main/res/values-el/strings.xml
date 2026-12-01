@@ -952,7 +952,6 @@
     <string name="gym_perm_bg_step2">Βήμα 2 από 2: στις ρυθμίσεις, ανοίξτε Άδειες, μετά Τοποθεσία, και επιλέξτε «Να επιτρέπεται πάντα».</string>
     <string name="gym_map_offline">Δεν ήταν δυνατή η φόρτωση του χάρτη. Μπορείτε να πληκτρολογήσετε συντεταγμένες ή να χρησιμοποιήσετε την τρέχουσα τοποθεσία.</string>
     <string name="gym_auto_radius_title">Ακτίνα εντοπισμού</string>
-    <string name="gym_auto_radius_small_warning">Ζώνες μικρότερες από 100 μ. μπορεί να ενεργοποιούνται με καθυστέρηση ή καθόλου. Το EveryPods εντοπίζει την άφιξη σε απόσταση έως 100 μ. από την καρφίτσα.</string>
     <string name="gym_auto_search_keywords">γυμναστήριο, τοποθεσία, γεωφράχτης, άφιξη, ζώνη, αυτοματισμός, μέρος</string>
     <string name="gym_auto_radius_search_keywords">ακτίνα, απόσταση, μέγεθος ζώνης, μέτρα, γεωφράχτης</string>
     <string name="gym_map_search_keywords">χάρτης, χάρτη, καρφίτσα, OpenStreetMap, μέρος, τοποθεσία γυμναστηρίου, επιλογή</string>

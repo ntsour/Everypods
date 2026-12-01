@@ -987,7 +987,6 @@ Yêu cầu giao thức: %4$d</string>
     <string name="gym_perm_bg_step2">Bước 2/2: trong cài đặt, mở Quyền, sau đó Vị trí, và chọn “Luôn cho phép”.</string>
     <string name="gym_map_offline">Không thể tải bản đồ. Bạn vẫn có thể nhập tọa độ hoặc dùng vị trí hiện tại.</string>
     <string name="gym_auto_radius_title">Bán kính phát hiện</string>
-    <string name="gym_auto_radius_small_warning">Vùng nhỏ hơn 100 m có thể kích hoạt trễ hoặc không kích hoạt. EveryPods vẫn phát hiện khi bạn đến trong phạm vi 100 m quanh ghim.</string>
     <string name="gym_auto_search_keywords">phòng gym, phòng tập, vị trí, hàng rào địa lý, đến nơi, vùng, tự động hóa, địa điểm</string>
     <string name="gym_auto_radius_search_keywords">bán kính, khoảng cách, kích thước vùng, mét, hàng rào địa lý</string>
     <string name="gym_map_search_keywords">bản đồ, ghim, OpenStreetMap, địa điểm, vị trí phòng gym, chọn</string>

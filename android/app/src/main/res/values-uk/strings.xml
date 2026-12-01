@@ -987,7 +987,6 @@
     <string name="gym_perm_bg_step2">Крок 2 з 2: у налаштуваннях відкрийте Дозволи, потім Геодані, і виберіть «Дозволяти завжди».</string>
     <string name="gym_map_offline">Не вдалося завантажити мапу. Можна ввести координати або використати поточне місце.</string>
     <string name="gym_auto_radius_title">Радіус виявлення</string>
-    <string name="gym_auto_radius_small_warning">Зони менші за 100 м можуть спрацьовувати із запізненням або не спрацьовувати взагалі. EveryPods однаково визначає прибуття в межах 100 м від мітки.</string>
     <string name="gym_auto_search_keywords">спортзал, тренажерний зал, місцезнаходження, геозона, прибуття, зона, автоматизація, місце</string>
     <string name="gym_auto_radius_search_keywords">радіус, відстань, розмір зони, метри, геозона</string>
     <string name="gym_map_search_keywords">карта, мітка, OpenStreetMap, місце, розташування спортзалу, вибрати</string>

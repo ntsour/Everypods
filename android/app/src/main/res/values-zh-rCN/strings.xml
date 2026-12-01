@@ -986,7 +986,6 @@
     <string name="gym_perm_bg_step2">第 2 步（共 2 步）：在设置中打开“权限”，然后打开“位置信息”，选择“始终允许”。</string>
     <string name="gym_map_offline">无法加载地图。您仍可输入坐标或使用当前位置。</string>
     <string name="gym_auto_radius_title">检测半径</string>
-    <string name="gym_auto_radius_small_warning">小于 100 米的区域可能延迟触发或无法触发。EveryPods 仍会在距离图钉 100 米内检测到达。</string>
     <string name="gym_auto_search_keywords">健身房, 位置, 地理围栏, 到达, 区域, 自动化, 地点</string>
     <string name="gym_auto_radius_search_keywords">半径, 距离, 区域大小, 米, 地理围栏</string>
     <string name="gym_map_search_keywords">地图, 图钉, OpenStreetMap, 地点, 健身房位置, 选择</string>

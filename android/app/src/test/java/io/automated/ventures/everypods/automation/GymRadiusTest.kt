@@ -7,8 +7,8 @@ import org.junit.Test
 
 class GymRadiusTest {
     @Test fun snapsToTwentyMetreGridWithinRange() {
-        mapOf(5 to 20, 20 to 20, 29 to 20, 30 to 40, 129 to 120, 139 to 140, 150 to 160, 160 to 160,
-            250 to 260, 299 to 300, 300 to 300, 500 to 300, 1000 to 300, -10 to 20).forEach { (input, expected) ->
+        mapOf(5 to 100, 20 to 100, 99 to 100, 109 to 100, 110 to 120, 129 to 120, 139 to 140, 150 to 160, 160 to 160,
+            250 to 260, 299 to 300, 300 to 300, 500 to 300, 1000 to 300, -10 to 100).forEach { (input, expected) ->
             assertEquals("radius $input", expected, GymAutomationRule.normalizeRadius(input))
         }
         assertEquals(160, GymAutomationRule.normalizeRadius(Float.NaN))
@@ -17,9 +17,9 @@ class GymRadiusTest {
 
     @Test fun defaultAndSliderStepsAreOnTheGrid() {
         assertEquals(GymAutomationRule.DEFAULT_RADIUS_M, GymAutomationRule.normalizeRadius(GymAutomationRule.DEFAULT_RADIUS_M))
-        assertEquals(13, GymAutomationRule.RADIUS_SLIDER_STEPS) // 20, 40, … 300 = 15 stops
+        assertEquals(9, GymAutomationRule.RADIUS_SLIDER_STEPS) // 100, 120, … 300 = 11 stops
         val stops = (GymAutomationRule.MIN_RADIUS_M..GymAutomationRule.MAX_RADIUS_M step GymAutomationRule.RADIUS_STEP_M).toList()
-        assertEquals(15, stops.size)
+        assertEquals(11, stops.size)
         assertTrue(stops.all { GymAutomationRule.normalizeRadius(it) == it })
     }
 
@@ -34,7 +34,7 @@ class GymRadiusTest {
     }
 
     @Test fun mapZoomHandlesTheWholeRadiusRange() {
-        val small = GymMapMath.zoomForRadius(20, 40.4, 1000, 2.6f)
+        val small = GymMapMath.zoomForRadius(GymAutomationRule.MIN_RADIUS_M, 40.4, 1000, 2.6f)
         val large = GymMapMath.zoomForRadius(300, 40.4, 1000, 2.6f)
         assertTrue(small <= GymMapMath.MAX_ZOOM && small >= GymMapMath.MIN_ZOOM)
         assertTrue(large < small)
