@@ -88,8 +88,12 @@ object PeerGattServer {
     private const val NOTIFY_MAX_REFUSALS = 40
     /**
      * A configured central that connects but has not finished subscribe + HELLO this long after connecting probably
-     * has stale handles: our service moved when the server was reopened (app restart, Bluetooth restart) and Android
-     * only sends Service Changed to centrals connected at that moment. See [nudgeStaleCentral].
+     * has stale handles: our service moved when the server was reopened (app restart, Bluetooth restart), or another
+     * app changed the shared database while it was away, and Android only sends Service Changed to centrals
+     * connected at that moment. See [nudgeStaleCentral] and [CentralFreshness].
+     * Windows holds a failed link for about 3 s after giving up (its unsubscribe and disconnect waits): on 1 Dec
+     * every failed try lasted 6.5-10 s, the nudge at 5 s reached the PC, and its next try linked at once. A
+     * shorter wait would nudge slow but healthy first links (the Pixel's first LE discovery can take ~8 s).
      */
     private const val STALE_CHECK_MS = 5_000L
     /** Re-adding the service moves it for every connected central, so never more often than this. */
@@ -635,6 +639,7 @@ object PeerGattServer {
             handler.post {
                 val key = device.address.uppercase()
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    freshness.connected(key)
                     if (allowed(key)) {
                         val session = sessionFor(device)
                         if (freshness.mayNudge(key)) {
@@ -643,6 +648,10 @@ object PeerGattServer {
                     }
                 } else {
                     sessions.remove(key)?.let { endSession(it, "disconnected") }
+                    if (freshness.disconnected(key) && allowed(key) && !PeerGattClient.isTarget(key)) {
+                        Log.d(TAG, "[$key] left without subscribing (stale handles?); " +
+                            "nudging it on its next link if it does not subscribe")
+                    }
                 }
             }
         }

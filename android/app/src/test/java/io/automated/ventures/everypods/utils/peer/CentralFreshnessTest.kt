@@ -44,6 +44,63 @@ class CentralFreshnessTest {
     }
 
     @Test
+    fun `a central that leaves without subscribing is stale on its next link`() {
+        // 1 Dec: other apps changed the Pixel's database overnight; the PC connected, never found our CCCD and left.
+        val f = CentralFreshness()
+        f.reset()
+        f.connected(pc)
+        f.subscribed(pc)
+        assertFalse(f.disconnected(pc))   // a normal link: subscribed, then ended
+        assertTrue(f.isFresh(pc))
+        f.connected(pc)
+        assertFalse(f.mayNudge(pc))       // still counted fresh on this link
+        assertTrue(f.disconnected(pc))    // ended without a subscribe
+        assertFalse(f.isFresh(pc))
+        f.connected(pc)
+        assertTrue(f.mayNudge(pc))
+    }
+
+    @Test
+    fun `a central nudged earlier and fresh since may be nudged again`() {
+        // 30 Nov 15:55 the Pixel nudged the PC after an app update and it subscribed. On 1 Dec it went stale through
+        // other apps' changes; with no re-add since, the old nudge must not block a new one.
+        val f = CentralFreshness()
+        f.reset()
+        f.connected(pc)
+        f.nudging(pc)
+        f.subscribed(pc)
+        f.disconnected(pc)
+        f.connected(pc)
+        assertTrue(f.disconnected(pc))
+        f.connected(pc)
+        assertTrue(f.mayNudge(pc))
+    }
+
+    @Test
+    fun `a nudged central that leaves unsubscribed again is not nudged again for the same layout`() {
+        // 1 Dec 09:30: the nudge reached the PC as it was giving up; its next link must not re-add once more.
+        val f = CentralFreshness()
+        f.reset()
+        f.connected(pc)
+        f.nudging(pc)
+        assertFalse(f.disconnected(pc))   // already stale
+        f.connected(pc)
+        assertFalse(f.mayNudge(pc))
+        f.subscribed(pc)
+        assertTrue(f.isFresh(pc))
+    }
+
+    @Test
+    fun `a disconnect without a connect changes nothing`() {
+        val f = CentralFreshness()
+        f.reset()
+        assertFalse(f.disconnected(mac))
+        f.subscribed(mac)
+        f.reset()
+        assertFalse(f.disconnected(mac))  // the server was reopened during the link: stale already
+    }
+
+    @Test
     fun `reopening the server forgets everything`() {
         val f = CentralFreshness()
         f.reset()
