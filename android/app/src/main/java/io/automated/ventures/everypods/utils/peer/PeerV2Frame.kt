@@ -31,6 +31,15 @@ object PeerV2Frame {
         }
     }
 
+    /** The type in the header [record] starts with, without decoding it; null if the header is not valid. */
+    fun peekType(record: ByteArray): Type? {
+        if (record.size < HEADER_SIZE) return null
+        for (index in magic.indices) if (record[index] != magic[index]) return null
+        if ((record[4].toInt() and 0xff) != VERSION) return null
+        val id = record[5].toInt() and 0xff
+        return Type.entries.firstOrNull { it.wireId == id }
+    }
+
     /** Supports fragmented/coalesced reads while retaining no more than one maximum frame. */
     class Decoder {
         private var pending = ByteArray(0)

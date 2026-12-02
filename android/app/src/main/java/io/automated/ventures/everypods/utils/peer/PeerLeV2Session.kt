@@ -8,7 +8,8 @@ package io.automated.ventures.everypods.utils.peer
  *
  * Everything outside the protocol (identity, snapshots, authorization, the wire) is injected through [Hooks],
  * and time through [clock] and [tick], so the class has no Android or CrossDevice dependency. Methods are
- * synchronized; a failure ends the session once and reports through [Hooks.onEnded] (the LE link stays up).
+ * synchronized, except that [Hooks.localSnapshot] and [Hooks.handleAcquisition] are called without the lock (see
+ * [onRecord]); a failure ends the session once and reports through [Hooks.onEnded] (the LE link stays up).
  */
 class PeerLeV2Session(
     private val central: Boolean,
@@ -22,11 +23,13 @@ class PeerLeV2Session(
         fun isAuthorized(): Boolean
         fun localInstallationId(): String?
         fun localSessionId(): String?
+        /** Called without the session lock. */
         fun localSnapshot(): Map<String, Any?>
         fun newConnectionId(): String
         fun bindPeerIdentity(installationId: String)
         fun observeSnapshot(remoteSessionId: String, snapshot: Map<String, Any?>): Boolean
         fun markReady(remoteSessionId: String, acquisitionCapable: Boolean, intentCapable: Boolean = false, quietCapable: Boolean = false)
+        /** Called without the session lock, after the frame was validated. */
         fun handleAcquisition(remoteSessionId: String, type: PeerV2Frame.Type, fields: Map<String, Any?>)
         /** The session ended ([reason] is a short code); called at most once, never after [end] by the owner. */
         fun onEnded(reason: String)
@@ -39,7 +42,8 @@ class PeerLeV2Session(
     private var remoteSession: String? = null
     private var remoteAcquisitionCapable = false
     private var remoteIntentCapable = false
-    private var initialSnapshot = false
+    // Read by onRecord before it takes the lock; it only ever turns true.
+    @Volatile private var initialSnapshot = false
     private var initialPong = false
     private var handshakeDeadlineMs: Long? = null
     private var nextHeartbeatMs: Long = clock() + HEARTBEAT_MS
@@ -68,16 +72,42 @@ class PeerLeV2Session(
         }
     }
 
-    /** One V2 record payload (exactly one frame). */
-    @Synchronized fun onRecord(payload: ByteArray) {
+    /**
+     * One V2 record payload (exactly one frame). The local snapshot is built before the session lock is taken, and
+     * an acquisition is handed over after it is released: both read the phone's audio and Bluetooth state, which
+     * can block for seconds (Pixel 10, 1 Dec: a call start stalled AudioService), and [tick] must not wait on them.
+     */
+    fun onRecord(payload: ByteArray) {
         if (endedFlag) return
-        guarded {
-            val frames = decoder.feed(payload)
-            require(frames.size == 1) { "v2_record_not_one_frame" }
-            handle(frames[0])
+        val snapshot = if (needsSnapshot(PeerV2Frame.peekType(payload))) runCatching { hooks.localSnapshot() } else null
+        val acquisition = synchronized(this) {
+            if (endedFlag) return
+            var pending: Acquisition? = null
+            guarded {
+                val frames = decoder.feed(payload)
+                require(frames.size == 1) { "v2_record_not_one_frame" }
+                pending = handle(frames[0], snapshot)
+            }
+            idleProbe.onFrameReceived(clock())  // any frame answers the idle probe
+            pending
+        } ?: return
+        if (endedFlag) return
+        try {
+            hooks.handleAcquisition(acquisition.remoteSessionId, acquisition.type, acquisition.fields)
+        } catch (e: Exception) {
+            synchronized(this) { fail(e.message ?: e.javaClass.simpleName) }
         }
-        idleProbe.onFrameReceived(clock())  // any frame answers the idle probe
     }
+
+    /** Whether handling a frame of [type] sends the local snapshot (see [handle]). */
+    private fun needsSnapshot(type: PeerV2Frame.Type?): Boolean = when (type) {
+        PeerV2Frame.Type.HELLO -> !central
+        PeerV2Frame.Type.SNAPSHOT -> central && !initialSnapshot
+        PeerV2Frame.Type.PING -> true
+        else -> false
+    }
+
+    private class Acquisition(val remoteSessionId: String, val type: PeerV2Frame.Type, val fields: Map<String, Any?>)
 
     /** Call about once a second: runs the handshake watchdog and the 10 s heartbeat. */
     @Synchronized fun tick() {
@@ -114,7 +144,12 @@ class PeerLeV2Session(
     /** Ends the session without calling [Hooks.onEnded] (the owner is tearing it down). */
     @Synchronized fun end() { endedFlag = true; readyFlag = false }
 
-    private fun handle(frame: PeerV2Frame.Frame) {
+    /**
+     * Applies one frame under the session lock. [prepared] is the local snapshot onRecord built beforehand when
+     * [needsSnapshot] said this frame sends one. An acquisition frame is returned for onRecord to hand over.
+     */
+    private fun handle(frame: PeerV2Frame.Frame, prepared: Result<Map<String, Any?>>?): Acquisition? {
+        fun localSnapshot() = (prepared ?: error("snapshot_not_prepared")).getOrThrow()
         require(hooks.isAuthorized()) { "unauthorized_coordination_peer" }
         val message = PeerV2Message.decode(frame)
         val fields = message.fields
@@ -143,10 +178,10 @@ class PeerLeV2Session(
                 "installationId" to localInstall, "sessionId" to localSession, "capabilities" to CAPABILITIES,
                 "initiatorId" to fields.getValue("initiatorId"), "connectionId" to fields.getValue("connectionId"),
             )))
-            send(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, hooks.localSnapshot()))
+            send(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, localSnapshot()))
             val nonce = heartbeat.startPing() ?: error("initial_ping_already_pending")
             send(PeerV2Message.encode(PeerV2Frame.Type.PING, mapOf("nonce" to nonce)))
-            return
+            return null
         }
         when (message.type) {
             PeerV2Frame.Type.HELLO -> {
@@ -168,14 +203,14 @@ class PeerLeV2Session(
                 require(hooks.observeSnapshot(session, fields)) { "v2_snapshot_not_authoritative" }
                 if (central && !initialSnapshot) {
                     initialSnapshot = true
-                    send(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, hooks.localSnapshot()))
+                    send(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, localSnapshot()))
                     val nonce = heartbeat.startPing() ?: error("initial_ping_already_pending")
                     send(PeerV2Message.encode(PeerV2Frame.Type.PING, mapOf("nonce" to nonce)))
                 }
             }
             PeerV2Frame.Type.PING -> {
                 // Once ready the PONG alone carries the snapshot; every client reads it from there.
-                val snapshot = hooks.localSnapshot()
+                val snapshot = localSnapshot()
                 if (!readyFlag) send(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, snapshot))
                 send(PeerV2Message.encode(PeerV2Frame.Type.PONG, mapOf("nonce" to fields.getValue("nonce"), "snapshot" to snapshot)))
             }
@@ -195,10 +230,11 @@ class PeerLeV2Session(
             PeerV2Frame.Type.ACQUIRE_CANCEL, PeerV2Frame.Type.ACQUIRE_START, PeerV2Frame.Type.ACQUIRE_START_ACK -> {
                 require(remoteAcquisitionCapable) { "peer_missing_acquire_v1" }
                 val session = remoteSession ?: error("hello_required")
-                hooks.handleAcquisition(session, message.type, fields)
+                return Acquisition(session, message.type, fields)
             }
             else -> error("unsupported_v2_message")
         }
+        return null
     }
 
     private fun send(frame: PeerV2Frame.Frame) = check(hooks.send(frame)) { "v2_writer_unavailable" }

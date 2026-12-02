@@ -1,5 +1,8 @@
 package io.automated.ventures.everypods.utils.peer
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,13 +26,29 @@ class PeerLeV2SessionTest {
         val acquisitions = mutableListOf<PeerV2Frame.Type>()
         var snapshots = 0
         val quiet = mutableListOf<Boolean>()
+        /** The session these hooks serve, to check which calls run under its lock. */
+        var owner: PeerLeV2Session? = null
+        val calledUnderLock = mutableListOf<String>()
+        var localSnapshots = 0
+        var snapshotFailure: String? = null
+        var acquisitionFailure: String? = null
+        /** While set, building the local snapshot signals [snapshotEntered] and blocks here. */
+        @Volatile var snapshotGate: CountDownLatch? = null
+        val snapshotEntered = CountDownLatch(1)
+        private fun noteLock(call: String) { if (owner?.let(Thread::holdsLock) == true) calledUnderLock += call }
         override fun send(frame: PeerV2Frame.Frame): Boolean { if (sendOk) outbox += frame.encode(); return sendOk }
         override fun isAuthorized() = authorized
         override fun localInstallationId() = install
         override fun localSessionId() = session
-        override fun localSnapshot(): Map<String, Any?> = mapOf(
-            "sessionId" to session, "revision" to 1L, "headsetId" to null, "ownership" to "unknown",
-            "audioUse" to "unknown", "lastOwnerId" to null, "lastOwnerRevision" to null, "acquisition" to null)
+        override fun localSnapshot(): Map<String, Any?> {
+            noteLock("localSnapshot")
+            localSnapshots++
+            snapshotGate?.let { snapshotEntered.countDown(); it.await(10, TimeUnit.SECONDS) }
+            snapshotFailure?.let { error(it) }
+            return mapOf(
+                "sessionId" to session, "revision" to 1L, "headsetId" to null, "ownership" to "unknown",
+                "audioUse" to "unknown", "lastOwnerId" to null, "lastOwnerRevision" to null, "acquisition" to null)
+        }
         override fun newConnectionId() = "00000000-0000-4000-8000-0000000000c1"
         override fun bindPeerIdentity(installationId: String) { bound += installationId }
         override fun observeSnapshot(remoteSessionId: String, snapshot: Map<String, Any?>): Boolean { snapshots++; return accepted }
@@ -37,7 +56,11 @@ class PeerLeV2SessionTest {
             ready += remoteSessionId to acquisitionCapable
             quiet += quietCapable
         }
-        override fun handleAcquisition(remoteSessionId: String, type: PeerV2Frame.Type, fields: Map<String, Any?>) { acquisitions += type }
+        override fun handleAcquisition(remoteSessionId: String, type: PeerV2Frame.Type, fields: Map<String, Any?>) {
+            noteLock("handleAcquisition")
+            acquisitionFailure?.let { error(it) }
+            acquisitions += type
+        }
         override fun onEnded(reason: String) { ended += reason }
     }
 
@@ -46,6 +69,7 @@ class PeerLeV2SessionTest {
     private val b = Side(idB, sessionB)
     private val central = PeerLeV2Session(true, a) { now }
     private val peripheral = PeerLeV2Session(false, b) { now }
+    init { a.owner = central; b.owner = peripheral }
 
     private fun pump() {
         var guard = 0
@@ -186,5 +210,73 @@ class PeerLeV2SessionTest {
         val two = a.localSnapshot().let { PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, it).encode() }
         peripheral.onRecord(two + two)
         assertEquals(listOf("v2_record_not_one_frame"), b.ended)
+    }
+
+    private fun ping() = PeerV2Message.encode(PeerV2Frame.Type.PING, mapOf("nonce" to "00000000-0000-4000-8000-0000000000d1"))
+
+    private fun cancelFrame() = PeerV2Message.encode(PeerV2Frame.Type.ACQUIRE_CANCEL, mapOf(
+        "requestId" to idA, "requesterId" to idA, "requesterSessionId" to sessionA,
+        "membershipDigest" to "0".repeat(64)))
+
+    // The Pixel 10 ANR (1 Dec): the snapshot read the audio state while holding the session lock, so a stalled
+    // AudioService also stalled the LE ticker waiting on that lock.
+    @Test fun `the local snapshot and acquisitions run without the session lock`() {
+        handshake()
+        peripheral.onRecord(ping().encode())
+        peripheral.onRecord(cancelFrame().encode())
+        assertTrue(a.localSnapshots > 0 && b.localSnapshots > 0)
+        assertEquals(listOf(PeerV2Frame.Type.ACQUIRE_CANCEL), b.acquisitions)
+        assertEquals(emptyList<String>(), a.calledUnderLock)
+        assertEquals(emptyList<String>(), b.calledUnderLock)
+    }
+
+    @Test fun `only frames that answer with the local snapshot build one`() {
+        handshake()
+        val before = b.localSnapshots
+        peripheral.onRecord(cancelFrame().encode())
+        assertEquals(before, b.localSnapshots)
+        peripheral.onRecord(ping().encode())
+        assertEquals(before + 1, b.localSnapshots)
+        // The central answers only the first SNAPSHOT with its own.
+        val centralBefore = a.localSnapshots
+        central.onRecord(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, b.localSnapshot()).encode())
+        assertEquals(centralBefore, a.localSnapshots)
+    }
+
+    @Test fun `a slow local snapshot does not hold up the ticker`() {
+        handshake()
+        b.outbox.clear()
+        val gate = CountDownLatch(1)
+        b.snapshotGate = gate
+        val ping = ping().encode()
+        val record = thread { peripheral.onRecord(ping) }
+        try {
+            assertTrue(b.snapshotEntered.await(5, TimeUnit.SECONDS))
+            val tick = thread { peripheral.tick() }
+            tick.join(2_000)
+            assertFalse("tick waited for the snapshot", tick.isAlive)
+        } finally {
+            gate.countDown()
+            record.join(5_000)
+        }
+        assertFalse(record.isAlive)
+        assertEquals(PeerV2Frame.Type.PONG, PeerV2Frame.peekType(b.outbox.last()))
+        assertTrue(b.ended.isEmpty())
+    }
+
+    @Test fun `a snapshot that cannot be built still ends the session`() {
+        handshake()
+        b.snapshotFailure = "session_unavailable"
+        peripheral.onRecord(ping().encode())
+        assertEquals(listOf("session_unavailable"), b.ended)
+        assertFalse(peripheral.isReady)
+    }
+
+    @Test fun `an acquisition the coordinator rejects still ends the session`() {
+        handshake()
+        b.acquisitionFailure = "coordinator_failed"
+        peripheral.onRecord(cancelFrame().encode())
+        assertEquals(listOf("coordinator_failed"), b.ended)
+        assertFalse(peripheral.isReady)
     }
 }
