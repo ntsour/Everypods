@@ -21,6 +21,7 @@ package io.automated.ventures.everypods.bluetooth
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.util.Log
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,48 +34,75 @@ import io.automated.ventures.everypods.bluetooth.connection.ConnectionState
  *  - the [ConnectionState] [StateFlow] (sole source of truth for the UI),
  *  - the [ConnectionEngine] instance so the service can route connect calls to it.
  *
- * All mutation goes through the methods on this object — nothing else touches the
- * fields directly.
+ * Lock-free by design: socket, device and generation live in one immutable [Current]
+ * snapshot behind an [AtomicReference]. This object is never used as a monitor, and
+ * nobody may `synchronized(BluetoothConnectionManager)`: AACP and BLE callbacks run
+ * foreign code, and holding a process-wide monitor around them caused a lock-order
+ * deadlock. Serialization of AACP work lives in `AacpInbox` instead.
  */
 object BluetoothConnectionManager {
     private const val TAG = "BluetoothConnectionManager"
 
-    private var currentSocket: BluetoothSocket? = null
-    private var currentDevice: BluetoothDevice? = null
-    /** Increments for every installed socket; disconnect broadcasts carry this token. */
-    private var currentConnectionGeneration = 0L
+    /** Immutable view of the connection; [generation] increments for every installed socket. */
+    data class Current(val socket: BluetoothSocket?, val device: BluetoothDevice?, val generation: Long)
+
+    private val current = AtomicReference(Current(null, null, 0L))
 
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
 
     @Volatile private var engineRef: ConnectionEngine? = null
 
-    @Synchronized fun setCurrentConnection(socket: BluetoothSocket, device: BluetoothDevice): Long {
-        currentSocket = socket
-        currentDevice = device
-        currentConnectionGeneration++
+    /** Consistent socket + generation in one read. */
+    fun current(): Current = current.get()
+
+    fun setCurrentConnection(socket: BluetoothSocket, device: BluetoothDevice): Long {
+        val updated = current.updateAndGet { Current(socket, device, it.generation + 1) }
         Log.d(TAG, "Current connection set to device: ${device.address}")
-        return currentConnectionGeneration
+        return updated.generation
     }
 
-    @Synchronized fun clearCurrentConnection() {
-        try { currentSocket?.close() } catch (_: Exception) {}
-        currentSocket = null
-        currentDevice = null
+    fun clearCurrentConnection() {
+        val old = current.getAndUpdate { it.copy(socket = null, device = null) }
+        closeQuietly(old.socket)
     }
 
-    @Synchronized fun getCurrentSocket(): BluetoothSocket? = currentSocket
+    fun getCurrentSocket(): BluetoothSocket? = current.get().socket
 
-    @Synchronized fun connectionGeneration(): Long = currentConnectionGeneration
+    fun connectionGeneration(): Long = current.get().generation
 
-    @Synchronized fun isCurrentConnectionGeneration(generation: Long): Boolean =
-        currentConnectionGeneration == generation
+    fun isCurrentConnectionGeneration(generation: Long): Boolean =
+        current.get().generation == generation
+
+    /**
+     * True while the socket installed as [generation] is still installed. Clearing keeps
+     * the generation (late disconnect broadcasts still match it), so packet acceptance
+     * must use this, not [isCurrentConnectionGeneration].
+     */
+    fun isLive(generation: Long): Boolean =
+        current.get().let { it.generation == generation && it.socket != null }
 
     /** A delayed OS disconnect event may clear only the socket that was current when it fired. */
-    @Synchronized fun clearCurrentConnectionIfGeneration(generation: Long): Boolean {
-        if (currentConnectionGeneration != generation) return false
-        clearCurrentConnection()
-        return true
+    fun clearCurrentConnectionIfGeneration(generation: Long): Boolean =
+        clearIf { it.generation == generation }
+
+    /** Clears only when [socket] is the exact current instance and [generation] still matches. */
+    fun clearCurrentConnectionIf(socket: BluetoothSocket, generation: Long): Boolean =
+        clearIf { it.socket === socket && it.generation == generation }
+
+    private inline fun clearIf(matches: (Current) -> Boolean): Boolean {
+        while (true) {
+            val seen = current.get()
+            if (!matches(seen)) return false
+            if (current.compareAndSet(seen, seen.copy(socket = null, device = null))) {
+                closeQuietly(seen.socket)
+                return true
+            }
+        }
+    }
+
+    private fun closeQuietly(socket: BluetoothSocket?) {
+        try { socket?.close() } catch (_: Exception) {}
     }
 
     fun bindEngine(engine: ConnectionEngine) {

@@ -39,7 +39,17 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * Manager for Bluetooth Low Energy scanning operations specifically for AirPods
+ * Manager for Bluetooth Low Energy scanning operations specifically for AirPods.
+ *
+ * Threading contract:
+ *  - All mutable scan/device state is confined to the main thread. Scan callbacks, probe
+ *    timeouts, retry runnables and the cleanup runnable already run on the main looper;
+ *    the public mutators ([ensureScanning], [startScanning], [stopScanning]) hop to it
+ *    when called from elsewhere (asynchronously).
+ *  - There is no monitor. Readers callable from any thread ([getMostRecentStatus],
+ *    [isIdentityVerified], the `@Volatile` getters) are lock-free.
+ *  - [AirPodsStatusListener] callbacks run on the main thread with no lock held, after
+ *    the state for that scan result is fully updated, so a listener may re-enter this class.
  */
 @OptIn(ExperimentalEncodingApi::class)
 class BLEManager(private val context: Context) {
@@ -63,12 +73,11 @@ class BLEManager(private val context: Context) {
         val connectionState: String = "Unknown"
     )
 
-    @Synchronized fun getMostRecentStatus(): AirPodsStatus? {
-        return deviceStatusMap.values.maxByOrNull { it.observedAtElapsedMs }
-    }
+    /** Lock-free; recomputed on main whenever [deviceStatusMap] changes. */
+    fun getMostRecentStatus(): AirPodsStatus? = latestStatus
 
     /** Recheck against the current saved key; a previously cached RPA is not enough. */
-    @Synchronized fun isIdentityVerified(address: String): Boolean =
+    fun isIdentityVerified(address: String): Boolean =
         getIrkFromPreferences()?.let { runCatching { BluetoothCryptography.verifyRPA(address, it) }.getOrDefault(false) } == true
 
     interface AirPodsStatusListener {
@@ -90,6 +99,7 @@ class BLEManager(private val context: Context) {
     private var consecutiveEmptyProbes = 0
     private var airPodsStatusListener: AirPodsStatusListener? = null
     private val deviceStatusMap = mutableMapOf<String, AirPodsStatus>()
+    @Volatile private var latestStatus: AirPodsStatus? = null
     private val verifiedAddresses = mutableSetOf<String>()
     private val sharedPreferences: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private var currentGlobalLidState: Boolean? = null
@@ -105,6 +115,24 @@ class BLEManager(private val context: Context) {
     @Volatile private var consecutiveScanFailures: Int = 0
     private val scanRetryHandler = Handler(Looper.getMainLooper())
     private var pendingScanRetry: Runnable? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun isMainThread() = Looper.myLooper() == Looper.getMainLooper()
+
+    private fun onMain(block: () -> Unit) {
+        if (isMainThread()) block() else mainHandler.post(block)
+    }
+
+    /** Debug-only guard for the main-thread confinement rule; never throws in release. */
+    private fun assertMain() {
+        if (io.automated.ventures.everypods.BuildConfig.DEBUG && !isMainThread()) {
+            throw IllegalStateException("BLEManager state touched off the main thread: ${Thread.currentThread().name}")
+        }
+    }
+
+    private fun refreshLatestStatus() {
+        latestStatus = deviceStatusMap.values.maxByOrNull { it.observedAtElapsedMs }
+    }
 
     // Global (not per-address) cache so MAC rotation doesn't lose the last known value
     private val modelNames = mapOf(
@@ -167,7 +195,13 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized fun ensureScanning(reason: String = "ensure", force: Boolean = false) {
+    fun ensureScanning(reason: String = "ensure", force: Boolean = false) = onMain {
+        ensureScanningOnMain(reason, force)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun ensureScanningOnMain(reason: String, force: Boolean) {
+        assertMain()
         scanningDesired = true
         val age = msSinceLastAdvertisement()
         val stale = isScanStale()
@@ -188,13 +222,14 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun startScanning() {
+    fun startScanning() = onMain {
         scanningDesired = true
         startScanningInternal("start")
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized private fun startScanningInternal(reason: String) {
+    private fun startScanningInternal(reason: String) {
+        assertMain()
         cancelPendingScanRetry()
         try {
             io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_start", mapOf("reason" to reason))
@@ -273,7 +308,8 @@ class BLEManager(private val context: Context) {
     private fun newScanCallback(): ScanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handleScanResults(this, listOf(result))
         override fun onBatchScanResults(results: List<ScanResult>) = handleScanResults(this, results)
-        override fun onScanFailed(errorCode: Int) = synchronized(this@BLEManager) {
+        override fun onScanFailed(errorCode: Int) {
+            assertMain()
             if (this === probeCallback) {
                 io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_failed", mapOf("errorCode" to errorCode))
                 stopProbe()
@@ -290,7 +326,8 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized private fun handleScanResults(callback: ScanCallback, results: List<ScanResult>) {
+    private fun handleScanResults(callback: ScanCallback, results: List<ScanResult>) {
+        assertMain()
         if (results.isEmpty()) return
         if (callback === probeCallback) {
             val now = SystemClock.elapsedRealtime()
@@ -311,7 +348,8 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized private fun probeScanning(reason: String) {
+    private fun probeScanning(reason: String) {
+        assertMain()
         val now = SystemClock.elapsedRealtime()
         val interval = io.automated.ventures.everypods.utils.LidAutoconnectPolicy.scanProbeIntervalMs(consecutiveEmptyProbes)
         if (probeCallback != null || (lastProbeAtMs > 0 && now - lastProbeAtMs < interval)) return
@@ -320,7 +358,7 @@ class BLEManager(private val context: Context) {
         probeCallback = callback
         lastProbeAtMs = now
         io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_start", mapOf("reason" to reason))
-        val timeout = Runnable { synchronized(this@BLEManager) {
+        val timeout = Runnable {
             if (probeCallback === callback) {
                 consecutiveEmptyProbes++
                 io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_timeout", mapOf(
@@ -329,7 +367,7 @@ class BLEManager(private val context: Context) {
                 stopProbe()
                 if (mScanCallback == null && scanningDesired) scheduleScanRetry("probe_timeout")
             }
-        } }
+        }
         probeTimeout = timeout
         try {
             scanner.startScan(scanFilters(), scanSettings(), callback)
@@ -341,7 +379,8 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized private fun stopProbe() {
+    private fun stopProbe() {
+        assertMain()
         probeTimeout?.let { scanRetryHandler.removeCallbacks(it) }
         probeTimeout = null
         probeCallback?.let { runCatching { mBluetoothLeScanner?.stopScan(it) } }
@@ -349,7 +388,8 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized private fun stopScanCallbackOnly() {
+    private fun stopScanCallbackOnly() {
+        assertMain()
         stopProbe()
         try {
             if (mBluetoothLeScanner != null && mScanCallback != null) {
@@ -385,7 +425,7 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    @Synchronized fun stopScanning() {
+    fun stopScanning() = onMain {
         io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_stop")
         scanningDesired = false
         cancelPendingScanRetry()
@@ -453,6 +493,7 @@ class BLEManager(private val context: Context) {
     }
 
     private fun processScanResult(result: ScanResult) {
+        assertMain()
         try {
             val observedAt = result.timestampNanos / 1_000_000L
             val receivedAt = SystemClock.elapsedRealtime()
@@ -518,34 +559,44 @@ class BLEManager(private val context: Context) {
             val previousStatus = deviceStatusMap[address]
             if (previousStatus != null && observedAt < previousStatus.observedAtElapsedMs) return
             deviceStatusMap[address] = parsedStatus
+            refreshLatestStatus()
 
-            airPodsStatusListener?.let { listener ->
-                if (previousStatus == null) {
+            // Finish every state update first, then notify: a listener that re-enters
+            // this class must see the new status and lid state.
+            val listener = airPodsStatusListener ?: return
+            val notifications = ArrayList<() -> Unit>()
+            if (previousStatus == null) {
+                notifications += {
                     listener.onBroadcastFromNewAddress(parsedStatus)
                     Log.d(TAG, "New AirPods device detected: $address")
-
-                    if (currentGlobalLidState == null || currentGlobalLidState != parsedStatus.lidOpen) {
-                        currentGlobalLidState = parsedStatus.lidOpen
+                }
+                if (currentGlobalLidState == null || currentGlobalLidState != parsedStatus.lidOpen) {
+                    currentGlobalLidState = parsedStatus.lidOpen
+                    notifications += {
                         listener.onLidStateChanged(parsedStatus.lidOpen)
                         Log.d(TAG, "Lid state ${if (parsedStatus.lidOpen) "opened" else "closed"} (detected from new device)")
                     }
-                } else {
-                    if (parsedStatus.copy(lastSeen = 0L, observedAtElapsedMs = 0L) != previousStatus.copy(lastSeen = 0L, observedAtElapsedMs = 0L)) {
-                        listener.onDeviceStatusChanged(parsedStatus, previousStatus)
-                    }
+                }
+            } else {
+                if (parsedStatus.copy(lastSeen = 0L, observedAtElapsedMs = 0L) != previousStatus.copy(lastSeen = 0L, observedAtElapsedMs = 0L)) {
+                    notifications += { listener.onDeviceStatusChanged(parsedStatus, previousStatus) }
+                }
 
-                    if (parsedStatus.lidOpen != previousStatus.lidOpen) {
-                        val previousGlobalState = currentGlobalLidState
-                        currentGlobalLidState = parsedStatus.lidOpen
+                if (parsedStatus.lidOpen != previousStatus.lidOpen) {
+                    val previousGlobalState = currentGlobalLidState
+                    currentGlobalLidState = parsedStatus.lidOpen
 
-                        if (previousGlobalState != parsedStatus.lidOpen) {
+                    if (previousGlobalState != parsedStatus.lidOpen) {
+                        notifications += {
                             listener.onLidStateChanged(parsedStatus.lidOpen)
                             Log.d(TAG, "Lid state changed from $previousGlobalState to ${parsedStatus.lidOpen}")
                         }
                     }
+                }
 
-                    if (parsedStatus.isLeftInEar != previousStatus.isLeftInEar ||
-                        parsedStatus.isRightInEar != previousStatus.isRightInEar) {
+                if (parsedStatus.isLeftInEar != previousStatus.isLeftInEar ||
+                    parsedStatus.isRightInEar != previousStatus.isRightInEar) {
+                    notifications += {
                         listener.onEarStateChanged(
                             parsedStatus,
                             parsedStatus.isLeftInEar,
@@ -553,15 +604,18 @@ class BLEManager(private val context: Context) {
                         )
                         Log.d(TAG, "Ear state changed - Left: ${parsedStatus.isLeftInEar}, Right: ${parsedStatus.isRightInEar}")
                     }
+                }
 
-                    if (parsedStatus.leftBattery != previousStatus.leftBattery ||
-                        parsedStatus.rightBattery != previousStatus.rightBattery ||
-                        parsedStatus.caseBattery != previousStatus.caseBattery) {
+                if (parsedStatus.leftBattery != previousStatus.leftBattery ||
+                    parsedStatus.rightBattery != previousStatus.rightBattery ||
+                    parsedStatus.caseBattery != previousStatus.caseBattery) {
+                    notifications += {
                         listener.onBatteryChanged(parsedStatus)
                         Log.d(TAG, "Battery changed - Left: ${parsedStatus.leftBattery}, Right: ${parsedStatus.rightBattery}, Case: ${parsedStatus.caseBattery}")
                     }
                 }
             }
+            notifications.forEach { it() }
         } catch (t: Throwable) {
             Log.e(TAG, "Error processing scan result", t)
         }
@@ -621,7 +675,8 @@ class BLEManager(private val context: Context) {
         )
     }
 
-    @Synchronized private fun cleanupStaleDevices() {
+    private fun cleanupStaleDevices() {
+        assertMain()
         val now = System.currentTimeMillis()
         val staleCutoff = now - STALE_DEVICE_TIMEOUT_MS
         val hadDevices = deviceStatusMap.isNotEmpty()
@@ -632,6 +687,7 @@ class BLEManager(private val context: Context) {
             deviceStatusMap.remove(device.key)
             Log.d(TAG, "Removed stale device from tracking: ${device.key}")
         }
+        if (staleDevices.isNotEmpty()) refreshLatestStatus()
 
         if (hadDevices && deviceStatusMap.isEmpty()) {
             airPodsStatusListener?.onDeviceDisappeared()
@@ -639,6 +695,7 @@ class BLEManager(private val context: Context) {
     }
 
     private fun checkLidStateTimeout() {
+        assertMain()
         val currentTime = SystemClock.elapsedRealtime()
         if (lastBroadcastElapsedMs > 0 && currentTime - lastBroadcastElapsedMs > LID_CLOSE_TIMEOUT_MS && currentGlobalLidState == true) {
             Log.d(TAG, "No broadcasts for ${LID_CLOSE_TIMEOUT_MS}ms, lid state unknown")

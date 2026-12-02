@@ -348,10 +348,9 @@ class AACPManager {
 
     /** Capture the intended socket once: a concurrent reconnect must not retarget an old command. */
     fun sendDataPacketForGeneration(data: ByteArray, expectedGeneration: Long): Boolean {
-        val target = synchronized(BluetoothConnectionManager) {
-            if (!BluetoothConnectionManager.isCurrentConnectionGeneration(expectedGeneration)) return false
-            BluetoothConnectionManager.getCurrentSocket() ?: return false
-        }
+        val snapshot = BluetoothConnectionManager.current()
+        if (snapshot.generation != expectedGeneration) return false
+        val target = snapshot.socket ?: return false
         return try {
             if (!target.isConnected) return false
             target.outputStream.write(createDataPacket(data))
