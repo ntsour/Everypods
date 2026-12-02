@@ -7335,7 +7335,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         override fun audioMode() = (getSystemService(AUDIO_SERVICE) as AudioManager).mode
         override fun phoneStatePermitted() =
             checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        override fun telecomInCall() = (getSystemService(TELECOM_SERVICE) as TelecomManager).isInCall
+        // CallAudioState asks phoneStatePermitted() first; lint wants the check in this method.
+        override fun telecomInCall() =
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
+                (getSystemService(TELECOM_SERVICE) as TelecomManager).isInCall
         override fun musicActive() = (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
     }) { gestureHandler.post { reconcileHeadGestures() } }
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
@@ -7630,7 +7633,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (platform.telecomInCall) return PeerAudioUse.CALL
         val state = runCatching {
             val adapter = getSystemService(BluetoothManager::class.java).adapter
-            if (adapter?.isEnabled != true || macAddress.isBlank()) null
+            if (adapter?.isEnabled != true || macAddress.isBlank() ||
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) null
             else bluetoothA2dpProxy?.getConnectionState(adapter.getRemoteDevice(macAddress))
         }.getOrNull()
         // Disconnected is idle for this headset; unavailable or transitioning is unknown.
