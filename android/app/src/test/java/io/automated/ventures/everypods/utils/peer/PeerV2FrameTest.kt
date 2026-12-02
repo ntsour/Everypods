@@ -2,6 +2,7 @@ package io.automated.ventures.everypods.utils.peer
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +84,19 @@ class PeerV2FrameTest {
             }
             assertTrue("malformed frame should fail", failed)
         }
+    }
+
+    @Test
+    fun `peek type reads the header only and is null for a bad one`() {
+        PeerV2Frame.Type.entries.forEach { type ->
+            assertEquals(type, PeerV2Frame.peekType(PeerV2Frame.Frame(type, byteArrayOf(1, 2, 3)).encode()))
+        }
+        val valid = PeerV2Frame.Frame(PeerV2Frame.Type.PING, byteArrayOf()).encode()
+        listOf(
+            valid.copyOf(PeerV2Frame.HEADER_SIZE - 1),
+            valid.copyOf().also { it[0] = 'X'.code.toByte() },
+            valid.copyOf().also { it[4] = 3 },
+            valid.copyOf().also { it[5] = 99 },
+        ).forEach { assertNull(PeerV2Frame.peekType(it)) }
     }
 }

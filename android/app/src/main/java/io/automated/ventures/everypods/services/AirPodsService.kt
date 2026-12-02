@@ -142,6 +142,7 @@ import io.automated.ventures.everypods.utils.HeadGestureWearState
 import io.automated.ventures.everypods.utils.HeadGestureStream
 import io.automated.ventures.everypods.utils.HeadMotionServiceChoice
 import io.automated.ventures.everypods.utils.HeadGesturePolicy
+import io.automated.ventures.everypods.utils.CallAudioState
 import io.automated.ventures.everypods.utils.HeadGesturePrefs
 import io.automated.ventures.everypods.utils.GestureFeedback
 import io.automated.ventures.everypods.data.StemPressDefaults
@@ -1151,6 +1152,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val COMPUTER_CALL_CHANNEL_ID = "computer_in_call"
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS = 60_000L
+        /** A peer snapshot waits this long for phone, Telecom and playback state, then reports unknown audio use. */
+        private const val PEER_AUDIO_READ_TIMEOUT_MS = 250L
         private const val GYM_MODE_NOTIFICATION_REQUEST_CODE = 73
         private const val CONNECT_LAST_DEVICE_NOTIFICATION_REQUEST_CODE = 75
         private const val GYM_TIMER_NOTIFICATION_ID = 4
@@ -1987,7 +1990,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         val sysAudioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        sysAudioManager.addOnModeChangedListener(mainExecutor) { mode ->
+        val modeListener = AudioManager.OnModeChangedListener { mode ->
+            // First, so the reconciles below already see the new mode.
+            callAudioState.onModeChanged(mode)
             Log.d(TAG, "Audio mode changed: $mode")
             if (mode == AudioManager.MODE_IN_COMMUNICATION) {
                 reconcileHeadGestures()
@@ -2022,12 +2027,26 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 reconcileHeadGestures()
             }
         }
-        // Catch a VoIP call already in progress when the listener registered
-        if (sysAudioManager.mode == AudioManager.MODE_IN_COMMUNICATION && !isInCall && !isVoIPCallActive) {
-            isVoIPCallActive = true
-            Log.d(TAG, "VoIP call already in progress at startup")
-            setupStemActions()
-            if (config.headGesturesEnabled) handleActiveCall()
+        audioModeListener = modeListener
+        // Registering and the first mode read are binder calls into AudioService, so they run on the audio-state
+        // thread; the listener itself still runs on the main thread.
+        callAudioState.start(register = {
+            try {
+                sysAudioManager.addOnModeChangedListener(mainExecutor, modeListener)
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Audio mode listener not registered", e)
+            }
+        }) {
+            // Catch a VoIP call already in progress when the listener registered (skipped if the listener has
+            // reported a mode since, as it handles that mode itself).
+            gestureHandler.post {
+                if (callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION && !isInCall && !isVoIPCallActive) {
+                    isVoIPCallActive = true
+                    Log.d(TAG, "VoIP call already in progress at startup")
+                    setupStemActions()
+                    if (config.headGesturesEnabled) handleActiveCall()
+                }
+            }
         }
 
         if (config.showPhoneBatteryInWidget) {
@@ -7218,6 +7237,13 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         stopMutedReminder()
         if (gestureAudioDelegate.isInitialized()) gestureAudio.release()
         gestureHandler.removeCallbacksAndMessages(null)
+        audioModeListener?.let { listener ->
+            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+            // Queued behind the registration; a binder call, so off the main thread like it.
+            runCatching { audioStateExecutor.execute { runCatching { audioManager.removeOnModeChangedListener(listener) } } }
+            audioModeListener = null
+        }
+        audioStateExecutor.shutdown()
         if (isHeadTrackingActive && isConnected()) sendHeadTrackingRequest(false)
         isHeadTrackingActive = false
         gestureEpoch++
@@ -7302,6 +7328,22 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @Volatile var isHeadTrackingActive = false
         private set
     private val gestureHandler = Handler(Looper.getMainLooper())
+    // Audio mode, Telecom and playback for the gesture controller and peer snapshots, read off the main thread and
+    // off the peer links' threads: those reads block while AudioService does (see CallAudioState).
+    private val audioStateExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "EveryPodsAudioState").apply { isDaemon = true }
+    }
+    private val callAudioState = CallAudioState(audioStateExecutor, object : CallAudioState.Platform {
+        override fun audioMode() = (getSystemService(AUDIO_SERVICE) as AudioManager).mode
+        override fun phoneStatePermitted() =
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        // CallAudioState asks phoneStatePermitted() first; lint wants the check in this method.
+        override fun telecomInCall() =
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
+                (getSystemService(TELECOM_SERVICE) as TelecomManager).isInCall
+        override fun musicActive() = (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
+    }) { gestureHandler.post { reconcileHeadGestures() } }
+    private var audioModeListener: AudioManager.OnModeChangedListener? = null
     private val gestureAudioDelegate = lazy { GestureFeedback(this) }
     private val gestureAudio by gestureAudioDelegate
     private var diagnosticTrackingRequested = false
@@ -7367,10 +7409,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun headGestureContext(): HeadGestureContext {
-        val audioMode = (getSystemService(AUDIO_SERVICE) as AudioManager).mode
-        val telecomActive = if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            try { (getSystemService(TELECOM_SERVICE) as TelecomManager).isInCall } catch (_: SecurityException) { false }
-        } else false
+        // Cached: this runs on the main thread up to four times a second, and the platform reads block while
+        // AudioService does (a call start on the Pixel 10, 1 Dec, froze it into an ANR). The mode comes from the
+        // mode listener; Telecom is re-read in the background and a change reconciles again.
+        val audioMode = callAudioState.audioMode
+        callAudioState.refreshTelecom()
+        val telecomActive = callAudioState.telecomInCall
         return HeadGesturePolicy.context(
             ringing = isCallRinging || CallNotifListener.isVoipNotifRinging || audioMode == AudioManager.MODE_RINGTONE,
             activeCall = isInCall || isVoIPCallActive || CallNotifListener.isVoipNotifActive || audioMode == AudioManager.MODE_IN_COMMUNICATION || telecomActive,
@@ -7584,15 +7628,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     fun peerAudioUse(): PeerAudioUse {
         if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
         if (isInCall || isVoIPCallActive) return PeerAudioUse.CALL
-        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            return PeerAudioUse.UNKNOWN
-        }
-        if (runCatching {
-                (getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager).isInCall
-            }.getOrDefault(false)) return PeerAudioUse.CALL
+        // Read on the audio-state thread with a bounded wait: peer links ask from their own threads, and these
+        // reads block while AudioService does. Not knowing in time is unknown use.
+        val platform = callAudioState.readForPeers(PEER_AUDIO_READ_TIMEOUT_MS) ?: return PeerAudioUse.UNKNOWN
+        if (!platform.phoneStatePermitted) return PeerAudioUse.UNKNOWN
+        if (platform.telecomInCall) return PeerAudioUse.CALL
         val state = runCatching {
             val adapter = getSystemService(BluetoothManager::class.java).adapter
-            if (adapter?.isEnabled != true || macAddress.isBlank()) null
+            if (adapter?.isEnabled != true || macAddress.isBlank() ||
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) null
             else bluetoothA2dpProxy?.getConnectionState(adapter.getRemoteDevice(macAddress))
         }.getOrNull()
         // Disconnected is idle for this headset; unavailable or transitioning is unknown.
@@ -7600,10 +7644,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return io.automated.ventures.everypods.utils.peer.disconnectedHeadsetAudioUse(
                 state == BluetoothProfile.STATE_DISCONNECTED, isConnected())
         }
-        return runCatching {
-            val playing = (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
-            if (playing) PeerAudioUse.MEDIA else PeerAudioUse.IDLE
-        }.getOrDefault(PeerAudioUse.UNKNOWN)
+        val playing = platform.musicActive ?: return PeerAudioUse.UNKNOWN
+        return if (playing) PeerAudioUse.MEDIA else PeerAudioUse.IDLE
     }
 
     /**
