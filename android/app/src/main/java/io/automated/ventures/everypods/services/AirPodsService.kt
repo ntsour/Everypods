@@ -219,6 +219,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @Volatile private var lastBothCharging: Boolean? = null
     var localMac = ""
     lateinit var aacpManager: AACPManager
+    /** Serial AACP executor; see [io.automated.ventures.everypods.bluetooth.connection.AacpInbox]. */
+    private val aacpInbox = io.automated.ventures.everypods.bluetooth.connection.AacpInbox()
     var airpodsInstance: AirPodsInstance? = null
     private var disconnectedBecauseReversed = false
     private var heartRateDevice: String? = null
@@ -6542,14 +6544,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         try {
             this@AirPodsService.device = device
 
-            val myConnectionGeneration = synchronized(BluetoothConnectionManager) {
-                val generation = BluetoothConnectionManager.setCurrentConnection(socket, device)
-                aacpManager.resetHeartRateConnection()
-                BluetoothConnectionManager.publishState(
-                    io.automated.ventures.everypods.bluetooth.connection.ConnectionState.Handshaking(attemptId)
-                )
-                generation
-            }
+            val myConnectionGeneration = BluetoothConnectionManager.setCurrentConnection(socket, device)
+            // Queued before the read loop exists, so it runs ahead of any packet from this socket.
+            aacpInbox.post { aacpManager.resetHeartRateConnection() }
+            BluetoothConnectionManager.publishState(
+                io.automated.ventures.everypods.bluetooth.connection.ConnectionState.Handshaking(attemptId)
+            )
             if (heartRateState.value.running && heartRateSocket !== socket)
                 stopHeartRate(HeartRateFailure.CONNECTION_LOST, connectionUsable = false, trigger = "connection_socket_replaced")
 
@@ -6618,13 +6618,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                     setPackage(packageName)
                                 })
                                 val formattedHex = data.joinToString(" ") { "%02X".format(it) }
-                                val acceptedForCurrent = synchronized(BluetoothConnectionManager) {
-                                    if (BluetoothConnectionManager.getCurrentSocket() !== mySocket) false else {
-                                        aacpManager.receivePacket(data)
-                                        true
-                                    }
-                                }
-                                if (!acceptedForCurrent) break
+                                if (!BluetoothConnectionManager.isLive(myConnectionGeneration)) break
+                                // Processed on the inbox thread; no lock is held while AACP callbacks run.
+                                aacpInbox.submitPacket(myConnectionGeneration, data) { aacpManager.receivePacket(it) }
                                 if (rawTraceAllowed && !isHeadTrackingData(data)) {
                                     Log.d("AirPodsData", "Data received: $formattedHex")
                                     logPacket(data, "AirPods")
@@ -6762,19 +6758,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 LidAutoconnectDiagnostics.logEvent("socket_closed", mapOf("attemptId" to attemptId))
                 Log.d(TAG, "<LogCollector:Conn> [Conn-#$attemptId] read loop exited, cleaning up")
                 try { mySocket.close() } catch (_: Exception) {}
-                val endedCurrent = synchronized(BluetoothConnectionManager) {
-                    if (!BluetoothConnectionManager.clearCurrentConnectionIfGeneration(myConnectionGeneration)) false else {
-                        // Cleanup belongs only to this connection. An old read loop
-                        // must not reset the manager used by a newer socket.
-                        lastBothCharging = null
-                        BluetoothConnectionManager.publishState(
-                            io.automated.ventures.everypods.bluetooth.connection.ConnectionState.Idle
-                        )
-                        aacpManager.disconnected()
-                        true
-                    }
-                }
+                // Cleanup belongs only to this connection. An old read loop
+                // must not reset the manager used by a newer socket.
+                val endedCurrent = BluetoothConnectionManager.clearCurrentConnectionIfGeneration(myConnectionGeneration)
                 if (endedCurrent) {
+                    lastBothCharging = null
+                    BluetoothConnectionManager.publishState(
+                        io.automated.ventures.everypods.bluetooth.connection.ConnectionState.Idle
+                    )
+                    aacpInbox.post { aacpManager.disconnected() }
                     updateNotificationContent(false)
                     sendBroadcast(disconnectedIntent(myConnectionGeneration).apply { setPackage(packageName) })
                 }
@@ -6947,14 +6939,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val closingGeneration = BluetoothConnectionManager.connectionGeneration()
         closingSocket.close()
 //        isConnectedLocally = false
-        val closedCurrent = synchronized(BluetoothConnectionManager) {
-            if (BluetoothConnectionManager.getCurrentSocket() !== closingSocket ||
-                !BluetoothConnectionManager.clearCurrentConnectionIfGeneration(closingGeneration)) false else {
-                aacpManager.disconnected()
-                true
-            }
-        }
+        val closedCurrent = BluetoothConnectionManager.clearCurrentConnectionIf(closingSocket, closingGeneration)
         if (closedCurrent) {
+            aacpInbox.post { aacpManager.disconnected() }
             updateNotificationContent(false)
             sendBroadcast(disconnectedIntent(closingGeneration).apply { setPackage(packageName) })
         }
@@ -7322,6 +7309,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             e.printStackTrace()
         }
         CrossDevice.close()
+        aacpInbox.shutdown()
         super.onDestroy()
     }
 
@@ -8089,9 +8077,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 "ageMs" to ageBefore,
             ),
         )
-        CoroutineScope(Dispatchers.IO).launch {
-            bleManager.ensureScanning(reason, force = force)
-        }
+        bleManager.ensureScanning(reason, force = force)
     }
 
     /** Re-acquire A2DP profile proxy if the system dropped the binder. */
