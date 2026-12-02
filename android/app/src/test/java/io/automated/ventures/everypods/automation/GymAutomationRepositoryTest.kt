@@ -53,11 +53,10 @@ class GymAutomationRepositoryTest {
     @Test fun geofenceRadiiRespectPlayServicesMinimum() {
         assertEquals(100, GymZone(radiusMeters = 20).geofenceRadiusMeters)
         assertEquals(150, GymZone(radiusMeters = 20).exitRadiusMeters)
-        assertTrue(GymZone(radiusMeters = 80).isBelowReliableRadius)
+        assertEquals(100, GymAutomationRule.normalizeRadius(20)) // legacy small zones load at the minimum
         assertEquals(150, GymZone(radiusMeters = 100).exitRadiusMeters)
         assertEquals(160 + 50, GymZone(radiusMeters = 160).exitRadiusMeters)
         assertEquals(375, GymZone(radiusMeters = 300).exitRadiusMeters)
-        assertFalse(GymZone(radiusMeters = 100).isBelowReliableRadius)
     }
 
     @Test fun schemaOneSingleZoneMigratesWithSameIdRevisionAndSnappedRadius() {
@@ -95,9 +94,11 @@ class GymAutomationRepositoryTest {
         val j = Journal(3, Presence.INSIDE, "v", "b", 42L, gymWasOn = false, ownsGym = true, ownsHr = true,
             applied = true, gymSuppressed = true, hrSuppressed = false, locationUnavailable = true,
             insideZones = mapOf("a" to 2L, "b" to 5L), hrAttempted = true, hrStartAttempts = 2,
-            gymAnnouncementPending = true)
+            gymAnnouncementPending = true, beyondArrivalSince = 777L)
         GymAutomationRepository.saveJournal(ctx, j)
         assertEquals(j, GymAutomationRepository.journal(ctx))
+        GymAutomationRepository.saveJournal(ctx, j.copy(beyondArrivalSince = null))
+        assertEquals(null, GymAutomationRepository.journal(ctx).beyondArrivalSince)
     }
 
     @Test fun observeRuleReportsExternalWritesUntilUnsubscribed() {

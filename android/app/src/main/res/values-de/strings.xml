@@ -986,7 +986,6 @@ Protokollanfragen: %4$d</string>
     <string name="gym_perm_bg_step2">Schritt 2 von 2: Öffne in den Einstellungen Berechtigungen, dann Standort, und wähle „Immer zulassen“.</string>
     <string name="gym_map_offline">Die Karte konnte nicht geladen werden. Du kannst weiterhin Koordinaten eingeben oder deinen aktuellen Standort verwenden.</string>
     <string name="gym_auto_radius_title">Erkennungsradius</string>
-    <string name="gym_auto_radius_small_warning">Zonen unter 100 m lösen eventuell verspätet oder gar nicht aus. EveryPods erkennt die Ankunft trotzdem im Umkreis von 100 m um die Markierung.</string>
     <string name="gym_auto_search_keywords">Fitnessstudio, Gym, Standort, Geofence, Ankunft, Zone, Automatisierung, Ort</string>
     <string name="gym_auto_radius_search_keywords">Radius, Entfernung, Zonengröße, Meter, Geofence</string>
     <string name="gym_map_search_keywords">Karte, Markierung, Pin, OpenStreetMap, Ort, Standort des Fitnessstudios, auswählen</string>

@@ -146,6 +146,17 @@ class GymAutomationReducerTest {
         assertEquals(listOf(Effect.DisableGym), departed.effects)
     }
 
+    @Test fun automaticTurnOffIsAnnouncedOnlyWhenWorn() {
+        val arrival = arrive()
+        val worn = depart(arrival.journal, snap(gymOn = true).copy(gymAnnouncementReady = true))
+        assertEquals(listOf(Effect.DisableGym, Effect.AnnounceGymOff), worn.effects)
+        val notWorn = depart(arrival.journal, snap(gymOn = true))
+        assertEquals(listOf(Effect.DisableGym), notWorn.effects)
+        // Gym Mode the visit did not switch on is left alone and not announced.
+        val preExisting = arrive(s = snap(gymOn = true))
+        assertTrue(depart(preExisting.journal, snap(gymOn = true).copy(gymAnnouncementReady = true)).effects.isEmpty())
+    }
+
     @Test fun automationAnnouncementWaitsForWornAudioAndRunsOnlyOnce() {
         val arrived = arrive(s = snap(ready = false))
         assertTrue(arrived.journal.gymAnnouncementPending)
@@ -394,5 +405,110 @@ class GymAutomationReducerTest {
         val r = GymAutomationReducer.reduce(inside, Event.PresenceFix(1, Presence.OUTSIDE, "f"), snap(gymOn = true))
         assertEquals(listOf(Effect.DisableGym), r.effects)
         assertEquals(Presence.OUTSIDE, r.journal.presence)
+    }
+
+    // Beyond-arrival dwell timeout.
+    private val dwell = PresenceEvidence.DWELL_TIMEOUT_MS
+    private fun fix(beyond: Boolean?, at: Long?) =
+        Event.PresenceFix(1, Presence.UNKNOWN, "f", observedAt = at, beyondArrival = beyond)
+
+    @Test fun leftArrivalStartsTimerOnlyWhenInside() {
+        val inside = arrive().journal
+        val r = GymAutomationReducer.reduce(inside, Event.LeftArrival(1), snap(now = 5_000))
+        assertEquals(5_000L, r.journal.beyondArrivalSince)
+        assertTrue(r.effects.isEmpty())
+        assertEquals(Presence.INSIDE, r.journal.presence)
+        val observed = GymAutomationReducer.reduce(inside, Event.LeftArrival(1, observedAt = 4_000), snap(now = 5_000))
+        assertEquals(4_000L, observed.journal.beyondArrivalSince)
+        val again = GymAutomationReducer.reduce(r.journal, Event.LeftArrival(1), snap(now = 9_000))
+        assertEquals(5_000L, again.journal.beyondArrivalSince)
+        val none = Journal(ruleRevision = 1)
+        assertEquals(none, GymAutomationReducer.reduce(none, Event.LeftArrival(1), snap()).journal)
+        val unknown = inside.copy(presence = Presence.UNKNOWN)
+        assertEquals(unknown, GymAutomationReducer.reduce(unknown, Event.LeftArrival(1), snap()).journal)
+        assertEquals(inside, GymAutomationReducer.reduce(inside, Event.LeftArrival(0), snap()).journal)
+        assertEquals(inside, GymAutomationReducer.reduce(inside, Event.LeftArrival(1), snap(enabled = false)).journal)
+    }
+
+    @Test fun leftArrivalIgnoresZonesTheVisitIsNotIn() {
+        // Initial EXITs at registration also arrive for distant zones.
+        val zones = snap().copy(zoneRevisions = mapOf("gym" to 1L, "far" to 1L))
+        val inside = GymAutomationReducer.reduce(Journal(ruleRevision = 1), Event.Arrived(1, "v1", "gym"), zones).journal
+        assertEquals(inside, GymAutomationReducer.reduce(inside, Event.LeftArrival(1, "far"), zones).journal)
+        assertEquals(zones.now, GymAutomationReducer.reduce(inside, Event.LeftArrival(1, "gym"), zones).journal.beyondArrivalSince)
+    }
+
+    @Test fun beyondFixBeforeTimeoutKeepsVisitAndStoresSince() {
+        val inside = arrive().journal.copy(presence = Presence.INSIDE)
+        val r = GymAutomationReducer.reduce(inside, fix(true, 10_000), snap(now = 10_000, gymOn = true))
+        assertEquals(10_000L, r.journal.beyondArrivalSince)
+        assertEquals(Presence.INSIDE, r.journal.presence)
+        assertTrue(r.effects.isEmpty())
+        val later = GymAutomationReducer.reduce(r.journal, fix(true, 10_000 + dwell - 1), snap(gymOn = true))
+        assertEquals(Presence.INSIDE, later.journal.presence)
+        assertEquals(10_000L, later.journal.beyondArrivalSince)
+    }
+
+    @Test fun beyondFixAtTimeoutDepartsAndRestores() {
+        val inside = arrive().journal.copy(beyondArrivalSince = 10_000)
+        val r = GymAutomationReducer.reduce(inside, fix(true, 10_000 + dwell), snap(gymOn = true))
+        assertEquals(listOf(Effect.DisableGym), r.effects)
+        assertEquals(Presence.OUTSIDE, r.journal.presence)
+        assertEquals(null, r.journal.visitId)
+        assertEquals(null, r.journal.beyondArrivalSince)
+        val kept = GymAutomationReducer.reduce(inside, fix(true, 10_000 + dwell), snap(gymOn = true, restore = false))
+        assertTrue(kept.effects.isEmpty())
+        assertEquals(Presence.OUTSIDE, kept.journal.presence)
+    }
+
+    @Test fun dwellDepartureCancelsPendingGrace() {
+        val inside = arrive().journal.copy(beyondArrivalSince = 0, departureDeadline = 5_000)
+        val r = GymAutomationReducer.reduce(inside, fix(true, dwell), snap(gymOn = true))
+        assertTrue(Effect.CancelGraceCheck in r.effects)
+        assertTrue(Effect.DisableGym in r.effects)
+    }
+
+    @Test fun notBeyondFixClearsSinceAndNullKeepsIt() {
+        val inside = arrive().journal.copy(beyondArrivalSince = 10_000)
+        assertEquals(null, GymAutomationReducer.reduce(inside, fix(false, 20_000), snap(gymOn = true)).journal.beyondArrivalSince)
+        val kept = GymAutomationReducer.reduce(inside, fix(null, 10_000 + dwell * 2), snap(gymOn = true))
+        assertEquals(10_000L, kept.journal.beyondArrivalSince)
+        assertEquals(Presence.INSIDE, kept.journal.presence)
+        assertTrue(kept.effects.isEmpty())
+    }
+
+    @Test fun arrivalAndInsideFixClearSince() {
+        val inside = arrive().journal.copy(beyondArrivalSince = 10_000)
+        assertEquals(null, GymAutomationReducer.reduce(inside, Event.Arrived(1, "v2"), snap(gymOn = true)).journal.beyondArrivalSince)
+        val fixed = GymAutomationReducer.reduce(inside,
+            Event.PresenceFix(1, Presence.INSIDE, "f", mapOf(Event.SINGLE_ZONE to 1L)), snap(gymOn = true))
+        assertEquals(null, fixed.journal.beyondArrivalSince)
+    }
+
+    @Test fun coldStartOnNewBootAndRuleChangeClearSince() {
+        val inside = arrive().journal.copy(beyondArrivalSince = 10_000)
+        val same = GymAutomationReducer.reduce(inside, Event.ColdStart, snap(gymOn = true))
+        assertEquals(10_000L, same.journal.beyondArrivalSince)
+        val rebooted = GymAutomationReducer.reduce(inside, Event.ColdStart, snap(gymOn = true, boot = "b2"))
+        assertEquals(null, rebooted.journal.beyondArrivalSince)
+        val changed = GymAutomationReducer.reduce(inside, Event.RuleChanged, snap(gymOn = true))
+        assertEquals(null, changed.journal.beyondArrivalSince)
+    }
+
+    @Test fun fixesWithoutVisitIgnoreBeyondArrival() {
+        val none = Journal(ruleRevision = 1, presence = Presence.OUTSIDE)
+        assertEquals(none, GymAutomationReducer.reduce(none, fix(true, dwell * 2), snap()).journal)
+    }
+
+    @Test fun realScenarioStuckBetweenRingsEndsTheVisit() {
+        val arrived = arrive(s = snap(now = 1_000)).journal
+        val left = GymAutomationReducer.reduce(arrived, Event.LeftArrival(1, observedAt = 60_000), snap(now = 60_000, gymOn = true))
+        assertEquals(60_000L, left.journal.beyondArrivalSince)
+        val early = GymAutomationReducer.reduce(left.journal, fix(true, 5 * 60_000L), snap(now = 5 * 60_000L, gymOn = true))
+        assertEquals(Presence.INSIDE, early.journal.presence)
+        val late = GymAutomationReducer.reduce(early.journal, fix(true, 60_000 + 20 * 60_000L),
+            snap(now = 60_000 + 20 * 60_000L, gymOn = true))
+        assertEquals(listOf(Effect.DisableGym), late.effects)
+        assertEquals(Presence.OUTSIDE, late.journal.presence)
     }
 }

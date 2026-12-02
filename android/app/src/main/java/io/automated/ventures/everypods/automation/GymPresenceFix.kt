@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object GymPresenceFix {
     data class Reading(val presence: Presence, val inside: Map<String, Long> = emptyMap(),
-                       val outside: Set<String> = emptySet())
+                       val outside: Set<String> = emptySet(),
+                       val beyondArrival: Boolean? = null)
     private val unknown = Reading(Presence.UNKNOWN)
 
     @SuppressLint("MissingPermission") // Caller checks GymGeofenceRegistrar.hasPermissions.
@@ -79,12 +80,14 @@ object GymPresenceFix {
             val result = PresenceEvidence.classify(out[0].toDouble(), loc.accuracy.toDouble(), ageMs,
                 z.geofenceRadiusMeters, z.exitRadiusMeters)
             GymAutomationDiagnostics.record(ctx, "location source=$source zone=$index rev=${z.revision} distanceM=${(out[0] / 10).toInt() * 10} innerM=${z.geofenceRadiusMeters} outerM=${z.exitRadiusMeters} classification=$result")
-            z to result
+            val beyond = PresenceEvidence.beyondArrival(out[0].toDouble(), loc.accuracy.toDouble(), ageMs, z.geofenceRadiusMeters)
+            GymAutomationDiagnostics.record(ctx, "location source=$source zone=$index beyondArrival=$beyond")
+            Triple(z, result, beyond)
         }
-        val (presence, inside) = PresenceEvidence.combine(perZone.map { (zone, result) ->
+        val (presence, inside) = PresenceEvidence.combine(perZone.map { (zone, result, _) ->
             Triple(zone.id, zone.revision, result)
         })
-        val outside = perZone.filter { (_, result) -> result == Presence.OUTSIDE }.map { (zone, _) -> zone.id }.toSet()
-        return Reading(presence, inside, outside)
+        val outside = perZone.filter { (_, result, _) -> result == Presence.OUTSIDE }.map { (zone, _, _) -> zone.id }.toSet()
+        return Reading(presence, inside, outside, PresenceEvidence.combineBeyondArrival(perZone.map { it.third }))
     }
 }

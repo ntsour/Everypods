@@ -989,7 +989,6 @@ Solicitudes del protocolo: %4$d</string>
     <string name="gym_perm_bg_step2">Paso 2 de 2: en ajustes, abre Permisos, luego Ubicación, y elige «Permitir siempre».</string>
     <string name="gym_map_offline">No se pudo cargar el mapa. Puedes escribir las coordenadas o usar tu ubicación actual.</string>
     <string name="gym_auto_radius_title">Radio de detección</string>
-    <string name="gym_auto_radius_small_warning">Las zonas de menos de 100 m pueden activarse tarde o no activarse. EveryPods detecta igualmente la llegada a menos de 100 m del pin.</string>
     <string name="gym_auto_search_keywords">gimnasio, ubicación, geovalla, llegada, zona, automatización, lugar</string>
     <string name="gym_auto_radius_search_keywords">radio, distancia, tamaño de zona, metros, geovalla</string>
     <string name="gym_map_search_keywords">mapa, pin, chincheta, OpenStreetMap, lugar, ubicación del gimnasio, elegir</string>

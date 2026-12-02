@@ -67,6 +67,11 @@ class GymGeofenceReceiver : BroadcastReceiver() {
                 val input = when {
                     parsed.inner && (transition == Geofence.GEOFENCE_TRANSITION_ENTER || transition == Geofence.GEOFENCE_TRANSITION_DWELL) ->
                         Event.Arrived(parsed.revision, UUID.randomUUID().toString(), parsed.zoneId, observedAt)
+                    parsed.inner && transition == Geofence.GEOFENCE_TRANSITION_EXIT -> {
+                        // Starts the dwell timer only; no service start for inner exits.
+                        GymAutomationCoordinator.dispatch(context, Event.LeftArrival(parsed.revision, parsed.zoneId, observedAt))
+                        return@forEach
+                    }
                     !parsed.inner && transition == Geofence.GEOFENCE_TRANSITION_EXIT ->
                         Event.Exited(parsed.revision, parsed.zoneId, observedAt)
                     else -> return@forEach

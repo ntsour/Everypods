@@ -25,6 +25,7 @@ interface GymAutomationHost {
     fun heartRateActive(): Boolean
     fun gymAnnouncementReady(): Boolean
     fun announceGymEnabled()
+    fun announceGymDisabled()
     /** Live owner of the running session, from the persisted owner record. */
     fun heartRateOwner(): HeartRateSource?
     /** The shared case-shortcut start step (AirPodsService.ensureHeartRateStarted). */
@@ -156,7 +157,8 @@ object GymAutomationCoordinator {
                 "enabled=${rule.enabled} ready=${snapshot.airPodsReady} hrReady=${snapshot.heartRateReady} " +
                 "gym=${snapshot.gymOn} previousPresence=${journal.presence} previousZones=${journal.insideZones.size} " +
                 "ownsGym=${result.journal.ownsGym} ownsHr=${result.journal.ownsHr} pendingAnnouncement=${result.journal.gymAnnouncementPending} " +
-                "suppressed=${result.journal.gymSuppressed} locationUnavailable=${result.journal.locationUnavailable} hrAttempts=${result.journal.hrStartAttempts}")
+                "suppressed=${result.journal.gymSuppressed} locationUnavailable=${result.journal.locationUnavailable} hrAttempts=${result.journal.hrStartAttempts} " +
+                "dwell=${result.journal.beyondArrivalSince?.let { (snapshot.now - it) / 1000 } ?: "none"}")
         }
         var journalNow = result.journal
         result.effects.forEach { effect ->
@@ -172,6 +174,7 @@ object GymAutomationCoordinator {
             }
         }
         mutableStatus.value = statusOf(rule, journalNow, h)
+        GymAutomationJobs.syncDwell(ctx, journalNow, rule)
         val connectedNow = snapshot.airPodsReady && !lastAirPodsReady
         lastAirPodsReady = snapshot.airPodsReady
         // UNKNOWN retains recovery; OUTSIDE is rechecked on connection or foreground entry,
@@ -187,7 +190,8 @@ object GymAutomationCoordinator {
         }
     }
 
-    fun checkDeparture(ctx: Context, visit: String?, revision: Long, done: () -> Unit) = onMain {
+    fun checkDeparture(ctx: Context, visit: String?, revision: Long, source: String = "departure_fallback",
+                       done: () -> Unit) = onMain {
         val rule = GymAutomationRepository.rule(ctx)
         val journal = GymAutomationRepository.journal(ctx)
         if (visit == null || journal.visitId != visit || rule.revision != revision ||
@@ -195,7 +199,7 @@ object GymAutomationCoordinator {
             GymAutomationDiagnostics.record(ctx, "departure check skipped reason=visit_changed")
             done()
         } else {
-            requestPresenceFix(ctx, rule, "departure_fallback", bypassCooldown = true, expectedVisit = visit, done = done)
+            requestPresenceFix(ctx, rule, source, bypassCooldown = true, expectedVisit = visit, done = done)
         }
     }
 
@@ -230,7 +234,7 @@ object GymAutomationCoordinator {
                     } else {
                         GymAutomationDiagnostics.record(ctx, "fix result=${reading.presence} source=$source zones=${reading.inside.size}")
                         dispatch(ctx, Event.PresenceFix(rule.revision, reading.presence, UUID.randomUUID().toString(),
-                            reading.inside, observedAt, reading.outside))
+                            reading.inside, observedAt, reading.outside, reading.beyondArrival))
                     }
                     if (exitRecoveryPending) {
                         exitRecoveryPending = false
@@ -258,6 +262,7 @@ object GymAutomationCoordinator {
             }
             Effect.StopHr -> host?.stopHeartRateFromAutomation()
             Effect.AnnounceGym -> host?.announceGymEnabled()
+            Effect.AnnounceGymOff -> host?.announceGymDisabled()
             Effect.CancelGraceCheck -> {
                 main.removeCallbacks(graceRunnable)
                 ctx.getSystemService(AlarmManager::class.java).cancel(graceIntent(ctx))

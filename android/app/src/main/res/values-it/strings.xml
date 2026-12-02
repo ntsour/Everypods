@@ -987,7 +987,6 @@ Richieste protocollo: %4$d</string>
     <string name="gym_perm_bg_step2">Passaggio 2 di 2: nelle impostazioni apri Autorizzazioni, poi Posizione, e scegli «Consenti sempre».</string>
     <string name="gym_map_offline">Impossibile caricare la mappa. Puoi comunque inserire le coordinate o usare la posizione attuale.</string>
     <string name="gym_auto_radius_title">Raggio di rilevamento</string>
-    <string name="gym_auto_radius_small_warning">Le zone inferiori a 100 m potrebbero attivarsi in ritardo o non attivarsi. EveryPods rileva comunque l\'arrivo entro 100 m dal segnaposto.</string>
     <string name="gym_auto_search_keywords">palestra, posizione, geofence, arrivo, zona, automazione, luogo</string>
     <string name="gym_auto_radius_search_keywords">raggio, distanza, dimensione zona, metri, geofence</string>
     <string name="gym_map_search_keywords">mappa, segnaposto, pin, OpenStreetMap, luogo, posizione della palestra, scegli</string>

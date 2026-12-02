@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.os.SystemClock
 
 /** One-shot work that Android can run even after the AirPods service has stopped. */
 class GymAutomationJobs : JobService() {
@@ -17,7 +18,7 @@ class GymAutomationJobs : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         active[params.jobId] = params
-        if (params.jobId != REGISTRATION && params.jobId != DEPARTURE) {
+        if (params.jobId != REGISTRATION && params.jobId != DEPARTURE && params.jobId != DWELL) {
             active.remove(params.jobId)
             return false
         }
@@ -27,6 +28,9 @@ class GymAutomationJobs : JobService() {
                 REGISTRATION -> GymGeofenceRegistrar.sync(this, retry = true) { complete(params) }
                 DEPARTURE -> GymAutomationCoordinator.checkDeparture(
                     this, params.extras.getString(VISIT), params.extras.getLong(REVISION)
+                ) { complete(params) }
+                DWELL -> GymAutomationCoordinator.checkDeparture(
+                    this, params.extras.getString(VISIT), params.extras.getLong(REVISION), "dwell_check"
                 ) { complete(params) }
             }
         }
@@ -49,6 +53,10 @@ class GymAutomationJobs : JobService() {
     companion object {
         private const val REGISTRATION = 4713
         private const val DEPARTURE = 4714
+        private const val DWELL = 4715
+        private const val SINCE = "since"
+        private const val DWELL_MIN_OVERDUE_MS = 5 * 60_000L
+        private const val DWELL_MIN_MS = 60_000L
         private const val VISIT = "visit"
         private const val REVISION = "revision"
         private const val DEPARTURE_DELAY_MS = 4 * 60_000L
@@ -74,6 +82,28 @@ class GymAutomationJobs : JobService() {
         }
 
         fun cancelDeparture(ctx: Context) = scheduler(ctx).cancel(DEPARTURE)
+
+        /** Keeps one DWELL job in step with [journal]'s beyond-arrival timer; cancels it otherwise. */
+        fun syncDwell(ctx: Context, journal: Journal, rule: GymAutomationRule) {
+            val visit = journal.visitId
+            val since = journal.beyondArrivalSince
+            if (visit == null || since == null || !rule.enabled || !rule.restoreOnExit ||
+                !journal.ownsGym && !journal.ownsHr || journal.presence != Presence.INSIDE ||
+                !GymGeofenceRegistrar.hasPermissions(ctx)) {
+                scheduler(ctx).cancel(DWELL)
+                return
+            }
+            val pending = scheduler(ctx).getPendingJob(DWELL)
+            if (pending?.extras?.getString(VISIT) == visit && pending.extras.getLong(REVISION) == rule.revision &&
+                pending.extras.getLong(SINCE) == since) return
+            val remaining = since + PresenceEvidence.DWELL_TIMEOUT_MS - SystemClock.elapsedRealtime()
+            val delay = if (remaining <= 0) DWELL_MIN_OVERDUE_MS else maxOf(remaining, DWELL_MIN_MS)
+            schedule(ctx, DWELL, delay, PersistableBundle().apply {
+                putString(VISIT, visit)
+                putLong(REVISION, rule.revision)
+                putLong(SINCE, since)
+            }, "dwell")
+        }
 
         private fun scheduler(ctx: Context) = ctx.getSystemService(JobScheduler::class.java)
 

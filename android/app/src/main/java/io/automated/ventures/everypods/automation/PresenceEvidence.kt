@@ -9,6 +9,29 @@ object PresenceEvidence {
     const val FIX_TIMEOUT_MS = 15_000L
     /** At most one fix per this interval per process: no polling loops. */
     const val FIX_COOLDOWN_MS = 2 * 60_000L
+    /** Clearly beyond the arrival radius of every zone for this long ends the visit. */
+    const val DWELL_TIMEOUT_MS = 15 * 60_000L
+
+    /**
+     * True when the whole accuracy circle is beyond the arrival radius, false when the fix itself
+     * is within it, null when it is unusable or ambiguous (a coarse fix cannot prove a return).
+     */
+    fun beyondArrival(distanceM: Double, accuracyM: Double, ageMs: Long, radiusM: Int): Boolean? {
+        if (ageMs < 0 || ageMs > MAX_FIX_AGE_MS) return null
+        if (accuracyM.isNaN() || accuracyM <= 0.0 || distanceM.isNaN() || distanceM < 0.0) return null
+        return when {
+            distanceM - accuracyM > radiusM -> true
+            distanceM <= radiusM -> false
+            else -> null
+        }
+    }
+
+    /** Across zones: false if within any arrival radius, true only if clearly beyond all, else null. */
+    fun combineBeyondArrival(perZone: List<Boolean?>): Boolean? = when {
+        perZone.any { it == false } -> false
+        perZone.isEmpty() || perZone.any { it == null } -> null
+        else -> true
+    }
 
     /**
      * INSIDE only if the whole accuracy circle is within the arrival radius, OUTSIDE only if

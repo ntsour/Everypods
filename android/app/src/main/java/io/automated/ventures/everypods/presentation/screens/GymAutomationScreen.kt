@@ -342,9 +342,7 @@ private fun ZoneEditor(
         valueRange = GymAutomationRule.MIN_RADIUS_M.toFloat()..GymAutomationRule.MAX_RADIUS_M.toFloat(),
         startLabel = stringResource(R.string.gym_auto_radius_value, GymAutomationRule.MIN_RADIUS_M),
         endLabel = stringResource(R.string.gym_auto_radius_value, GymAutomationRule.MAX_RADIUS_M),
-        description = if (step < GymAutomationRule.MIN_GEOFENCE_RADIUS_M)
-            stringResource(R.string.gym_auto_radius_hint) + "\n" + stringResource(R.string.gym_auto_radius_small_warning)
-            else stringResource(R.string.gym_auto_radius_hint),
+        description = stringResource(R.string.gym_auto_radius_hint),
         independent = true,
     )
     GymButton(stringResource(R.string.gym_zone_remove), modifier = Modifier.padding(vertical = 8.dp)) { confirmRemove = true }
