@@ -31,10 +31,18 @@ So:
   resumes on the AirPods. The app was paused during the route change, so it has nothing
   to auto-pause, and there's no stutter.
 
-The detection delay can't be removed without root, so a short speaker blip (~100–500 ms)
-remains. To hide most of it, `STREAM_MUSIC` is muted the instant the hold starts and
-unmuted as soon as the app has actually paused (never later than 1.5 s, and always
-before release).
+For triggers other than a media session, a short speaker blip (~100–500 ms) remains. To hide
+most of it, `STREAM_MUSIC` is muted as the hold starts and unmuted once the app has actually
+paused (first checked 250 ms in, never later than 1.5 s, and always before release). The mute
+and unmute run in order on their own thread, in parallel with the focus request: the focus loss
+is what pauses the app, and the audio service holds a volume change while the app's output is
+still starting, so the main thread must not wait on it.
+
+The media-session PLAYING transition (a real PAUSED to PLAYING of a local, non-remote media
+session) starts the takeover and the hold at once. It does not wait for
+`AudioManager.isMusicActive`, which blocks until the app's output has reached the speaker.
+Other triggers (playback callback, verification, Bluetooth-on recheck, headset link) still
+check `isMusicActive`. `MediaController` logs `Session start → takeover decision in Xms`.
 
 ## Lifecycle
 
@@ -111,11 +119,14 @@ is active, and during a hold it isn't.
   `isActive` is already false by then.
 - If another island is open when a hold starts, the hold's island replaces it. Otherwise
   the hold would have no UI.
-- A hold (or call progress) only starts when a bud is likely worn, so AirPods left in the
-  case never trigger it (`airPodsLikelyWorn()`). The evidence is our own AACP ear state, a
-  BLE advert under 10 s old, or a peer's forwarded in-ear report under 60 s old. A Xiaomi
-  (HyperOS) drops AirPods proximity adverts before apps see them, so its own scan never has
-  fresh ear data and relies on the peer's report.
+- A media hold starts whenever the ear state is known and the pods are not in the case
+  (`EarStateResolver`: our AACP link, the holder's report, a BLE advert under 10 s old or a
+  peer's report under 60 s old). Unknown means no hold, so AirPods left in a closed case with
+  no link never trigger it. A Xiaomi (HyperOS) drops AirPods proximity adverts before apps see
+  them, so it relies on the peer's report. Call progress still needs a bud likely worn.
+- If both buds are still out of the ear when the route lands, the hold ends with the media
+  paused (as on FAILED → stay paused) and `MediaController.iPausedTheMedia` set, so the wear
+  detection resumes it when a bud goes in. Nothing plays on the speaker or into unworn pods.
 
 There is no refusal signal from peers today (`COURTESY_DENY` is ignored), so failure is
 timeout-only.
