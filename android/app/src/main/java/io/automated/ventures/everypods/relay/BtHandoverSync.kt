@@ -135,7 +135,10 @@ object BtHandoverSync {
                         listener?.runCatching { close() }
                         activeSockets.toList().forEach { it.runCatching { close() } }
                     }
-                    withTimeoutOrNull(5_000L) { wakes.receive() }
+                    // close() cancels the scope and then closes [wakes]. If this loop is running rather than
+                    // suspended at that moment, receive() would throw ClosedReceiveChannelException, which is not a
+                    // CancellationException and so would escape as an uncaught crash. Stop quietly instead.
+                    if (withTimeoutOrNull(5_000L) { wakes.receiveCatching() }?.isClosed == true) break
                 }
             }
         }
