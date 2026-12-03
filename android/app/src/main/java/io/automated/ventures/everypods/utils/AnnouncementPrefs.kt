@@ -255,15 +255,15 @@ object AnnouncementPrefs {
             Log.d(TAG, "In-ear status unavailable; deferring to audio route guard")
             return true
         }
-        val status = try {
-            service.bleManager.getMostRecentStatus()
+        val worn = try {
+            service.isAnyBudWornOrNull()
         } catch (e: UninitializedPropertyAccessException) {
             null
         } ?: run {
-            Log.d(TAG, "No recent in-ear status; deferring to audio route guard")
+            Log.d(TAG, "No fresh in-ear status; deferring to audio route guard")
             return true
         }
-        return status.isLeftInEar == true || status.isRightInEar == true
+        return worn
     }
 
     fun setAppEnabled(ctx: Context, packageName: String, enabled: Boolean) {

@@ -1285,11 +1285,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         /**
-         * How fresh a BLE proximity snapshot must be for `takeOver()` to trust its
-         * out-of-ear reading. On limited-mode devices (no AACP) ear state comes only
-         * from BLE advertisements arriving every few seconds; a stale "both out of
-         * ear" snapshot would otherwise turn a deliberate play/handover press into a
-         * silent no-op. Older than this → the reading is ignored and takeover proceeds.
+         * How fresh a local BLE proximity snapshot must be for the ear-state resolver to
+         * use it. On limited-mode devices (no AACP) ear state comes only from BLE
+         * advertisements arriving every few seconds. Older than this → ignored (unknown).
          */
         const val EAR_DATA_FRESHNESS_MS: Long = 10_000L
 
@@ -1888,6 +1886,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             ),
             this@AirPodsService
         )
+        PlaybackHold.wornProvider = { resolvedEarState().worn }
         PlaybackHold.init(
             this@AirPodsService, audioManager, this@AirPodsService.getSharedPreferences(
                 "settings", MODE_PRIVATE
@@ -1930,10 +1929,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         // call state, so without this the single/double press is neither
                         // reported to the app nor handled natively — see OFFHOOK/IDLE.
                         setupStemActions()
-                        val leAvailableForAudio =
-                            bleManager.getMostRecentStatus()?.isLeftInEar == true || bleManager.getMostRecentStatus()?.isRightInEar == true
-//                        if ((CrossDevice.isAvailable && !isConnectedLocally && earDetectionNotification.status.contains(0x00)) || leAvailableForAudio) CoroutineScope(Dispatchers.IO).launch {
-                        if (leAvailableForAudio) runBlocking {
+                        // Out of ear does not block a call takeover; only pods known to be in the case do.
+                        if (resolvedEarState().bothInCase != true) runBlocking {
                             // Suppress if a peer (Windows) already has an active call session on
                             // the AirPods — prevents the simultaneous-ring race where we'd steal
                             // the pods from the device the user is actually answering on.
@@ -1953,10 +1950,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         Log.d(TAG, "Call state: OFFHOOK")
                         reconcileHeadGestures()
                         isCallRinging = false
-                        val leAvailableForAudio =
-                            bleManager.getMostRecentStatus()?.isLeftInEar == true || bleManager.getMostRecentStatus()?.isRightInEar == true
-//                        if ((CrossDevice.isAvailable && !isConnectedLocally && earDetectionNotification.status.contains(0x00)) || leAvailableForAudio) CoroutineScope(
-                        if (leAvailableForAudio) CoroutineScope(
+                        if (resolvedEarState().bothInCase != true) CoroutineScope(
                             Dispatchers.IO
                         ).launch {
                             if (CrossDevice.peerAudioActive) {
@@ -2009,10 +2003,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     // device needs the AirPods" signal, without the ring-on-every-device
                     // tug-of-war. takeOver("call") no-ops if A2DP is already ours and is
                     // internally gated by config.takeoverWhenRingingCall.
-                    val leAvailableForAudio =
-                        bleManager.getMostRecentStatus()?.isLeftInEar == true ||
-                        bleManager.getMostRecentStatus()?.isRightInEar == true
-                    if (leAvailableForAudio) CoroutineScope(Dispatchers.IO).launch {
+                    if (resolvedEarState().bothInCase != true) CoroutineScope(Dispatchers.IO).launch {
                         takeOver("call")
                     }
                 }
@@ -2408,6 +2399,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 val wornMask = (if (earDetection[6] == 0x00.toByte()) 1 else 0) or
                     (if (earDetection[7] == 0x00.toByte()) 2 else 0)
                 processEarDetectionChange(earDetection, firstOnLink = wearReportBaseline.isFirstOnLink(generation))
+                earReportGeneration = generation
+                earReportAtMs = SystemClock.elapsedRealtime()
                 shareHolderEarState(earDetection, generation)
                 gestureHandler.post {
                     // Sensor reports can precede the engine's Connected publication.
@@ -4340,69 +4333,126 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
     }
 
-    private fun isAnyBudInEarFromBle(): Boolean =
-        bleManager.getMostRecentStatus()?.let { it.isLeftInEar || it.isRightInEar } == true || peerReportsBudInEar()
+    private fun isAnyBudInEarFromBle(): Boolean = resolvedEarState().worn == true
+
+    /** Any bud in an ear by the best available evidence; null when nothing fresh is known. */
+    fun isAnyBudWornOrNull(): Boolean? = resolvedEarState().worn
 
     // --- Battery shared between phones (see PeerBatteryPacket) ---
-    @Volatile private var peerBudInEar = false
-    @Volatile private var peerBatteryAtMs = 0L
     private var lastSharedBattery: ByteArray? = null
     private var lastSharedBatteryAtMs = 0L
 
-    /** The peer that sent the last [PeerBatteryPacket]; its report stays valid while it holds the AirPods. */
-    @Volatile private var peerBatterySource: String? = null
+    /** Last report per peer (uppercase MAC), so a non-holder's forwarded advert cannot overwrite the holder's. */
+    private val peerReports =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading, Long>>()
 
-    private fun peerReportsBudInEar(): Boolean =
-        io.automated.ventures.everypods.utils.peer.PeerWearEvidence.budWorn(
-            SystemClock.elapsedRealtime(), peerBatteryAtMs, peerBudInEar, peerBatterySource,
-            CrossDevice.holders, PEER_BATTERY_FRESH_MS,
-        )
+    /** Elapsed time and link generation of the last AACP ear report, so a report from an earlier link is not used. */
+    @Volatile private var earReportAtMs = 0L
+    @Volatile private var earReportGeneration = -1L
+
+    /**
+     * Best known ear state across our control link, our BLE advert and peer reports
+     * (see [io.automated.ventures.everypods.utils.peer.EarStateResolver]).
+     */
+    private fun resolvedEarState(): io.automated.ventures.everypods.utils.peer.EarStateResolver.Result {
+        val now = SystemClock.elapsedRealtime()
+        val socketUp = ::socket.isInitialized && socket.isConnected
+        val aacp = if (socketUp && earReportAtMs != 0L &&
+            earReportGeneration == BluetoothConnectionManager.connectionGeneration()) {
+            val ear = earDetectionNotification.status
+            val batt = batteryNotification.getBattery()
+            fun charging(component: Int) = batt.find { it.component == component }?.status.let {
+                it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING
+            }
+            io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
+                ear[0] == 0x00.toByte(), ear[1] == 0x00.toByte(),
+                charging(BatteryComponent.LEFT), charging(BatteryComponent.RIGHT), earReportAtMs,
+            )
+        } else null
+        val ble = bleManager.getMostRecentStatus()?.let {
+            val at = if (it.observedAtElapsedMs != 0L) it.observedAtElapsedMs
+            else now - (System.currentTimeMillis() - it.lastSeen)
+            io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
+                it.isLeftInEar, it.isRightInEar, it.isLeftCharging, it.isRightCharging, at)
+        }
+        val peers = peerReports.mapValues { (_, v) ->
+            io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
+                v.first.leftInEar, v.first.rightInEar, v.first.leftCharging, v.first.rightCharging, v.second)
+        }
+        return io.automated.ventures.everypods.utils.peer.EarStateResolver.resolve(
+            aacp, ble, peers, CrossDevice.holders.toList(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS)
+    }
 
     private var lastHolderEar: Pair<Boolean, Boolean>? = null
     private var lastHolderEarGeneration = -1L
 
-    /**
-     * We hold the AirPods (their control link reported wear): tell the peers when the ear state changes, so a
-     * phone taking them over knows a bud is worn and holds its playback (see PeerWearEvidence). Connected
-     * AirPods advertise rarely, so the advert-based [sharePeerBattery] alone left that evidence minutes old.
-     * Sent only on a change, and once at the start of each control link.
-     */
-    private fun shareHolderEarState(earDetection: ByteArray, generation: Long) {
-        if (earDetection.size < 8 || !CrossDevice.isPeerConnected) return
-        // Bytes 6 and 7 are the primary and secondary bud; 0x00 = in an ear. Only "any bud in an ear" is used.
-        val ear = (earDetection[6] == 0x00.toByte()) to (earDetection[7] == 0x00.toByte())
-        if (generation == lastHolderEarGeneration && ear == lastHolderEar) return
-        lastHolderEar = ear
-        lastHolderEarGeneration = generation
+    /** Our AACP ear bits (true = in ear) when the control link is up and has reported on this link. */
+    private fun aacpEarBits(): Pair<Boolean, Boolean>? {
+        if (!(::socket.isInitialized && socket.isConnected) || earReportAtMs == 0L ||
+            earReportGeneration != BluetoothConnectionManager.connectionGeneration()) return null
+        val ear = earDetectionNotification.status
+        return (ear[0] == 0x00.toByte()) to (ear[1] == 0x00.toByte())
+    }
+
+    private fun io.automated.ventures.everypods.data.Battery?.isCharging() =
+        this?.status == BatteryStatus.CHARGING || this?.status == BatteryStatus.OPTIMIZED_CHARGING
+
+    /** Our control link's battery, charging and ear state, so a lagging advert never contradicts it. */
+    private fun holderEarPacket(ear: Pair<Boolean, Boolean>): ByteArray {
         val batteries = batteryNotification.getBattery()
         fun level(component: Int) = batteries.firstOrNull { it.component == component }
             ?.takeIf { it.status != BatteryStatus.DISCONNECTED }
         val left = level(BatteryComponent.LEFT)
         val right = level(BatteryComponent.RIGHT)
         val case = level(BatteryComponent.CASE)
-        val packet = io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.encode(
+        return io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.encode(
             io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading(
                 left?.level, right?.level, case?.level,
-                left?.status == BatteryStatus.CHARGING, right?.status == BatteryStatus.CHARGING,
-                case?.status == BatteryStatus.CHARGING,
+                left.isCharging(), right.isCharging(), case.isCharging(),
                 ear.first, ear.second,
             ))
-        Log.d(TAG, "Sharing our ear state with peers: ${ear.first} ${ear.second}")
-        CrossDevice.sendToConnectedPeers(packet)
     }
 
-    /** Forward our advert-derived battery to linked peers that may not receive the advert. */
+    /**
+     * We hold the AirPods (their control link reported wear): tell the peers when the ear state changes, so a
+     * phone taking them over knows a bud is worn and holds its playback, and a phone resolving ear state
+     * (see EarStateResolver) does not rely on an old advert. Connected AirPods advertise rarely, so the
+     * advert-based [sharePeerBattery] alone left that evidence minutes old.
+     * Sent only on a change, and once at the start of each control link.
+     */
+    private fun shareHolderEarState(earDetection: ByteArray, generation: Long) {
+        if (earDetection.size < 8 || !CrossDevice.isPeerConnected) return
+        // Bytes 6 and 7 are the primary and secondary bud; 0x00 = in an ear.
+        val ear = (earDetection[6] == 0x00.toByte()) to (earDetection[7] == 0x00.toByte())
+        if (generation == lastHolderEarGeneration && ear == lastHolderEar) return
+        lastHolderEar = ear
+        lastHolderEarGeneration = generation
+        Log.d(TAG, "Sharing our ear state with peers: ${ear.first} ${ear.second}")
+        CrossDevice.sendToConnectedPeers(holderEarPacket(ear))
+    }
+
+    /** A peer link came up: send it our control-link ear state once, if we have one. */
+    fun resendHolderEarState(peerMac: String) {
+        val ear = aacpEarBits() ?: return
+        Log.d(TAG, "Sharing our ear state with new peer link $peerMac: ${ear.first} ${ear.second}")
+        CrossDevice.sendTo(peerMac, holderEarPacket(ear))
+    }
+
+    /** Forward our advert-derived battery (ear bits from the control link when it is up) to linked peers. */
     private fun sharePeerBattery(status: BLEManager.AirPodsStatus?) {
         if (status == null || !CrossDevice.isPeerConnected) return
         val now = SystemClock.elapsedRealtime()
         if (now - status.observedAtElapsedMs > PEER_BATTERY_FRESH_MS) return
         if (status.leftBattery == null && status.rightBattery == null) return
-        val packet = io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.encode(
-            io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading(
-                status.leftBattery, status.rightBattery, status.caseBattery,
-                status.isLeftCharging, status.isRightCharging, status.isCaseCharging,
-                status.isLeftInEar, status.isRightInEar,
-            ))
+        // With our control link up, send its state instead of the advert's (see holderEarPacket).
+        val aacpEar = aacpEarBits()
+        val packet = if (aacpEar != null) holderEarPacket(aacpEar) else
+            io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.encode(
+                io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading(
+                    status.leftBattery, status.rightBattery, status.caseBattery,
+                    status.isLeftCharging, status.isRightCharging, status.isCaseCharging,
+                    status.isLeftInEar, status.isRightInEar,
+                ))
         if (packet.contentEquals(lastSharedBattery) && now - lastSharedBatteryAtMs < PEER_BATTERY_RESEND_MS) return
         lastSharedBattery = packet
         lastSharedBatteryAtMs = now
@@ -4415,15 +4465,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      */
     fun onPeerBattery(source: String, reading: io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading) {
         Handler(Looper.getMainLooper()).post {
-            peerBudInEar = reading.leftInEar || reading.rightInEar
-            peerBatteryAtMs = SystemClock.elapsedRealtime()
-            peerBatterySource = source
+            val at = SystemClock.elapsedRealtime()
+            peerReports[source.uppercase()] = reading to at
             lastPeerReading = reading
+            lastPeerReadingAtMs = at
             applyPeerBattery("received from $source")
         }
     }
 
     @Volatile private var lastPeerReading: io.automated.ventures.everypods.utils.peer.PeerBatteryPacket.Reading? = null
+    @Volatile private var lastPeerReadingAtMs = 0L
 
     /**
      * Apply the latest fresh peer reading if we hold the audio without our own control link.
@@ -4434,7 +4485,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     fun applyPeerBattery(reason: String) {
         Handler(Looper.getMainLooper()).post {
             val reading = lastPeerReading ?: return@post
-            if (SystemClock.elapsedRealtime() - peerBatteryAtMs > PEER_BATTERY_FRESH_MS) return@post
+            if (SystemClock.elapsedRealtime() - lastPeerReadingAtMs > PEER_BATTERY_FRESH_MS) return@post
             if (isConnected() || reading.left == null || reading.right == null) return@post
             val mac = sharedPreferences.getString("mac_address", null) ?: return@post
             if (!isA2dpConnectedTo(mac)) return@post
@@ -5718,50 +5769,35 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     /**
-     * True ONLY when we have *live* evidence that both pods are charging — i.e.
-     * both are sitting in the case right now.
-     *
-     * We trust ONLY the AACP battery, and ONLY while the L2CAP socket is
-     * connected (then the data is live). The BLE charging flag is deliberately
-     * NOT used: a pod that has just been taken out of the case keeps
-     * advertising `charging=true` for a second or two, which made this return a
-     * false positive and blocked the first play press right after removal.
-     *
-     * When the socket is down we cannot tell — return false so a legitimate
-     * connect is never blocked. Worst case, connectAudio() to genuinely in-case
-     * (lid-closed, unconnectable) pods simply fails and audio stays on speaker.
+     * Whether we, as the holder, release the AirPods to a peer that asked for them. Out of ear does not
+     * matter; only pods known to be in the case (nothing to play there) are refused. With no ear data at all,
+     * refuse only when neither the L2CAP socket nor A2DP is up: there is nothing to release, and the peer
+     * claiming pods in the case would otherwise raise a false handover popup on AACP-less devices (Xiaomi).
      */
-    fun isAnyPodInEar(): Boolean {
-        // If we have fresh BLE data, trust it.
-        val status = bleManager.getMostRecentStatus() ?: run {
-            // No BLE data — check whether we actually have any connection.
-            // If neither the L2CAP socket nor A2DP is up, the AirPods cannot
-            // possibly be in ear with US. This prevents false handover popups
-            // on AACP-less devices (e.g. Xiaomi) when the peer claims the pods
-            // while they're in the case.
+    fun shouldReleaseForPeer(): Boolean {
+        val state = resolvedEarState()
+        if (state.bothInCase == true) return false
+        if (state.worn == null && bleManager.getMostRecentStatus() == null) {
             return (::socket.isInitialized && socket.isConnected) || isA2dpConnected()
         }
-        return status.isLeftInEar || status.isRightInEar
+        return true
     }
 
     /**
-     * Fresh evidence that at least one bud is out of the case and worn: the AACP ear state when our
-     * link is up, otherwise a recent BLE advertisement. Unknown counts as not worn, so the playback
-     * hold and progress overlay never start for AirPods sitting in a (closed) case.
+     * Fresh evidence that at least one bud is out of the case and worn (control link, holder or fresh
+     * advert/peer report). Unknown counts as not worn, so the playback hold and progress overlay never
+     * start for AirPods sitting in a (closed) case.
      */
-    private fun airPodsLikelyWorn(): Boolean {
-        val socketUp = ::socket.isInitialized && socket.isConnected
-        if (socketUp) return !areBothPodsInCase() && earDetectionNotification.status.contains(0x00.toByte())
-        // A linked peer forwards the AirPods' advert (ear state included). Some phones' own
-        // background BLE scan goes silent for hours (Xiaomi), so the peer may be the only
-        // fresh evidence.
-        if (peerReportsBudInEar()) return true
-        val ble = bleManager.getMostRecentStatus() ?: return false
-        if (System.currentTimeMillis() - ble.lastSeen > EAR_DATA_FRESHNESS_MS) return false
-        if (ble.isLeftCharging && ble.isRightCharging) return false
-        return ble.isLeftInEar || ble.isRightInEar
-    }
+    private fun airPodsLikelyWorn(): Boolean = resolvedEarState().worn == true
 
+    /**
+     * True ONLY when we have *live* evidence from our own control link that both pods are charging, i.e.
+     * both are sitting in the case right now. For the cross-source answer use [resolvedEarState].
+     *
+     * The BLE charging flag is deliberately NOT used here: a pod that has just been taken out of the case
+     * keeps advertising `charging=true` for a second or two. When the socket is down we cannot tell and
+     * return false.
+     */
     private fun areBothPodsInCase(): Boolean {
         val socketUp = ::socket.isInitialized && socket.isConnected
         if (!socketUp) return false
@@ -5952,7 +5988,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // that would yank audio off the phone speaker onto silent in-case pods and
         // interrupt playback. Auto-move on wear is handled separately by
         // processEarDetectionChange() once a pod is actually placed in an ear.
-        if (takingOverFor != "reverse" && areBothPodsInCase()) {
+        val earState = resolvedEarState()
+        Log.d(TAG, "takeOver: ear_state worn=${earState.worn} bothInCase=${earState.bothInCase} " +
+            "source=${earState.source.label} ageMs=${earState.ageMs}")
+        if (takingOverFor != "reverse" && earState.bothInCase == true) {
             Log.d(TAG, "takeOver: both AirPods are in the case — staying on current output, no connect")
             return
         }
@@ -5970,26 +6009,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // guard. Distinct from lastMusicTakeoverMs so call takeovers are covered too.
         lastTakeoverIntentMs = System.currentTimeMillis()
 
-        // ── Gates (ear detection, takeover toggles) ───────────────────────────────
-        // These are the only "should we do anything" checks. Everything past this
-        // is just "call BluetoothA2dp.connect()" — the manual-button equivalent.
-        //
-        // Only trust the out-of-ear reading when the BLE proximity data is FRESH.
-        // On limited-mode devices (no AACP) ear state comes solely from BLE
-        // advertisements, which arrive every few seconds — a stale "both out of
-        // ear" snapshot would otherwise make a deliberate play/handover press a
-        // silent no-op, forcing the user to press again. If the data is older
-        // than the freshness window (or absent), proceed with the takeover.
-        val recentBleStatus = bleManager.getMostRecentStatus()
-        val earDataFresh = recentBleStatus != null &&
-            (System.currentTimeMillis() - recentBleStatus.lastSeen) < EAR_DATA_FRESHNESS_MS
-        if (earDataFresh &&
-            recentBleStatus!!.isLeftInEar == false &&
-            recentBleStatus.isRightInEar == false
-        ) {
-            Log.d(TAG, "Both AirPods are out of ear (fresh BLE data), not taking over audio")
-            return
-        }
+        // ── Gates (takeover toggles) ──────────────────────────────────────────────
+        // Out of ear never blocks a takeover: the user asked for the AirPods here, and our own advert
+        // can lag the real ear state (a peer holding them reported both in ear 2.4 s earlier on 3 Dec).
+        // Only pods known to be in the case are refused, above.
 
         val shouldTakeOverPState = when (takingOverFor) {
             "music" -> config.takeoverWhenMediaStart
@@ -6064,9 +6087,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // wait so the speaker stays quiet for that phase too. On retry a hold is
                 // already active and is kept.
                 val worn = airPodsLikelyWorn()
+                // Media is held whenever the ear state is known and the pods are not in the case: out of
+                // the ear too, so nothing plays on the speaker while they connect (the hold then stays
+                // paused until a bud is worn, see PlaybackHold.connected). Unknown → no hold, so a closed
+                // case with no link never pauses the user's media for nothing.
+                val holdEar = resolvedEarState()
+                val holdable = holdEar.worn != null && holdEar.bothInCase != true
                 if (takingOverFor == "music" && macAddress.isNotEmpty() &&
                     sharedPreferences.getBoolean("hold_playback_until_connected", false) &&
-                    !PlaybackHold.isActive && worn
+                    !PlaybackHold.isActive && holdable
                 ) {
                     PlaybackHold.start(
                         macAddress,
@@ -6075,7 +6104,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     )
                 }
                 // Calls are never held: just show handover progress in the bottom popup.
-                if (!worn) Log.d(TAG, "takeOver: no fresh evidence a bud is worn — no playback hold / progress")
+                if (takingOverFor == "music" && !holdable) Log.d(TAG, "takeOver: ear state unknown or pods in case — no playback hold")
+                if (takingOverFor == "call" && !worn) Log.d(TAG, "takeOver: no fresh evidence a bud is worn — no call progress")
                 if (takingOverFor == "call" && macAddress.isNotEmpty() && worn) {
                     PlaybackHold.startCall(
                         macAddress,

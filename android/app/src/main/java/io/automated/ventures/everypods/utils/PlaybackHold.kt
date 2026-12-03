@@ -90,6 +90,9 @@ data class HoldStatus(
  * and calls [retry], [playOnPhone] and [dismissStayPaused].
  */
 object PlaybackHold {
+    /** Best known ear state (any bud worn; null = unknown), set by AirPodsService. */
+    @Volatile var wornProvider: (() -> Boolean?)? = null
+
     private const val TAG = "PlaybackHold"
 
     /** Per-attempt budget before the hold goes FAILED. */
@@ -99,6 +102,8 @@ object PlaybackHold {
     /** Hard cap on the STREAM_MUSIC mute, whatever happens. */
     private const val MUTE_HARD_CAP_MS = 1_500L
     private const val MUTE_POLL_MS = 100L
+
+    private const val MUTE_FIRST_POLL_MS = 250L
     private const val ROUTE_POLL_MS = 150L
     private const val ROUTE_POLL_MAX_MS = 3_000L
     private const val SAFETY_NET_DELAY_MS = 800L
@@ -239,9 +244,14 @@ object PlaybackHold {
         // Our own focus grab makes the app pause; don't let MediaController read that
         // as a user pause/play.
         MediaController.markSelfAction()
+        // Mute and focus in parallel: the focus loss is what pauses the app, and the mute runs on
+        // its own thread because the audio service holds it while the app's output is starting
+        // (3 Dec: 100–130 ms on the main thread). Issued first, it lands as early as Android allows.
+        startMute(am)
         val result = runCatching { am.requestAudioFocus(req) }.getOrNull()
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             Log.w(TAG, "start: audio focus not granted (result=$result), not holding")
+            unmute("focus not granted")
             return@onMain
         }
         focusRequest = req
@@ -259,7 +269,6 @@ object PlaybackHold {
         Log.d(TAG, "start: holding for $deviceName ($deviceMac), phase=$phase, peer=$peerName")
         publish(current)
         armAttemptTimeout()
-        startMute(am)
     }
 
     private var headsetConnected = false
@@ -490,6 +499,13 @@ object PlaybackHold {
         if (kind == HoldKind.CALL) {
             active = false
             Log.d(TAG, "call: audio on AirPods")
+        } else if (wornProvider?.invoke() == false) {
+            // Both buds out of the ear: resuming would only play into unworn AirPods (and the
+            // ear detection would pause it again). Stay paused as if EveryPods paused it, so
+            // the wear detection resumes it when a bud goes in.
+            endStayPaused("connected, both AirPods out of ear")
+            MediaController.iPausedTheMedia = true
+            return
         } else {
             release(replaySafetyNet = true)
         }
@@ -628,18 +644,34 @@ object PlaybackHold {
 
     // ── Mute ──────────────────────────────────────────────────────────────────
 
+    /**
+     * Mute and unmute run in order on one background thread, so the main thread never waits on the
+     * audio service and an unmute can never overtake its mute. [muteApplied] is only touched there.
+     */
+    private val muteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "PlaybackHoldMute").apply { isDaemon = true }
+    }
+    private var muteApplied = false
+
     private fun startMute(am: AudioManager) {
-        if (am.isStreamMute(AudioManager.STREAM_MUSIC)) {
-            Log.d(TAG, "STREAM_MUSIC already muted, not touching it")
-            return
-        }
-        // Persist BEFORE muting so a crash in between still gets recovered on next init.
-        prefs?.edit()?.putBoolean(PREF_MUTED, true)?.commit()
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) }
+        if (weMuted) return
         weMuted = true
-        Log.d(TAG, "STREAM_MUSIC muted")
+        val requestedAt = SystemClock.elapsedRealtime()
+        muteExecutor.execute {
+            if (am.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                Log.d(TAG, "STREAM_MUSIC already muted, not touching it")
+                return@execute
+            }
+            // Persist BEFORE muting so a crash in between still gets recovered on next init.
+            prefs?.edit()?.putBoolean(PREF_MUTED, true)?.commit()
+            runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) }
+            muteApplied = true
+            Log.d(TAG, "STREAM_MUSIC muted (${SystemClock.elapsedRealtime() - requestedAt}ms after request)")
+        }
         handler.postDelayed(muteHardCap, MUTE_HARD_CAP_MS)
-        handler.postDelayed(mutePoll, MUTE_POLL_MS)
+        // The hold can now start before the app's output does, when isMusicActive is still false
+        // although the app has not paused; give it time to start and pause before polling.
+        handler.postDelayed(mutePoll, MUTE_FIRST_POLL_MS)
     }
 
     /** Unmute as soon as the app has actually paused. */
@@ -658,8 +690,13 @@ object PlaybackHold {
         handler.removeCallbacks(muteHardCap)
         if (!weMuted) return
         weMuted = false
-        runCatching { audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
-        prefs?.edit()?.putBoolean(PREF_MUTED, false)?.apply()
-        Log.d(TAG, "STREAM_MUSIC unmuted ($reason)")
+        val am = audioManager
+        muteExecutor.execute {
+            if (!muteApplied) return@execute
+            muteApplied = false
+            runCatching { am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
+            prefs?.edit()?.putBoolean(PREF_MUTED, false)?.apply()
+            Log.d(TAG, "STREAM_MUSIC unmuted ($reason)")
+        }
     }
 }

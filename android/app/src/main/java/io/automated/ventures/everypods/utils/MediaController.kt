@@ -338,6 +338,11 @@ object MediaController {
     private var appPackageName: String? = null
     private val sessionCallbacks = mutableMapOf<android.media.session.MediaController, android.media.session.MediaController.Callback>()
     private val sessionLastState = mutableMapOf<android.media.session.MediaController, Int>()
+    /**
+     * Each session's PlaybackInfo, read when tracking starts and kept current by onAudioInfoChanged.
+     * Reading it live blocks for 75–350 ms while the app's output is starting (3 Dec, Pixel 10).
+     */
+    private val sessionAudioInfo = mutableMapOf<android.media.session.MediaController, android.media.session.MediaController.PlaybackInfo?>()
 
 
     /**
@@ -529,6 +534,7 @@ object MediaController {
                     runCatching { g.unregisterCallback(sessionCallbacks[g]!!) }
                     sessionCallbacks.remove(g)
                     sessionLastState.remove(g)
+                    sessionAudioInfo.remove(g)
                 }
                 // Track new sessions.
                 for (ctrl in controllers) {
@@ -558,12 +564,14 @@ object MediaController {
         sessionCallbacks.forEach { (controller, callback) -> runCatching { controller.unregisterCallback(callback) } }
         sessionCallbacks.clear()
         sessionLastState.clear()
+        sessionAudioInfo.clear()
     }
 
     private fun trackSession(ctrl: android.media.session.MediaController) {
         val pkg = ctrl.packageName
         val startState = ctrl.playbackState?.state ?: PlaybackState.STATE_NONE
         sessionLastState[ctrl] = startState
+        sessionAudioInfo[ctrl] = runCatching { ctrl.playbackInfo }.getOrNull()
         if (startState == PlaybackState.STATE_PLAYING) lastPlayingSessionPackage = pkg
         Log.d("MediaController", "Tracking media session: $pkg initialState=$startState")
 
@@ -583,10 +591,15 @@ object MediaController {
                 }
             }
 
+            override fun onAudioInfoChanged(info: android.media.session.MediaController.PlaybackInfo) {
+                sessionAudioInfo[ctrl] = info
+            }
+
             override fun onSessionDestroyed() {
                 Log.d("MediaController", "[session $pkg] destroyed")
                 sessionCallbacks.remove(ctrl)
                 sessionLastState.remove(ctrl)
+                sessionAudioInfo.remove(ctrl)
             }
         }
         ctrl.registerCallback(cb, handler)
@@ -598,27 +611,39 @@ object MediaController {
 
     private fun isPlayingLocalMedia(ctrl: android.media.session.MediaController): Boolean {
         if (ctrl.playbackState?.state != PlaybackState.STATE_PLAYING) return false
-        val info: android.media.session.MediaController.PlaybackInfo? = ctrl.playbackInfo
+        return isLocalMedia(ctrl.playbackInfo)
+    }
+
+    /** Local (not cast) user media; null info (unknown) counts as local, as before. */
+    private fun isLocalMedia(info: android.media.session.MediaController.PlaybackInfo?): Boolean {
         if (info?.playbackType == android.media.session.MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) return false
         val attrs = info?.audioAttributes ?: return true
         return isUserMediaPlayback(attrs.usage, attrs.contentType)
     }
 
     private fun onSessionStartedPlaying(ctrl: android.media.session.MediaController) {
-        if (!isPlayingLocalMedia(ctrl)) {
+        // The callback already reported PLAYING; use the cached PlaybackInfo so this path makes no
+        // binder call (ctrl.playbackState / ctrl.playbackInfo block while the output is starting).
+        val t0 = SystemClock.elapsedRealtime()
+        val local = isLocalMedia(sessionAudioInfo[ctrl])
+        val infoMs = SystemClock.elapsedRealtime() - t0
+        if (!local) {
             Log.d("MediaController", "Ignoring session start from ${ctrl.packageName}: remote or non-media playback")
             return
         }
-        if (!audioManager.isMusicActive) {
-            scheduleMediaVerification(sawMedia = true, session = ctrl)
-            return
-        }
-        // A real PAUSED -> PLAYING transition is stronger than the aggregate
-        // activity baseline, including a quick manual resume after we paused media.
-        requestMediaTakeover("media session ${ctrl.packageName}")
+        // A real PAUSED -> PLAYING transition of a local media session is enough: it arrives
+        // before the audio reaches the speaker, and AudioManager.isMusicActive would block until
+        // it has. It is also stronger than the aggregate activity baseline, including a quick
+        // manual resume after we paused media.
+        sessionStartAt = t0
+        sessionInfoMs = infoMs
+        requestMediaTakeover("media session ${ctrl.packageName}", sessionEvidence = true)
         startDetector.rearm(true)
         lastKnownIsMusicActive = true
     }
+
+    private var sessionStartAt = 0L
+    private var sessionInfoMs = 0L
 
     private fun shouldSuppressAutomaticTakeoverForRelay(): Boolean =
         io.automated.ventures.everypods.relay.DeviceConnectionStore.emitting
@@ -642,19 +667,24 @@ object MediaController {
         handler.postDelayed(recheckAfterBluetoothOn, BluetoothOnSettle.WINDOW_MS + 100L)
     }
 
-    private fun requestMediaTakeover(reason: String) {
+    @JvmOverloads
+    private fun requestMediaTakeover(reason: String, sessionEvidence: Boolean = false) {
         val now = SystemClock.uptimeMillis()
-        val rejection = when {
-            bluetoothOnSettle.settling(now) -> "Bluetooth just turned on"
-            takeoverBlocked() -> "relay or announcement active"
-            now - lastSelfActionAt < SELF_ACTION_IGNORE_MS -> "recent EveryPods playback action"
-            !audioManager.isMusicActive -> "no local music active"
-            lastMediaTakeoverRequestAt?.let { now - it < 750L } == true -> "duplicate start event"
-            else -> null
-        }
+        // The session path never asks AudioManager; other triggers log the value they checked.
+        var active: Any = "session"
+        val rejection = MediaTakeoverGate.rejection(
+            bluetoothSettling = bluetoothOnSettle.settling(now),
+            takeoverBlocked = takeoverBlocked(),
+            nowMs = now,
+            lastSelfActionAtMs = lastSelfActionAt,
+            selfActionIgnoreMs = SELF_ACTION_IGNORE_MS,
+            lastTakeoverRequestAtMs = lastMediaTakeoverRequestAt,
+            musicActive = if (sessionEvidence) null else ({ audioManager.isMusicActive.also { active = it } }),
+        )
+        if (!sessionEvidence && active == "session") active = audioManager.isMusicActive
         LidAutoconnectDiagnostics.logEvent("media_takeover_decision", mapOf(
             "trigger" to reason, "decision" to if (rejection == null) "candidate" else "skip",
-            "reason" to rejection, "active" to audioManager.isMusicActive,
+            "reason" to rejection, "active" to active,
         ))
         if (rejection != null) {
             Log.i("MediaController", "Media handover skipped: $rejection; trigger=$reason emitting=${shouldSuppressAutomaticTakeoverForRelay()} receiverPlayback=$relayAudioPlaybackActive")
@@ -679,6 +709,9 @@ object MediaController {
         iPausedTheMedia = false
         Log.i("MediaController", "Media start verified; requesting takeOver(music); trigger=$reason")
         LidAutoconnectDiagnostics.logEvent("media_takeover_decision", mapOf("trigger" to reason, "decision" to "takeover"))
+        if (sessionEvidence) {
+            Log.i("MediaController", "Session start → takeover decision in ${SystemClock.elapsedRealtime() - sessionStartAt}ms (playbackInfo ${sessionInfoMs}ms)")
+        }
         service.takeOver("music")
     }
 

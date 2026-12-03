@@ -1416,6 +1416,7 @@ object CrossDevice {
             PeerGattServer.send(address,
                 if (ServiceManager.getService()?.holdsAirPods() == true) CrossDevicePackets.AIRPODS_CONNECTED.packet
                 else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
+            ServiceManager.getService()?.resendHolderEarState(address)
             startLeV2(address, hello, central = false)
             refreshCallRelay()  // a computer that just linked hears about a call already running elsewhere
             shareAirPodsKeys(address)
@@ -1476,6 +1477,7 @@ object CrossDevice {
             PeerGattClient.send(address,
                 if (ServiceManager.getService()?.holdsAirPods() == true) CrossDevicePackets.AIRPODS_CONNECTED.packet
                 else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
+            ServiceManager.getService()?.resendHolderEarState(address)
             startLeV2(address, hello, central = true)
         }
 
@@ -1563,6 +1565,7 @@ object CrossDevice {
             else
                 CrossDevicePackets.AIRPODS_DISCONNECTED.packet
         )
+        ServiceManager.getService()?.resendHolderEarState(addr)
         runCatching { socket.remoteDevice.address }.getOrNull()?.let { shareAirPodsKeys(it) }
 
         // Server-side keep-alive: when this device is "server only" (role election
@@ -1661,17 +1664,17 @@ object CrossDevice {
      */
 
     /**
-     * Accept REQUEST_HANDOVER / REQUEST_DISCONNECT when a pod is in ear (or unknown).
-     * Returns false only when we positively know pods are in the case.
+     * Accept REQUEST_HANDOVER / REQUEST_DISCONNECT unless we positively know the pods are in the case
+     * (or there is nothing to release). Out of ear does not matter.
      */
     internal fun shouldAcceptHandoverRequest(): Boolean {
         inEarOverrideForTesting?.let { return it }
-        return ServiceManager.getService()?.isAnyPodInEar() != false
+        return ServiceManager.getService()?.shouldReleaseForPeer() != false
     }
 
     /**
      * Legacy REQUEST_HANDOVER / REQUEST_DISCONNECT. Only mark the peer as holder when we
-     * *accept* (pod in ear / unknown); ignoring when pods are in the case must NOT sticky-add
+     * *accept* (pods not known to be in the case); ignoring when pods are in the case must NOT sticky-add
      * the peer — that blocked lid-open autoconnect via peer_holding. Then the holder-side grant
      * policy decides (spec §4.3): grant yields, deny keeps the AirPods and tells the requester.
      */
@@ -1679,7 +1682,7 @@ object CrossDevice {
         val service = ServiceManager.getService()
         if (!shouldAcceptHandoverRequest()) {
             holders.remove(sourceMac)
-            Log.d(TAG, "[$sourceMac] $kind ignored — no pod in ear (pods in case)")
+            Log.d(TAG, "[$sourceMac] $kind ignored — pods in case")
             return
         }
         val action = LegacyHandoverRequest.resolve(kind) { intent ->
