@@ -22,6 +22,8 @@ package io.automated.ventures.everypods.services
 
 import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
+import io.automated.ventures.everypods.utils.CallMuteResync
+import io.automated.ventures.everypods.utils.CallMuteToggle
 import io.automated.ventures.everypods.utils.peer.PeerAudioUse
 import io.automated.ventures.everypods.utils.peer.GrantDecision
 import io.automated.ventures.everypods.utils.peer.HandoverGrantPolicy
@@ -1961,6 +1963,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             }
                         }
                         isInCall = true
+                        warmGestureAudio()
                         setupStemActions()
                         if (config.headGesturesEnabled) {
                             handleActiveCall()
@@ -1995,6 +1998,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (!isInCall && !isVoIPCallActive && !CallNotifListener.isVoipNotifRinging) {
                     isVoIPCallActive = true
                     Log.d(TAG, "VoIP call detected (audio mode IN_COMMUNICATION)")
+                    warmGestureAudio()
                     setupStemActions()
                     if (config.headGesturesEnabled) handleActiveCall()
                     // Handover trigger for VoIP (Teams, Zoom, …). MODE_IN_COMMUNICATION
@@ -2036,6 +2040,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION && !isInCall && !isVoIPCallActive) {
                     isVoIPCallActive = true
                     Log.d(TAG, "VoIP call already in progress at startup")
+                    warmGestureAudio()
                     setupStemActions()
                     if (config.headGesturesEnabled) handleActiveCall()
                 }
@@ -2629,6 +2634,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
 
             override fun onStemPressReceived(stemPress: ByteArray) {
+                val receivedAt = SystemClock.elapsedRealtime()
                 Log.d(TAG, "onStemPressReceived: raw=${stemPress.joinToString(" ") { "%02X".format(it) }}")
 
                 val (stemPressType, bud) = aacpManager.parseStemPressResponse(stemPress)
@@ -2637,18 +2643,20 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 val inCall = isInAnyCall()
                 Log.d(TAG, "onStemPressReceived: isInAnyCall=$inCall")
 
+                // Handle the press first; the safety net below does an AACP socket
+                // write and Telecom binder calls that would delay the mute tone.
                 // Safety net: ensure stem config is sent whenever a call is
                 // active. For self-managed VoIP (WhatsApp) the TelephonyManager
                 // callback doesn't fire, so setupStemActions() may not have been
                 // called yet. This re-applies the config so single press is
                 // forwarded by the AirPods firmware.
                 if (inCall) {
+                    val handled = handleCallStemPress(stemPressType, receivedAt)
                     setupStemActions()
-                }
-
-                if (inCall && handleCallStemPress(stemPressType)) {
-                    Log.d(TAG, "onStemPressReceived: handled by call handler")
-                    return
+                    if (handled) {
+                        Log.d(TAG, "onStemPressReceived: handled by call handler")
+                        return
+                    }
                 }
                 Log.d(TAG, "onStemPressReceived: falling through to normal actions")
 
@@ -3092,7 +3100,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * HFP CHUP. We intercept both presses here and route end-call to rejectCall(),
      * which handles Teams and other VoIP apps that ignore HFP CHUP.
      */
-    private fun handleCallStemPress(pressType: StemPressType): Boolean {
+    private fun handleCallStemPress(pressType: StemPressType, receivedAt: Long? = null): Boolean {
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val notifRinging = CallNotifListener.isVoipNotifRinging
         val notifActive = CallNotifListener.isVoipNotifActive
@@ -3134,7 +3142,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         Log.d(TAG, "handleCallStemPress: active call mute/end, pressType=$pressType, muteIsDoublePress=$muteIsDoublePress, isMutePress=$isMutePress, isEndCallPress=$isEndCallPress")
         if (isMutePress) {
             Log.d(TAG, "handleCallStemPress: toggling mute")
-            toggleMicMute()
+            toggleMicMute(receivedAt)
             return true
         }
         if (isEndCallPress) {
@@ -3152,20 +3160,71 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     // We must suppress ALL chime/state-apply within the echo window after our
     // own toggle, regardless of how many notification updates arrive.
     @Volatile private var lastSelfMuteAtMs: Long = 0L
+    @Volatile private var lastSelfMuteCommanded: Boolean? = null
     private val selfMuteEchoWindowMs = 2000L
 
-    private fun toggleMicMute() {
+    private val muteToggleSeq = java.util.concurrent.atomic.AtomicLong()
+    private val RESYNC_CHECK_MS = 1500L
+    private val RESYNC_MAX_ATTEMPTS = 2
+
+    // Teams sometimes settles its mute UI on the opposite state, or ignores our
+    // notification action. Check shortly after the burst of reposts and re-send.
+    private fun scheduleMuteResync(commandedMuted: Boolean, seq: Long, attempt: Int) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isInAnyCall()) return@postDelayed
+            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+            val appMuted = CallNotifListener.isMuteShownByAppNotif()
+            val isLatest = seq == muteToggleSeq.get()
+            when (CallMuteResync.decide(commandedMuted, isLatest, appMuted, audioManager.isMicrophoneMute, attempt, RESYNC_MAX_ATTEMPTS)) {
+                CallMuteResync.Decision.DONE -> when {
+                    attempt == 0 -> Unit
+                    !isLatest -> Log.d(TAG, "muteResync: superseded by a newer press after $attempt resend(s)")
+                    else -> Log.d(TAG, "muteResync: in sync after $attempt resend(s)")
+                }
+                CallMuteResync.Decision.RESEND -> {
+                    Log.d(TAG, "muteResync: Teams shows muted=$appMuted but commanded=$commandedMuted, resending (attempt ${attempt + 1})")
+                    // Re-arm the echo guard so the resulting notification burst isn't treated as an in-app toggle.
+                    lastSelfMuteAtMs = SystemClock.elapsedRealtime()
+                    CallNotifListener.setMuted(commandedMuted)
+                    scheduleMuteResync(commandedMuted, seq, attempt + 1)
+                }
+                CallMuteResync.Decision.GIVE_UP ->
+                    Log.w(TAG, "muteResync: Teams still shows muted=$appMuted after $attempt resends; leaving OS mic muted=$commandedMuted")
+            }
+        }, RESYNC_CHECK_MS)
+    }
+
+    private fun toggleMicMute(pressReceivedAtMs: Long? = null) {
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         // Use the VoIP app's notification state as the canonical source of truth.
         // If the user muted from inside the app, isMicrophoneMute may still be false
-        // and we'd get the wrong toggle direction without this.
-        val wasMuted = CallNotifListener.isMuteShownByAppNotif() ?: audioManager.isMicrophoneMute
+        // and we'd get the wrong toggle direction without this. Right after our own
+        // toggle that notification lags and flaps, so CallMuteToggle flips from what
+        // we last commanded instead.
+        val seq = muteToggleSeq.incrementAndGet()
+        val startedAt = SystemClock.elapsedRealtime()
+        val wasMuted = CallMuteToggle.previousState(
+            nowMs = startedAt,
+            lastSelfToggleAtMs = lastSelfMuteAtMs,
+            lastCommandedMuted = lastSelfMuteCommanded,
+            echoWindowMs = selfMuteEchoWindowMs,
+            appNotifMuted = CallNotifListener.isMuteShownByAppNotif(),
+            osMicMuted = audioManager.isMicrophoneMute,
+        )
         val nowMuted = !wasMuted
 
         // Record the toggle timestamp BEFORE setting state — so any reactive
         // notification update (which can fire on a different thread before this
         // method returns) already sees the echo guard armed.
         lastSelfMuteAtMs = SystemClock.elapsedRealtime()
+        lastSelfMuteCommanded = nowMuted
+
+        // Confirmation tone first (same as head gestures: confirm_no for mute,
+        // confirm_yes for unmute). SoundPool.play is async, so this gets audio out
+        // before the binder calls below (AudioManager, PendingIntent send to Teams).
+        initGestureDetector()
+        gestureAudio.playConfirmation(!nowMuted)
+        val toneAt = SystemClock.elapsedRealtime()
 
         // Hardware-level system mic mute. Cuts mic input at the audio HAL so the
         // other party hears silence even if the VoIP app's own UI shows "unmuted".
@@ -3181,10 +3240,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // ongoing-call notification. Teams on Android skips the Telecom framework,
         // so this notification-listener route is the only path that works.
         CallNotifListener.setMuted(nowMuted)
+        scheduleMuteResync(nowMuted, seq, 0)
 
-        // Same confirmation tone as head gestures: confirm_no for mute, confirm_yes for unmute.
-        initGestureDetector()
-        gestureAudio.playConfirmation(!nowMuted)
+        val doneAt = SystemClock.elapsedRealtime()
+        val timing = if (pressReceivedAtMs != null) {
+            "tone at +${toneAt - pressReceivedAtMs}ms, done at +${doneAt - pressReceivedAtMs}ms after stem press"
+        } else {
+            "tone at +${toneAt - startedAt}ms, done at +${doneAt - startedAt}ms after toggle start"
+        }
+        Log.d(TAG, "toggleMicMute: nowMuted=$nowMuted $timing")
     }
 
     /** Called when the watched VoIP app's in-notification mute state changes (user
@@ -7364,6 +7428,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
     private val gestureAudioDelegate = lazy { GestureFeedback(this) }
     private val gestureAudio by gestureAudioDelegate
+
+    /** Creates the SoundPool (and starts decoding the samples) when a call starts, so the first mute press has its tone ready. */
+    private fun warmGestureAudio() { gestureAudio }
     private var diagnosticTrackingRequested = false
     private var gestureTesting = false
     private var gestureTestGym = false

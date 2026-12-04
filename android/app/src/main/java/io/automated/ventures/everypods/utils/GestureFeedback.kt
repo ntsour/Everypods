@@ -52,6 +52,13 @@ class GestureFeedback(context: Context) {
         .build()
 
 
+    private val loadLock = Any()
+    private val loadedSamples = HashSet<Int>()
+
+    // Latest confirmation requested before all samples had decoded: (isYes, requested at elapsedRealtime).
+    @Volatile private var pendingConfirmation: Pair<Boolean, Long>? = null
+    private val MAX_PENDING_CONFIRMATION_AGE_MS = 1500L
+
     private var soundId = 0
     private var confirmYesId = 0
     private var confirmNoId = 0
@@ -76,16 +83,33 @@ class GestureFeedback(context: Context) {
     private val VERTICAL_VOLUME = Pair(1.0f, 1.0f)
 
     init {
-        soundId = soundPool.load(context, R.raw.blip_no, 1)
-        confirmYesId = soundPool.load(context, R.raw.confirm_yes, 1)
-        confirmNoId = soundPool.load(context, R.raw.confirm_no, 1)
-
-        soundPool.setOnLoadCompleteListener { _, _, _ ->
-            Log.d(TAG, "Sounds loaded")
-            soundsLoaded.set(true)
-
-            soundPool.play(soundId, 0.0f, 0.0f, 1, 0, 1.0f)
+        // Listener first, so a sample that decodes before the next load() call is not missed.
+        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status != 0) {
+                Log.w(TAG, "Sound sample $sampleId failed to load (status=$status)")
+                return@setOnLoadCompleteListener
+            }
+            synchronized(loadLock) { loadedSamples.add(sampleId) }
+            onSampleLoaded()
         }
+        synchronized(loadLock) {
+            soundId = soundPool.load(context, R.raw.blip_no, 1)
+            confirmYesId = soundPool.load(context, R.raw.confirm_yes, 1)
+            confirmNoId = soundPool.load(context, R.raw.confirm_no, 1)
+        }
+        onSampleLoaded()
+    }
+
+    private fun onSampleLoaded() {
+        val allLoaded = synchronized(loadLock) {
+            soundId != 0 && confirmYesId != 0 && confirmNoId != 0 &&
+                loadedSamples.containsAll(listOf(soundId, confirmYesId, confirmNoId))
+        }
+        if (!allLoaded || !soundsLoaded.compareAndSet(false, true)) return
+
+        Log.d(TAG, "Sounds loaded")
+        soundPool.play(soundId, 0.0f, 0.0f, 1, 0, 1.0f)
+        playPendingConfirmation()
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -179,8 +203,31 @@ class GestureFeedback(context: Context) {
             soundPool.stop(currentVerticalStreamId)
         }
 
+        if (!soundsLoaded.get()) {
+            pendingConfirmation = Pair(isYes, SystemClock.elapsedRealtime())
+            Log.d(TAG, "Confirmation deferred until sounds load")
+            // The last sample may have finished between the check above and storing it.
+            if (soundsLoaded.get()) playPendingConfirmation()
+            return
+        }
+        playConfirmationNow(isYes)
+    }
+
+    private fun playPendingConfirmation() {
+        val pending = pendingConfirmation ?: return
+        pendingConfirmation = null
+        val age = SystemClock.elapsedRealtime() - pending.second
+        if (age < MAX_PENDING_CONFIRMATION_AGE_MS) {
+            Log.d(TAG, "Deferred confirmation played late after ${age}ms")
+            playConfirmationNow(pending.first)
+        } else {
+            Log.d(TAG, "Deferred confirmation dropped as stale (${age}ms)")
+        }
+    }
+
+    private fun playConfirmationNow(isYes: Boolean) {
         val soundId = if (isYes) confirmYesId else confirmNoId
-        if (soundId != 0 && soundsLoaded.get()) {
+        if (soundId != 0) {
             // Stack the same sample 4 times to cut through call audio.
             // SoundPool caps the per-stream volume at 1.0, so stacking is the
             // only way to push effective output above the single-stream ceiling.
@@ -192,6 +239,9 @@ class GestureFeedback(context: Context) {
                 soundPool.play(soundId, 1.0f, 1.0f, 1, 0, 1.0f)
             }
             Log.d(TAG, "Playing ${if (isYes) "YES" else "NO"} confirmation x4 - streamIDs=${streamIds.joinToString()}")
+            if (streamIds.any { it == 0 }) {
+                Log.w(TAG, "Confirmation play() returned 0 for some streams: ${streamIds.joinToString()}")
+            }
         }
     }
 }
