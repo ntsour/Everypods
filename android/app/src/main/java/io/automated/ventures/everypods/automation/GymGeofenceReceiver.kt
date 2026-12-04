@@ -15,6 +15,17 @@ class GymGeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val start = SystemClock.elapsedRealtime()
+        if (intent.action == ACTION_DWELL_CHECK) {
+            // Finishes when the bounded fix completes (at most FIX_TIMEOUT_MS).
+            GymAutomationDiagnostics.record(context, "receiver entered kind=dwell ${GymAutomationDiagnostics.environment(context)}")
+            GymAutomationJobs.onDwellAlarm()
+            GymAutomationCoordinator.checkDeparture(context, intent.getStringExtra(GymAutomationJobs.EXTRA_VISIT),
+                intent.getLongExtra(GymAutomationJobs.EXTRA_REVISION, -1), "dwell_check") {
+                GymAutomationDiagnostics.record(context, "receiver finished elapsedMs=${SystemClock.elapsedRealtime() - start}")
+                pending.finish()
+            }
+            return
+        }
         try {
             GymAutomationDiagnostics.record(context, "receiver entered kind=${if (intent.action == ACTION_GRACE_CHECK) "grace" else "geofence"} ${GymAutomationDiagnostics.environment(context)}")
             if (intent.action == ACTION_GRACE_CHECK) {
@@ -52,6 +63,7 @@ class GymGeofenceReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_GRACE_CHECK = "io.automated.ventures.everypods.GYM_GRACE_CHECK"
+        const val ACTION_DWELL_CHECK = "io.automated.ventures.everypods.GYM_DWELL_CHECK"
         /** Shared by the real receiver and the debug simulator. */
         fun handle(context: Context, transition: Int, requestIds: List<String>, observedAt: Long? = null) {
             val rule = GymAutomationRepository.rule(context)
