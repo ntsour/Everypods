@@ -9,8 +9,12 @@ package io.automated.ventures.everypods.utils.peer
  *  2. A report from a peer that currently holds the AirPods stays valid while it holds them: holders forward
  *     their AACP-derived state, and connected AirPods advertise rarely, so a holder's last report can be old.
  *     With several holders the newest report wins.
- *  3. Otherwise the newest of the fresh local BLE reading and the fresh reports from non-holder peers.
- *  4. Nothing fresh: unknown.
+ *  3. Stored memory: the last observation that confirmed both buds in the case (from AACP, a holder or a
+ *     closed-lid advert) stays valid until a newer observation contradicts it (a bud worn or not charging,
+ *     or the lid open). A closed case is silent and opening it always produces adverts, so there is no time
+ *     expiry; a newer advert that agrees (for example a closed-lid advert without battery levels) keeps it.
+ *  4. Otherwise the newest of the fresh local BLE reading and the fresh reports from non-holder peers.
+ *  5. Nothing fresh: unknown.
  */
 object EarStateResolver {
     data class Observation(
@@ -20,10 +24,21 @@ object EarStateResolver {
         val rightCharging: Boolean,
         /** Elapsed-realtime (monotonic) time the reading was taken or received. */
         val atElapsedMs: Long,
-    )
+        /**
+         * BLE only: the advert says the lid is closed (with valid battery levels). A closed lid with both buds
+         * charging and out of ear means stored: unlike an open lid, it cannot be a bud just pulled out.
+         */
+        val lidClosed: Boolean = false,
+        /** BLE only: the advert's lid bit (true = open); null when the source has no lid state. */
+        val lidOpen: Boolean? = null,
+    ) {
+        /** Says something "both in the case" cannot be: a bud worn, a bud not charging, or the lid open. */
+        val contradictsInCase: Boolean
+            get() = leftInEar || rightInEar || !leftCharging || !rightCharging || lidOpen == true
+    }
 
     enum class Source(val label: String) {
-        AACP("aacp"), HOLDER_PEER("holder peer"), BLE("ble"), PEER("peer"), NONE("none")
+        AACP("aacp"), HOLDER_PEER("holder peer"), BLE("ble"), PEER("peer"), STORED_MEMORY("stored memory"), NONE("none")
     }
 
     data class Result(
@@ -31,8 +46,9 @@ object EarStateResolver {
         val worn: Boolean?,
         /**
          * Both buds charging and neither in an ear; null = unknown. Only a control-link source (our AACP or the
-         * holder's report) can say so: a pod just taken out of the case keeps advertising charging for a second
-         * or two, and a lagging advert must not block a takeover.
+         * holder's report), a closed-lid advert or the stored memory can say so: a pod just taken out of an
+         * open case keeps advertising charging for a second or two, and a lagging open-lid advert must not
+         * block a takeover.
          */
         val bothInCase: Boolean?,
         val source: Source,
@@ -48,6 +64,7 @@ object EarStateResolver {
         nowMs: Long,
         bleFreshMs: Long,
         peerFreshMs: Long,
+        storedMemory: Observation? = null,
     ): Result {
         if (aacp != null) return result(aacp, Source.AACP, nowMs)
 
@@ -55,6 +72,11 @@ object EarStateResolver {
             .filter { (mac, _) -> holders.any { it.equals(mac, ignoreCase = true) } }
             .maxByOrNull { it.value.atElapsedMs }
         if (holderReport != null) return result(holderReport.value, Source.HOLDER_PEER, nowMs)
+
+        if (storedMemory != null &&
+            (listOfNotNull(ble) + peers.values).none { it.atElapsedMs > storedMemory.atElapsedMs && it.contradictsInCase }) {
+            return Result(worn = false, bothInCase = true, Source.STORED_MEMORY, nowMs - storedMemory.atElapsedMs)
+        }
 
         var best: Observation? = null
         var bestSource = Source.NONE
@@ -78,7 +100,9 @@ object EarStateResolver {
             worn = worn,
             bothInCase = if (source == Source.AACP || source == Source.HOLDER_PEER) {
                 !worn && o.leftCharging && o.rightCharging
-            } else if (worn) false else null,
+            } else if (worn) false
+            else if (source == Source.BLE && o.lidClosed && o.leftCharging && o.rightCharging) true
+            else null,
             source = source,
             ageMs = nowMs - o.atElapsedMs,
         )

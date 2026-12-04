@@ -136,4 +136,82 @@ class EarStateResolverTest {
         assertEquals(true, r.worn)
         assertEquals(Source.HOLDER_PEER, r.source)
     }
+
+    private fun closedLid(ageMs: Long) = Observation(false, false, true, true, now - ageMs, lidClosed = true)
+
+    private fun resolveWithMemory(
+        memory: Observation?,
+        aacp: Observation? = null,
+        ble: Observation? = null,
+        peers: Map<String, Observation> = emptyMap(),
+        holders: Collection<String> = emptyList(),
+    ) = EarStateResolver.resolve(aacp, ble, peers, holders, now, bleFresh, peerFresh, memory)
+
+    @Test
+    fun `closed lid with both charging and none in ear is in the case`() {
+        val r = resolve(ble = closedLid(1_000))
+        assertEquals(true, r.bothInCase)
+        assertEquals(Source.BLE, r.source)
+        assertNull(resolve(ble = obs(false, false, 1_000, charging = true)).bothInCase)
+    }
+
+    @Test
+    fun `stored memory answers once AACP is gone and BLE is stale`() {
+        val memory = obs(false, false, 20_000, charging = true)
+        val r = resolveWithMemory(memory, ble = closedLid(12_000).copy(atElapsedMs = now - 25_000))
+        assertEquals(true, r.bothInCase)
+        assertEquals(false, r.worn)
+        assertEquals(Source.STORED_MEMORY, r.source)
+        assertEquals(20_000L, r.ageMs)
+        assertEquals(Source.STORED_MEMORY, resolveWithMemory(memory).source)
+    }
+
+    @Test
+    fun `newer open-lid advert beats memory`() {
+        val r = resolveWithMemory(obs(false, false, 20_000, charging = true),
+            ble = obs(false, false, 1_000, charging = true).copy(lidOpen = true))
+        assertNull(r.bothInCase)
+        assertEquals(Source.BLE, r.source)
+    }
+
+    @Test
+    fun `4 Dec - newer closed-lid advert without battery levels keeps memory`() {
+        // AACP said both in the case at 16:43:51, the link dropped, then a closed-lid advert came in at 16:43:54.
+        val memory = obs(false, false, 7_000, charging = true)
+        val advert = obs(false, false, 4_000, charging = true).copy(lidOpen = false)
+        val r = resolveWithMemory(memory, ble = advert)
+        assertEquals(true, r.bothInCase)
+        assertEquals(Source.STORED_MEMORY, r.source)
+        // Later, with that advert stale, the memory still answers.
+        assertEquals(true, resolveWithMemory(memory, ble = advert.copy(atElapsedMs = now - 30_000)).bothInCase)
+    }
+
+    @Test
+    fun `newer in-case peer report keeps memory`() {
+        val memory = obs(false, false, 20_000, charging = true)
+        val r = resolveWithMemory(memory, peers = mapOf(other to obs(false, false, 5_000, charging = true)))
+        assertEquals(Source.STORED_MEMORY, r.source)
+    }
+
+    @Test
+    fun `newer worn peer report beats memory`() {
+        val memory = obs(false, false, 100_000, charging = true)
+        val r = resolveWithMemory(memory, peers = mapOf(other to obs(true, false, 5_000)))
+        assertEquals(true, r.worn)
+        assertEquals(Source.PEER, r.source)
+        // A stale peer report newer than the memory also invalidates it.
+        val stale = resolveWithMemory(memory, peers = mapOf(other to obs(true, true, 70_000)))
+        assertNull(stale.worn)
+    }
+
+    @Test
+    fun `AACP and holder peer override memory`() {
+        val memory = obs(false, false, 1_000, charging = true)
+        val a = resolveWithMemory(memory, aacp = obs(true, true, 500))
+        assertEquals(Source.AACP, a.source)
+        assertEquals(true, a.worn)
+        val h = resolveWithMemory(memory, peers = mapOf(pj to obs(true, false, 90_000)), holders = listOf(pj))
+        assertEquals(Source.HOLDER_PEER, h.source)
+        assertEquals(true, h.worn)
+    }
 }

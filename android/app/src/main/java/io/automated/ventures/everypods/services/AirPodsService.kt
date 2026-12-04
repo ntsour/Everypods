@@ -2343,6 +2343,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // which triggers Android's audio policy to re-evaluate routing.
                 // During that re-evaluation the audio focus is briefly yanked
                 // and media apps (VLC, Pocket Casts, etc.) pause.
+                if (earReportAtMs != 0L && earReportGeneration == BluetoothConnectionManager.connectionGeneration()) {
+                    rememberAacpInCase()
+                }
                 val bothChargingNow = batteryNotification.getBattery()[0].status.let { it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING } &&
                     batteryNotification.getBattery()[1].status.let { it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING }
                 val prev = lastBothCharging
@@ -2406,6 +2409,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 processEarDetectionChange(earDetection, firstOnLink = wearReportBaseline.isFirstOnLink(generation))
                 earReportGeneration = generation
                 earReportAtMs = SystemClock.elapsedRealtime()
+                rememberAacpInCase()
                 shareHolderEarState(earDetection, generation)
                 gestureHandler.post {
                     // Sensor reports can precede the engine's Connected publication.
@@ -4423,28 +4427,62 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val socketUp = ::socket.isInitialized && socket.isConnected
         val aacp = if (socketUp && earReportAtMs != 0L &&
             earReportGeneration == BluetoothConnectionManager.connectionGeneration()) {
-            val ear = earDetectionNotification.status
-            val batt = batteryNotification.getBattery()
-            fun charging(component: Int) = batt.find { it.component == component }?.status.let {
-                it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING
-            }
-            io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
-                ear[0] == 0x00.toByte(), ear[1] == 0x00.toByte(),
-                charging(BatteryComponent.LEFT), charging(BatteryComponent.RIGHT), earReportAtMs,
-            )
+            aacpObservation(earReportAtMs)
         } else null
-        val ble = bleManager.getMostRecentStatus()?.let {
+        val bleStatus = bleManager.getMostRecentStatus()
+        val ble = bleStatus?.let {
             val at = if (it.observedAtElapsedMs != 0L) it.observedAtElapsedMs
             else now - (System.currentTimeMillis() - it.lastSeen)
+            val lidClosed = !it.lidOpen &&
+                it.leftBattery?.let { l -> l in 0..100 } == true &&
+                it.rightBattery?.let { r -> r in 0..100 } == true
             io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
-                it.isLeftInEar, it.isRightInEar, it.isLeftCharging, it.isRightCharging, at)
+                it.isLeftInEar, it.isRightInEar, it.isLeftCharging, it.isRightCharging, at, lidClosed,
+                lidOpen = it.lidOpen)
         }
         val peers = peerReports.mapValues { (_, v) ->
             io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
                 v.first.leftInEar, v.first.rightInEar, v.first.leftCharging, v.first.rightCharging, v.second)
         }
+        // Remember a confirmed "in the case" so it survives the control link dropping and the closed case
+        // going silent (see EarStateResolver stored memory).
+        if (aacp != null) {
+            if (isInCase(aacp)) inCaseMemory = aacp
+        } else if (ble != null && ble.lidClosed && now - ble.atElapsedMs < EAR_DATA_FRESHNESS_MS && isInCase(ble)) {
+            val memory = inCaseMemory
+            if (memory == null || ble.atElapsedMs > memory.atElapsedMs) inCaseMemory = ble
+        }
         return io.automated.ventures.everypods.utils.peer.EarStateResolver.resolve(
-            aacp, ble, peers, CrossDevice.holders.toList(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS)
+            aacp, ble, peers, CrossDevice.holders.toList(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS,
+            inCaseMemory)
+    }
+
+    /** Last observation that confirmed both buds in the case; survives the link dropping. */
+    @Volatile private var inCaseMemory: io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation? = null
+
+    private fun isInCase(o: io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation) =
+        !o.leftInEar && !o.rightInEar && o.leftCharging && o.rightCharging
+
+    /** Our AACP ear and battery state as an observation taken at [atMs], whether or not the socket is up. */
+    private fun aacpObservation(atMs: Long): io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation {
+        val ear = earDetectionNotification.status
+        val batt = batteryNotification.getBattery()
+        fun charging(component: Int) = batt.find { it.component == component }?.status.let {
+            it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING
+        }
+        return io.automated.ventures.everypods.utils.peer.EarStateResolver.Observation(
+            ear[0] == 0x00.toByte(), ear[1] == 0x00.toByte(),
+            charging(BatteryComponent.LEFT), charging(BatteryComponent.RIGHT), atMs,
+        )
+    }
+
+    /** Snapshot the AACP in-case state when a report arrives, before the socket can close. */
+    private fun rememberAacpInCase() {
+        val at = SystemClock.elapsedRealtime()
+        val obs = aacpObservation(at)
+        val ear = earDetectionNotification.status
+        val bothReportedInCase = ear[0] == 0x02.toByte() && ear[1] == 0x02.toByte()
+        inCaseMemory = if (bothReportedInCase || isInCase(obs)) obs else null
     }
 
     private var lastHolderEar: Pair<Boolean, Boolean>? = null
@@ -6055,8 +6093,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val earState = resolvedEarState()
         Log.d(TAG, "takeOver: ear_state worn=${earState.worn} bothInCase=${earState.bothInCase} " +
             "source=${earState.source.label} ageMs=${earState.ageMs}")
-        if (takingOverFor != "reverse" && earState.bothInCase == true) {
-            Log.d(TAG, "takeOver: both AirPods are in the case — staying on current output, no connect")
+        val inCaseBlocks = earState.bothInCase == true &&
+            !(manualTakeOverAfterReversed &&
+                earState.source == io.automated.ventures.everypods.utils.peer.EarStateResolver.Source.STORED_MEMORY)
+        if (takingOverFor != "reverse" && inCaseBlocks) {
+            Log.d(TAG, "takeOver: both AirPods are in the case (source=${earState.source.label}) — " +
+                "staying on current output, no connect")
             return
         }
 
