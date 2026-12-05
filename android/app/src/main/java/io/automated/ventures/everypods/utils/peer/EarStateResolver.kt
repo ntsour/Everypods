@@ -11,12 +11,20 @@ package io.automated.ventures.everypods.utils.peer
  *     With several holders the newest report wins.
  *  3. Stored memory: the last observation that confirmed both buds in the case (from AACP, a holder or a
  *     closed-lid advert) stays valid until a newer observation contradicts it (a bud worn or not charging,
- *     or the lid open). A closed case is silent and opening it always produces adverts, so there is no time
- *     expiry; a newer advert that agrees (for example a closed-lid advert without battery levels) keeps it.
+ *     or the lid open). A newer advert that agrees (for example a closed-lid advert without battery levels)
+ *     keeps it. It also expires after [IN_CASE_MEMORY_MAX_AGE_MS]: opening the case produces adverts, but only
+ *     a phone whose scanner hears them can see that, and on 4 Dec a Xiaomi that had received no advert for
+ *     days refused to take over AirPods already in the user's ears on a 53-minute-old memory.
  *  4. Otherwise the newest of the fresh local BLE reading and the fresh reports from non-holder peers.
  *  5. Nothing fresh: unknown.
  */
 object EarStateResolver {
+    /**
+     * How long the stored in-case memory may answer. It exists to stop repeated paging of a closed case in the
+     * minute after the control link drops; past this it is more likely wrong than right.
+     */
+    const val IN_CASE_MEMORY_MAX_AGE_MS: Long = 10 * 60_000L
+
     data class Observation(
         val leftInEar: Boolean,
         val rightInEar: Boolean,
@@ -65,6 +73,7 @@ object EarStateResolver {
         bleFreshMs: Long,
         peerFreshMs: Long,
         storedMemory: Observation? = null,
+        storedMemoryMaxAgeMs: Long = IN_CASE_MEMORY_MAX_AGE_MS,
     ): Result {
         if (aacp != null) return result(aacp, Source.AACP, nowMs)
 
@@ -73,7 +82,7 @@ object EarStateResolver {
             .maxByOrNull { it.value.atElapsedMs }
         if (holderReport != null) return result(holderReport.value, Source.HOLDER_PEER, nowMs)
 
-        if (storedMemory != null &&
+        if (storedMemory != null && nowMs - storedMemory.atElapsedMs < storedMemoryMaxAgeMs &&
             (listOfNotNull(ble) + peers.values).none { it.atElapsedMs > storedMemory.atElapsedMs && it.contradictsInCase }) {
             return Result(worn = false, bothInCase = true, Source.STORED_MEMORY, nowMs - storedMemory.atElapsedMs)
         }
