@@ -98,6 +98,11 @@ class BLEManager(private val context: Context) {
      * proximity adverts to a live scan, but its batch-scan path does (see [startBatchScan]).
      */
     private var batchCallback: ScanCallback? = null
+    /**
+     * Stands in for [batchCallback] while the batched twin runs as a PendingIntent scan.
+     * It is never registered; [BleBatchScanReceiver] hands its results in under this identity.
+     */
+    private val pendingBatchMarker = object : ScanCallback() {}
     private var lastLiveAdvertElapsedMs = 0L
     private var lastBatchAdvertElapsedMs = 0L
     private var probeTimeout: Runnable? = null
@@ -381,17 +386,58 @@ class BLEManager(private val context: Context) {
         assertMain()
         if (!adapter.isOffloadedScanBatchingSupported) return
         val scanner = mBluetoothLeScanner ?: return
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setReportDelay(BATCH_REPORT_DELAY_MS)
+            .build()
+        // HyperOS checks the app's importance when a callback scan starts, and drops live
+        // results while the app is in the background, but it checks neither for a
+        // PendingIntent scan's start nor for batched results. So a PendingIntent batch scan
+        // can start from the background (e.g. after a Bluetooth restart).
+        val pi = BleBatchScanReceiver.pendingIntent(context)
+        try {
+            runCatching { scanner.stopScan(pi) } // one left over from an earlier process
+            val status = scanner.startScan(scanFilters(), settings, pi)
+            if (status == 0) {
+                batchCallback = pendingBatchMarker
+                return
+            }
+            Log.w(TAG, "PendingIntent batch scan refused status=$status; using a callback")
+            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_pi_refused", mapOf("status" to status))
+        } catch (t: Throwable) {
+            Log.w(TAG, "PendingIntent batch scan could not start", t)
+        }
         val callback = newScanCallback()
         try {
-            scanner.startScan(scanFilters(), ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                .setReportDelay(BATCH_REPORT_DELAY_MS)
-                .build(), callback)
+            scanner.startScan(scanFilters(), settings, callback)
             batchCallback = callback
         } catch (t: Throwable) {
             Log.w(TAG, "Batched BLE scan could not start", t)
         }
     }
+
+    /** Results of the PendingIntent batch scan, from [BleBatchScanReceiver]. */
+    fun onPendingBatchResults(results: List<ScanResult>) = onMain {
+        if (batchCallback === pendingBatchMarker) handleScanResults(pendingBatchMarker, results)
+    }
+
+    fun onPendingBatchFailed(errorCode: Int) = onMain {
+        if (batchCallback !== pendingBatchMarker) return@onMain
+        io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_failed", mapOf("errorCode" to errorCode, "pendingIntent" to true))
+        stopBatchScan()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBatchScan() {
+        val batch = batchCallback ?: return
+        batchCallback = null
+        runCatching {
+            if (batch === pendingBatchMarker) mBluetoothLeScanner?.stopScan(BleBatchScanReceiver.pendingIntent(context))
+            else mBluetoothLeScanner?.stopScan(batch)
+        }
+    }
+
+    fun isScanningDesiredForPendingBatch(): Boolean = scanningDesired && batchCallback === pendingBatchMarker
 
     private fun newScanCallback(): ScanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handleScanResults(this, listOf(result))
@@ -502,8 +548,7 @@ class BLEManager(private val context: Context) {
     private fun stopScanCallbackOnly() {
         assertMain()
         stopProbe()
-        batchCallback?.let { runCatching { mBluetoothLeScanner?.stopScan(it) } }
-        batchCallback = null
+        stopBatchScan()
         try {
             if (mBluetoothLeScanner != null && mScanCallback != null) {
                 mBluetoothLeScanner?.stopScan(mScanCallback)
@@ -893,7 +938,14 @@ class BLEManager(private val context: Context) {
         )
     }
 
+    init {
+        active = this
+    }
+
     companion object {
+        /** The service's instance, for [BleBatchScanReceiver]. */
+        @Volatile var active: BLEManager? = null
+            private set
         private const val TAG = "AirPodsBLE"
         private const val CLEANUP_INTERVAL_MS = 10000L
         private const val STALE_DEVICE_TIMEOUT_MS = 15000L
