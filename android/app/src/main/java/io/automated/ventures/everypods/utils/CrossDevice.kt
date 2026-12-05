@@ -21,6 +21,7 @@ package io.automated.ventures.everypods.utils
 import io.automated.ventures.everypods.utils.peer.PeerGattRecords
 import io.automated.ventures.everypods.utils.peer.PeerGattClient
 import io.automated.ventures.everypods.utils.peer.PeerGattServer
+import io.automated.ventures.everypods.utils.peer.PeerBondNotifier
 import io.automated.ventures.everypods.utils.peer.PeerLeChannel
 import io.automated.ventures.everypods.utils.peer.PeerLeV2Links
 import io.automated.ventures.everypods.utils.peer.PeerLeV2Session
@@ -1425,6 +1426,16 @@ object CrossDevice {
         override fun onLegacyPacket(address: String, packet: ByteArray) = processPacket(packet, address)
 
         override fun onRecord(address: String, type: Int, payload: ByteArray) = PeerLeChannel.onRecord(address, type, payload)
+
+        override fun onPeerBondChanged(address: String, name: String?, bonded: Boolean) {
+            val ctx = gattContext ?: return
+            if (bonded) {
+                PeerBondNotifier.clear(ctx, address)
+            } else {
+                io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("peer_bond_lost", mapOf("peer" to address))
+                PeerBondNotifier.show(ctx, address, name ?: address)
+            }
+        }
 
         override fun onSessionEnded(address: String) {
             Log.d(TAG, "[$address] Bluetooth LE link ended")
