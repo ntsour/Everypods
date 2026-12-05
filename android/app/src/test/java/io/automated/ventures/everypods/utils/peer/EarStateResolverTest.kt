@@ -205,6 +205,29 @@ class EarStateResolverTest {
     }
 
     @Test
+    fun `4 Dec - memory expires when no advert ever arrives`() {
+        // Xiaomi: AACP said both in the case at 21:19:49, then its scanner heard nothing. At 22:12:49 YouTube
+        // started with the buds already in the user's ears; a 53-minute-old memory must not block the takeover.
+        val memory = obs(false, false, 3_179_242, charging = true)
+        val r = resolveWithMemory(memory)
+        assertNull(r.bothInCase)
+        assertEquals(Source.NONE, r.source)
+        // Just inside the limit it still answers; at the limit it does not.
+        val limit = EarStateResolver.IN_CASE_MEMORY_MAX_AGE_MS
+        assertEquals(Source.STORED_MEMORY,
+            resolveWithMemory(obs(false, false, limit - 1, charging = true)).source)
+        assertEquals(Source.NONE, resolveWithMemory(obs(false, false, limit, charging = true)).source)
+    }
+
+    @Test
+    fun `expired memory falls back to a fresh advert`() {
+        val memory = obs(false, false, EarStateResolver.IN_CASE_MEMORY_MAX_AGE_MS + 1, charging = true)
+        val r = resolveWithMemory(memory, ble = obs(true, true, 1_000))
+        assertEquals(Source.BLE, r.source)
+        assertEquals(true, r.worn)
+    }
+
+    @Test
     fun `AACP and holder peer override memory`() {
         val memory = obs(false, false, 1_000, charging = true)
         val a = resolveWithMemory(memory, aacp = obs(true, true, 500))
