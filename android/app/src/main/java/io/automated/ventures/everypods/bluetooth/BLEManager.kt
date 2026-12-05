@@ -93,6 +93,18 @@ class BLEManager(private val context: Context) {
     private var mBluetoothLeScanner: BluetoothLeScanner? = null
     private var mScanCallback: ScanCallback? = null
     private var probeCallback: ScanCallback? = null
+    /**
+     * Controller-batched twin of [mScanCallback]. HyperOS never delivers the AirPods'
+     * proximity adverts to a live scan, but its batch-scan path does (see [startBatchScan]).
+     */
+    private var batchCallback: ScanCallback? = null
+    /**
+     * Stands in for [batchCallback] while the batched twin runs as a PendingIntent scan.
+     * It is never registered; [BleBatchScanReceiver] hands its results in under this identity.
+     */
+    private val pendingBatchMarker = object : ScanCallback() {}
+    private var lastLiveAdvertElapsedMs = 0L
+    private var lastBatchAdvertElapsedMs = 0L
     private var probeTimeout: Runnable? = null
     private var lastProbeAtMs = 0L
     /** Probes in a row that timed out without an advert; reset by any advert. */
@@ -113,6 +125,12 @@ class BLEManager(private val context: Context) {
     @Volatile private var scanCallbackActive: Boolean = false
     @Volatile private var lastScanStartAtMs: Long = 0L
     @Volatile private var consecutiveScanFailures: Int = 0
+    /** Whether the current scanner was started while the app had been in the foreground for a while. */
+    private var lastScanStartInForeground = false
+    /** When the app last came to the foreground (elapsed ms); 0 while it is in the background. */
+    private var foregroundSinceElapsedMs = 0L
+    private var lastForegroundRestartAtMs = 0L
+    private val foregroundScanCheck = Runnable { checkScanAfterForeground() }
     private val scanRetryHandler = Handler(Looper.getMainLooper())
     private var pendingScanRetry: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -221,6 +239,50 @@ class BLEManager(private val context: Context) {
         }
     }
 
+    /** The app's UI came to the foreground; see [checkScanAfterForeground]. */
+    fun onAppForeground() = onMain {
+        foregroundSinceElapsedMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(foregroundScanCheck)
+        mainHandler.postDelayed(foregroundScanCheck, FOREGROUND_SCAN_CHECK_DELAY_MS)
+    }
+
+    fun onAppBackground() = onMain {
+        foregroundSinceElapsedMs = 0L
+        mainHandler.removeCallbacks(foregroundScanCheck)
+    }
+
+    /**
+     * HyperOS silently denies scan starts from an app that isn't in the foreground: the
+     * Bluetooth process logs "MIUI PERMISSION DENIED", no onScanFailed arrives, and the app
+     * believes it is scanning. A start made in the foreground is allowed and keeps running
+     * in the background, so restart a scanner that was started in the background and has
+     * heard nothing since. The watchdog's probe can't recover this on HyperOS: it is a live
+     * scan, which never receives AirPods adverts there, and it backs off up to 5 min.
+     */
+    private fun checkScanAfterForeground() {
+        assertMain()
+        if (!isAppSettledInForeground()) return
+        val now = SystemClock.elapsedRealtime()
+        val restart = io.automated.ventures.everypods.utils.LidAutoconnectPolicy.shouldRestartScanOnForeground(
+            now, scanningDesired, mScanCallback != null, lastScanStartInForeground,
+            lastScanStartAtMs, lastBroadcastElapsedMs, lastForegroundRestartAtMs
+        )
+        if (!restart) return
+        lastForegroundRestartAtMs = now
+        io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_foreground_restart", mapOf(
+            "hadScanner" to (mScanCallback != null),
+            "sinceStartMs" to if (lastScanStartAtMs > 0) now - lastScanStartAtMs else -1L))
+        startScanningInternal("app_foreground")
+    }
+
+    /** HyperOS checks the app's importance at scan start; a start right at launch can still lose. */
+    private fun isAppSettledInForeground(): Boolean {
+        val since = foregroundSinceElapsedMs
+        if (since <= 0L || SystemClock.elapsedRealtime() - since < FOREGROUND_SETTLE_MS) return false
+        return androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+
     @SuppressLint("MissingPermission")
     fun startScanning() = onMain {
         scanningDesired = true
@@ -232,7 +294,8 @@ class BLEManager(private val context: Context) {
         assertMain()
         cancelPendingScanRetry()
         try {
-            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_start", mapOf("reason" to reason))
+            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_start", mapOf(
+                "reason" to reason, "foreground" to isAppSettledInForeground()))
             Log.d(TAG, "Starting BLE scanner reason=$reason")
 
             val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -263,12 +326,13 @@ class BLEManager(private val context: Context) {
             }
 
             mScanCallback = newScanCallback()
-            // Keep the Apple manufacturer/type check in processScanResult rather
-            // than the controller filter. Some OEM stacks suppress filtered results
-            // for AirPods while their native helper still receives the advertisements.
+            // HyperOS drops AirPods proximity adverts from live scans; the batched
+            // twin started below is what delivers them there.
             mBluetoothLeScanner?.startScan(scanFilters(), scanSettings(), mScanCallback)
             scanCallbackActive = true
+            startBatchScan(btAdapter)
             lastScanStartAtMs = SystemClock.elapsedRealtime()
+            lastScanStartInForeground = isAppSettledInForeground()
             consecutiveScanFailures = 0
             Log.d(TAG, "BLE scanner start requested reason=$reason (delivery not yet confirmed)")
 
@@ -305,12 +369,85 @@ class BLEManager(private val context: Context) {
         .setReportDelay(0L)
         .build()
 
+    /**
+     * AirPods send proximity adverts as legacy scannable adverts (ADV_SCAN_IND) and never
+     * answer scan requests. Under an active scan HyperOS's host stack holds each one waiting
+     * for that scan response and drops it, unless its own AirPods helper has an Apple scan
+     * running. A Xiaomi 24091RPADG's HCI log had 1456 proximity adverts from our AirPods in
+     * 4 minutes while live scans, filtered or not, received none. Reports stored by the
+     * controller's batch scan bypass that reassembly, so the same filter delivered them in
+     * ~5 s batches. Run it alongside the live scan; where the live scan works, batched
+     * results are used only after 10 s of live silence. With the screen off HyperOS stops
+     * collecting the batch as well (flushing it every 4 s returned nothing), so adverts
+     * resume only when the screen wakes.
+     */
+    @SuppressLint("MissingPermission")
+    private fun startBatchScan(adapter: android.bluetooth.BluetoothAdapter) {
+        assertMain()
+        if (!adapter.isOffloadedScanBatchingSupported) return
+        val scanner = mBluetoothLeScanner ?: return
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setReportDelay(BATCH_REPORT_DELAY_MS)
+            .build()
+        // HyperOS checks the app's importance when a callback scan starts, and drops live
+        // results while the app is in the background, but it checks neither for a
+        // PendingIntent scan's start nor for batched results. So a PendingIntent batch scan
+        // can start from the background (e.g. after a Bluetooth restart).
+        val pi = BleBatchScanReceiver.pendingIntent(context)
+        try {
+            runCatching { scanner.stopScan(pi) } // one left over from an earlier process
+            val status = scanner.startScan(scanFilters(), settings, pi)
+            if (status == 0) {
+                batchCallback = pendingBatchMarker
+                return
+            }
+            Log.w(TAG, "PendingIntent batch scan refused status=$status; using a callback")
+            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_pi_refused", mapOf("status" to status))
+        } catch (t: Throwable) {
+            Log.w(TAG, "PendingIntent batch scan could not start", t)
+        }
+        val callback = newScanCallback()
+        try {
+            scanner.startScan(scanFilters(), settings, callback)
+            batchCallback = callback
+        } catch (t: Throwable) {
+            Log.w(TAG, "Batched BLE scan could not start", t)
+        }
+    }
+
+    /** Results of the PendingIntent batch scan, from [BleBatchScanReceiver]. */
+    fun onPendingBatchResults(results: List<ScanResult>) = onMain {
+        if (batchCallback === pendingBatchMarker) handleScanResults(pendingBatchMarker, results)
+    }
+
+    fun onPendingBatchFailed(errorCode: Int) = onMain {
+        if (batchCallback !== pendingBatchMarker) return@onMain
+        io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_failed", mapOf("errorCode" to errorCode, "pendingIntent" to true))
+        stopBatchScan()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBatchScan() {
+        val batch = batchCallback ?: return
+        batchCallback = null
+        runCatching {
+            if (batch === pendingBatchMarker) mBluetoothLeScanner?.stopScan(BleBatchScanReceiver.pendingIntent(context))
+            else mBluetoothLeScanner?.stopScan(batch)
+        }
+    }
+
+    fun isScanningDesiredForPendingBatch(): Boolean = scanningDesired && batchCallback === pendingBatchMarker
+
     private fun newScanCallback(): ScanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handleScanResults(this, listOf(result))
         override fun onBatchScanResults(results: List<ScanResult>) = handleScanResults(this, results)
         override fun onScanFailed(errorCode: Int) {
             assertMain()
-            if (this === probeCallback) {
+            if (this === batchCallback) {
+                io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_failed", mapOf("errorCode" to errorCode))
+                batchCallback = null
+            } else if (this === probeCallback) {
                 io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_failed", mapOf("errorCode" to errorCode))
                 stopProbe()
                 if (mScanCallback == null && scanningDesired) scheduleScanRetry("probe_failed_$errorCode")
@@ -342,9 +479,29 @@ class BLEManager(private val context: Context) {
             scanCallbackActive = true
             if (previous != null) runCatching { mBluetoothLeScanner?.stopScan(previous) }
             io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_promoted")
-        } else if (callback !== mScanCallback) return
+        } else if (callback !== mScanCallback && callback !== batchCallback) return
         processedAddresses.clear()
-        results.forEach(::processScanResult)
+        val before = lastBroadcastElapsedMs
+        if (callback === batchCallback) {
+            // A working live scan is the source; batched copies only fill a silence.
+            if (lastLiveAdvertElapsedMs > 0 &&
+                SystemClock.elapsedRealtime() - lastLiveAdvertElapsedMs < BATCH_FALLBACK_AFTER_LIVE_MS) return
+            // Newest report per address first, and nothing a live callback already superseded.
+            val latest = deviceStatusMap.values.maxOfOrNull { it.observedAtElapsedMs } ?: 0L
+            results.filter { it.timestampNanos / 1_000_000L > latest }
+                .sortedByDescending { it.timestampNanos }
+                .forEach(::processScanResult)
+            if (lastBroadcastElapsedMs != before) {
+                if (lastBatchAdvertElapsedMs <= lastLiveAdvertElapsedMs) {
+                    io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_delivering", mapOf(
+                        "liveSilentMs" to if (lastLiveAdvertElapsedMs > 0) lastBroadcastElapsedMs - lastLiveAdvertElapsedMs else -1L))
+                }
+                lastBatchAdvertElapsedMs = lastBroadcastElapsedMs
+            }
+        } else {
+            results.forEach(::processScanResult)
+            if (lastBroadcastElapsedMs != before) lastLiveAdvertElapsedMs = lastBroadcastElapsedMs
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -391,6 +548,7 @@ class BLEManager(private val context: Context) {
     private fun stopScanCallbackOnly() {
         assertMain()
         stopProbe()
+        stopBatchScan()
         try {
             if (mBluetoothLeScanner != null && mScanCallback != null) {
                 mBluetoothLeScanner?.stopScan(mScanCallback)
@@ -697,8 +855,10 @@ class BLEManager(private val context: Context) {
     private fun checkLidStateTimeout() {
         assertMain()
         val currentTime = SystemClock.elapsedRealtime()
-        if (lastBroadcastElapsedMs > 0 && currentTime - lastBroadcastElapsedMs > LID_CLOSE_TIMEOUT_MS && currentGlobalLidState == true) {
-            Log.d(TAG, "No broadcasts for ${LID_CLOSE_TIMEOUT_MS}ms, lid state unknown")
+        val timeoutMs = io.automated.ventures.everypods.utils.LidAutoconnectPolicy.lidSilenceTimeoutMs(
+            lastLiveAdvertElapsedMs, lastBatchAdvertElapsedMs, LID_CLOSE_TIMEOUT_MS, BATCH_LID_CLOSE_TIMEOUT_MS)
+        if (lastBroadcastElapsedMs > 0 && currentTime - lastBroadcastElapsedMs > timeoutMs && currentGlobalLidState == true) {
+            Log.d(TAG, "No broadcasts for ${timeoutMs}ms, lid state unknown")
             currentGlobalLidState = null
             airPodsStatusListener?.onLidStateUnknown()
         }
@@ -778,14 +938,33 @@ class BLEManager(private val context: Context) {
         )
     }
 
+    init {
+        active = this
+    }
+
     companion object {
+        /** The service's instance, for [BleBatchScanReceiver]. */
+        @Volatile var active: BLEManager? = null
+            private set
         private const val TAG = "AirPodsBLE"
         private const val CLEANUP_INTERVAL_MS = 10000L
         private const val STALE_DEVICE_TIMEOUT_MS = 15000L
         private const val LID_CLOSE_TIMEOUT_MS = 2500L
+        /** A batch-only scanner reports every ~5.5 s on HyperOS; allow two batches. */
+        private const val BATCH_LID_CLOSE_TIMEOUT_MS = 12_000L
+        private const val BATCH_REPORT_DELAY_MS = 1_000L
+        /** Live silence after which batched results are used where the live scan works. */
+        private const val BATCH_FALLBACK_AFTER_LIVE_MS = 10_000L
         /** Silence is uncertain; probe without discarding the existing registration. */
         const val STALE_SCAN_RESTART_MS = 45_000L
         private const val SCAN_PROBE_TIMEOUT_MS = 20_000L
+        /** Time in the foreground before a scan start is trusted to pass HyperOS's check. */
+        private const val FOREGROUND_SETTLE_MS = 1_000L
+        /**
+         * Wait for a scanner that works to deliver (HyperOS batches arrive ~5.5 s apart) before
+         * restarting it; Android silently drops a 6th scan start within 30 s.
+         */
+        private const val FOREGROUND_SCAN_CHECK_DELAY_MS = 8_000L
         private const val SCAN_RETRY_BASE_MS = 2_000L
         private const val SCAN_RETRY_MAX_MS = 30_000L
         // Minimum RSSI (dBm) accepted when no IRK is available (limited-mode devices).

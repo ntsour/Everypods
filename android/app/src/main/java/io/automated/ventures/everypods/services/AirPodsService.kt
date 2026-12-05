@@ -265,6 +265,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val hrProcessObserver = object : androidx.lifecycle.DefaultLifecycleObserver {
         override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = suspendHeartRatePreview()
         override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = resumeHeartRatePreview()
+        override fun onResume(owner: androidx.lifecycle.LifecycleOwner) {
+            if (::bleManager.isInitialized) bleManager.onAppForeground()
+        }
+        override fun onPause(owner: androidx.lifecycle.LifecycleOwner) {
+            if (::bleManager.isInitialized) bleManager.onAppBackground()
+        }
     }
     private val hrSensorContinuity = io.automated.ventures.everypods.bluetooth.hrm.HeartRateContinuity {
         SystemClock.elapsedRealtime()
@@ -1747,6 +1753,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         bleManager = BLEManager(this)
         bleManager.setAirPodsStatusListener(bleStatusListener)
+        // hrProcessObserver's onResume may have fired before bleManager existed.
+        if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) bleManager.onAppForeground()
 
         sharedPreferences = getSharedPreferences("settings", MODE_PRIVATE)
 

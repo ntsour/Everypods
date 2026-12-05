@@ -24,12 +24,44 @@ object LidAutoconnectPolicy {
         return (SCAN_PROBE_BASE_INTERVAL_MS shl doublings).coerceAtMost(SCAN_PROBE_MAX_INTERVAL_MS)
     }
 
+    const val FOREGROUND_SCAN_RESTART_MIN_GAP_MS = 30_000L
+
+    /**
+     * Whether coming to the foreground should fully restart BLE scanning. HyperOS denies
+     * scan starts from apps that aren't in the foreground (a foreground service isn't
+     * always enough) without calling onScanFailed, so a scanner started in the background
+     * may not exist. A start made in the foreground passes that check, and any advert since
+     * the start proves the scanner works.
+     */
+    fun shouldRestartScanOnForeground(
+        nowMs: Long,
+        scanningDesired: Boolean,
+        hasScanner: Boolean,
+        startedInForeground: Boolean,
+        startedAtMs: Long,
+        lastAdvertisementMs: Long,
+        lastForegroundRestartAtMs: Long,
+    ): Boolean {
+        if (!scanningDesired) return false
+        if (lastForegroundRestartAtMs > 0L && nowMs - lastForegroundRestartAtMs < FOREGROUND_SCAN_RESTART_MIN_GAP_MS) return false
+        if (!hasScanner) return true
+        if (startedInForeground) return false
+        return lastAdvertisementMs < startedAtMs
+    }
+
     /** Every scanner start gets a full grace period, even if its predecessor saw an old ad. */
     fun isScanSilent(nowMs: Long, startedAtMs: Long, lastAdvertisementMs: Long, timeoutMs: Long): Boolean {
         if (startedAtMs <= 0L) return true
         val lastActivity = maxOf(startedAtMs, lastAdvertisementMs)
         return nowMs >= lastActivity && nowMs - lastActivity >= timeoutMs
     }
+
+    /**
+     * Batched scan results arrive seconds apart, so a lid kept open while only the batch
+     * scan delivers must not read as closed between batches.
+     */
+    fun lidSilenceTimeoutMs(lastLiveMs: Long, lastBatchMs: Long, liveTimeoutMs: Long, batchTimeoutMs: Long): Long =
+        if (lastBatchMs > lastLiveMs) batchTimeoutMs else liveTimeoutMs
 
     /** Scan timestamps use Android elapsed realtime, not wall time or callback delivery time. */
     fun isFreshBleObservation(observedAtMs: Long, nowMs: Long): Boolean =
