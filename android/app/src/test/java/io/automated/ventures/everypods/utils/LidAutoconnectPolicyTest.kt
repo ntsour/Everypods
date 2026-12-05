@@ -176,4 +176,14 @@ class LidAutoconnectPolicyTest {
         assertEquals(2_500L, LidAutoconnectPolicy.lidSilenceTimeoutMs(6_000L, 5_000L, 2_500L, 12_000L))
         assertEquals(2_500L, LidAutoconnectPolicy.lidSilenceTimeoutMs(0L, 0L, 2_500L, 12_000L))
     }
+
+    @Test
+    fun `flusher restarts back off while the AirPods stay silent`() {
+        assertEquals(10_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(0))
+        assertEquals(20_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(1))
+        assertEquals(40_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(2))
+        assertEquals(60_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(3))
+        assertEquals(60_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(50))
+        assertEquals(10_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(-1))
+    }
 }
