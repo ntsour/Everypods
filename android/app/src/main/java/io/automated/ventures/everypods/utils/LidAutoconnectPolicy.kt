@@ -63,6 +63,13 @@ object LidAutoconnectPolicy {
     fun lidSilenceTimeoutMs(lastLiveMs: Long, lastBatchMs: Long, liveTimeoutMs: Long, batchTimeoutMs: Long): Long =
         if (lastBatchMs > lastLiveMs) batchTimeoutMs else liveTimeoutMs
 
+    /**
+     * Each flusher restart is a scan start and radio churn, so while the AirPods stay
+     * silent (case shut, out of range) restarts space out from 10 s to a minute.
+     */
+    fun batchFlusherIntervalMs(emptyCycles: Int): Long =
+        (10_000L shl emptyCycles.coerceIn(0, 3)).coerceAtMost(60_000L)
+
     /** Scan timestamps use Android elapsed realtime, not wall time or callback delivery time. */
     fun isFreshBleObservation(observedAtMs: Long, nowMs: Long): Boolean =
         observedAtMs > 0 && nowMs >= observedAtMs && nowMs - observedAtMs <= BLE_EVIDENCE_MAX_AGE_MS
