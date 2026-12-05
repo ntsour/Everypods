@@ -1077,4 +1077,7 @@ Yêu cầu giao thức: %4$d</string>
     <string name="announce_app_call_unknown">Cuộc gọi %1$s đến</string>
     <string name="ui_announce_callers">Thông báo người gọi</string>
     <string name="ui_announce_callers_desc">Đọc tên người gọi khi có cuộc gọi điện thoại hoặc ứng dụng. Hoạt động với một trong hai quyền truy cập thông báo của EveryPods.</string>
+    <string name="peer_bond_lost_channel">Ghép nối thiết bị</string>
+    <string name="peer_bond_lost_title">Cần ghép nối lại %1$s</string>
+    <string name="peer_bond_lost_text">%1$s đã mất ghép nối Bluetooth với điện thoại này nên không thể kết nối. Hãy xóa thiết bị trong cài đặt Bluetooth trên cả hai thiết bị rồi ghép nối lại.</string>
 </resources>

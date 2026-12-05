@@ -1042,4 +1042,7 @@
     <string name="announce_app_call_unknown">Εισερχόμενη κλήση %1$s</string>
     <string name="ui_announce_callers">Ανακοίνωση καλούντος</string>
     <string name="ui_announce_callers_desc">Λέει ποιος καλεί όταν χτυπά μια κλήση τηλεφώνου ή εφαρμογής. Λειτουργεί με οποιαδήποτε από τις δύο προσβάσεις ειδοποιήσεων του EveryPods.</string>
+    <string name="peer_bond_lost_channel">Σύζευξη συσκευών</string>
+    <string name="peer_bond_lost_title">Το %1$s χρειάζεται νέα σύζευξη</string>
+    <string name="peer_bond_lost_text">Το %1$s έχασε τη σύζευξη Bluetooth με αυτό το τηλέφωνο και δεν μπορεί να συνδεθεί. Αφαιρέστε το από τις ρυθμίσεις Bluetooth και στις δύο συσκευές και κάντε ξανά σύζευξη.</string>
 </resources>

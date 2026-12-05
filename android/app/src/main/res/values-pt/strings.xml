@@ -1077,4 +1077,7 @@ Pedidos do protocolo: %4$d</string>
     <string name="announce_app_call_unknown">Chamada recebida de %1$s</string>
     <string name="ui_announce_callers">Anunciar quem liga</string>
     <string name="ui_announce_callers_desc">Diz quem está ligando quando uma chamada do telefone ou de um app toca. Funciona com qualquer um dos dois acessos a notificações do EveryPods.</string>
+    <string name="peer_bond_lost_channel">Emparelhamento de dispositivos</string>
+    <string name="peer_bond_lost_title">É preciso emparelhar %1$s novamente</string>
+    <string name="peer_bond_lost_text">%1$s perdeu o emparelhamento Bluetooth com este telefone e não consegue se conectar. Remova-o nas configurações de Bluetooth dos dois dispositivos e emparelhe-os de novo.</string>
 </resources>

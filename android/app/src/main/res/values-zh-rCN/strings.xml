@@ -1076,4 +1076,7 @@
     <string name="announce_app_call_unknown">%1$s来电</string>
     <string name="ui_announce_callers">播报来电者</string>
     <string name="ui_announce_callers_desc">电话或应用来电响铃时，播报来电者。使用任一 EveryPods 通知使用权均可。</string>
+    <string name="peer_bond_lost_channel">设备配对</string>
+    <string name="peer_bond_lost_title">需要重新配对 %1$s</string>
+    <string name="peer_bond_lost_text">%1$s 与此手机的蓝牙配对已丢失，无法连接。请在两台设备的蓝牙设置中移除对方，然后重新配对。</string>
 </resources>
