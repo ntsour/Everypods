@@ -31,6 +31,13 @@ object LidAutoconnectPolicy {
         return nowMs >= lastActivity && nowMs - lastActivity >= timeoutMs
     }
 
+    /**
+     * Batched scan results arrive seconds apart, so a lid kept open while only the batch
+     * scan delivers must not read as closed between batches.
+     */
+    fun lidSilenceTimeoutMs(lastLiveMs: Long, lastBatchMs: Long, liveTimeoutMs: Long, batchTimeoutMs: Long): Long =
+        if (lastBatchMs > lastLiveMs) batchTimeoutMs else liveTimeoutMs
+
     /** Scan timestamps use Android elapsed realtime, not wall time or callback delivery time. */
     fun isFreshBleObservation(observedAtMs: Long, nowMs: Long): Boolean =
         observedAtMs > 0 && nowMs >= observedAtMs && nowMs - observedAtMs <= BLE_EVIDENCE_MAX_AGE_MS

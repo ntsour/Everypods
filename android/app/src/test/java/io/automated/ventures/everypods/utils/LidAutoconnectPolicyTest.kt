@@ -152,4 +152,12 @@ class LidAutoconnectPolicyTest {
     fun `negative counts are treated as no empty probes`() {
         assertEquals(45_000L, LidAutoconnectPolicy.scanProbeIntervalMs(-1))
     }
+
+    @Test
+    fun `lid silence allows batch cadence only while batches are the newest source`() {
+        assertEquals(12_000L, LidAutoconnectPolicy.lidSilenceTimeoutMs(0L, 5_000L, 2_500L, 12_000L))
+        assertEquals(12_000L, LidAutoconnectPolicy.lidSilenceTimeoutMs(4_000L, 5_000L, 2_500L, 12_000L))
+        assertEquals(2_500L, LidAutoconnectPolicy.lidSilenceTimeoutMs(6_000L, 5_000L, 2_500L, 12_000L))
+        assertEquals(2_500L, LidAutoconnectPolicy.lidSilenceTimeoutMs(0L, 0L, 2_500L, 12_000L))
+    }
 }
