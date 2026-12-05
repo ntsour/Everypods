@@ -118,9 +118,22 @@ class BLEManager(private val context: Context) {
      */
     private var batchFlusherPiActive = false
     private var lastFlusherRestartMs = 0L
+    /** Flusher restarts in a row after which no AirPods advert arrived; spaces them out. */
+    private var emptyFlusherCycles = 0
+    private var lastFlushTickInteractive = true
+    /**
+     * With the screen on the stack reads the batch itself every ~5 s, so the timer only
+     * pulls once at wake. With the screen off it pulls every 5 s via the twin, or restarts
+     * the flusher on a backoff while the AirPods stay silent.
+     */
     private val batchFlushRunnable = object : Runnable {
         override fun run() {
-            if (lastLiveAdvertElapsedMs == 0L || lastBatchAdvertElapsedMs >= lastLiveAdvertElapsedMs) flushBatch()
+            val interactive = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+            val woke = interactive && !lastFlushTickInteractive
+            if (!interactive && lastFlushTickInteractive) emptyFlusherCycles = 0
+            lastFlushTickInteractive = interactive
+            val batchIsSource = lastLiveAdvertElapsedMs == 0L || lastBatchAdvertElapsedMs >= lastLiveAdvertElapsedMs
+            if (batchIsSource && (!interactive || woke)) flushBatch(force = woke)
             scanRetryHandler.postDelayed(this, BATCH_FLUSH_INTERVAL_MS)
         }
     }
@@ -460,14 +473,16 @@ class BLEManager(private val context: Context) {
             runCatching { scanner.stopScan(pi) }
             batchFlusherPiActive = runCatching { scanner.startScan(scanFilters(), settings, pi) }.getOrDefault(-1) == 0
             // Startup spent four scan starts; the first restart waits out the 30 s window.
-            lastFlusherRestartMs = SystemClock.elapsedRealtime() + 30_000L - BATCH_FLUSHER_RESTART_MS
+            lastFlusherRestartMs = SystemClock.elapsedRealtime() + 30_000L -
+                io.automated.ventures.everypods.utils.LidAutoconnectPolicy.batchFlusherIntervalMs(0)
+            emptyFlusherCycles = 0
         }
         scanRetryHandler.removeCallbacks(batchFlushRunnable)
         scanRetryHandler.postDelayed(batchFlushRunnable, BATCH_FLUSH_INTERVAL_MS)
     }
 
     @SuppressLint("MissingPermission")
-    private fun flushBatch() {
+    private fun flushBatch(force: Boolean = false) {
         assertMain()
         val scanner = mBluetoothLeScanner ?: return
         val twin = batchFlushCallback ?: batchCallback?.takeIf { it !== pendingBatchMarker }
@@ -475,7 +490,10 @@ class BLEManager(private val context: Context) {
         if (twin != null && (batchFlushTwinConfirmed || batchFlushCallback == null)) return
         if (!batchFlusherPiActive) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastFlusherRestartMs < BATCH_FLUSHER_RESTART_MS) return
+        val interval = io.automated.ventures.everypods.utils.LidAutoconnectPolicy.batchFlusherIntervalMs(emptyFlusherCycles)
+        // A forced pull at wake still respects Android's limit of 5 scan starts in 30 s.
+        if (now - lastFlusherRestartMs < if (force) BATCH_FLUSHER_MIN_RESTART_MS else interval) return
+        emptyFlusherCycles = if (lastBatchAdvertElapsedMs > lastFlusherRestartMs) 0 else emptyFlusherCycles + 1
         lastFlusherRestartMs = now
         val pi = BleBatchScanReceiver.pendingIntent(context, flusher = true)
         runCatching { scanner.stopScan(pi) }
@@ -1046,7 +1064,7 @@ class BLEManager(private val context: Context) {
         private const val BATCH_REPORT_DELAY_MS = 1_000L
         private const val BATCH_FLUSH_INTERVAL_MS = 5_000L
         /** Each restart is a scan start; Android refuses more than 5 per app in 30 s. */
-        private const val BATCH_FLUSHER_RESTART_MS = 10_000L
+        private const val BATCH_FLUSHER_MIN_RESTART_MS = 10_000L
         /** Live silence after which batched results are used where the live scan works. */
         private const val BATCH_FALLBACK_AFTER_LIVE_MS = 10_000L
         /** Silence is uncertain; probe without discarding the existing registration. */
