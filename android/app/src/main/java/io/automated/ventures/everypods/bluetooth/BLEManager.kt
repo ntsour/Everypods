@@ -120,6 +120,12 @@ class BLEManager(private val context: Context) {
     @Volatile private var scanCallbackActive: Boolean = false
     @Volatile private var lastScanStartAtMs: Long = 0L
     @Volatile private var consecutiveScanFailures: Int = 0
+    /** Whether the current scanner was started while the app had been in the foreground for a while. */
+    private var lastScanStartInForeground = false
+    /** When the app last came to the foreground (elapsed ms); 0 while it is in the background. */
+    private var foregroundSinceElapsedMs = 0L
+    private var lastForegroundRestartAtMs = 0L
+    private val foregroundScanCheck = Runnable { checkScanAfterForeground() }
     private val scanRetryHandler = Handler(Looper.getMainLooper())
     private var pendingScanRetry: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -228,6 +234,50 @@ class BLEManager(private val context: Context) {
         }
     }
 
+    /** The app's UI came to the foreground; see [checkScanAfterForeground]. */
+    fun onAppForeground() = onMain {
+        foregroundSinceElapsedMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(foregroundScanCheck)
+        mainHandler.postDelayed(foregroundScanCheck, FOREGROUND_SCAN_CHECK_DELAY_MS)
+    }
+
+    fun onAppBackground() = onMain {
+        foregroundSinceElapsedMs = 0L
+        mainHandler.removeCallbacks(foregroundScanCheck)
+    }
+
+    /**
+     * HyperOS silently denies scan starts from an app that isn't in the foreground: the
+     * Bluetooth process logs "MIUI PERMISSION DENIED", no onScanFailed arrives, and the app
+     * believes it is scanning. A start made in the foreground is allowed and keeps running
+     * in the background, so restart a scanner that was started in the background and has
+     * heard nothing since. The watchdog's probe can't recover this on HyperOS: it is a live
+     * scan, which never receives AirPods adverts there, and it backs off up to 5 min.
+     */
+    private fun checkScanAfterForeground() {
+        assertMain()
+        if (!isAppSettledInForeground()) return
+        val now = SystemClock.elapsedRealtime()
+        val restart = io.automated.ventures.everypods.utils.LidAutoconnectPolicy.shouldRestartScanOnForeground(
+            now, scanningDesired, mScanCallback != null, lastScanStartInForeground,
+            lastScanStartAtMs, lastBroadcastElapsedMs, lastForegroundRestartAtMs
+        )
+        if (!restart) return
+        lastForegroundRestartAtMs = now
+        io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_foreground_restart", mapOf(
+            "hadScanner" to (mScanCallback != null),
+            "sinceStartMs" to if (lastScanStartAtMs > 0) now - lastScanStartAtMs else -1L))
+        startScanningInternal("app_foreground")
+    }
+
+    /** HyperOS checks the app's importance at scan start; a start right at launch can still lose. */
+    private fun isAppSettledInForeground(): Boolean {
+        val since = foregroundSinceElapsedMs
+        if (since <= 0L || SystemClock.elapsedRealtime() - since < FOREGROUND_SETTLE_MS) return false
+        return androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+
     @SuppressLint("MissingPermission")
     fun startScanning() = onMain {
         scanningDesired = true
@@ -239,7 +289,8 @@ class BLEManager(private val context: Context) {
         assertMain()
         cancelPendingScanRetry()
         try {
-            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_start", mapOf("reason" to reason))
+            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_start", mapOf(
+                "reason" to reason, "foreground" to isAppSettledInForeground()))
             Log.d(TAG, "Starting BLE scanner reason=$reason")
 
             val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -276,6 +327,7 @@ class BLEManager(private val context: Context) {
             scanCallbackActive = true
             startBatchScan(btAdapter)
             lastScanStartAtMs = SystemClock.elapsedRealtime()
+            lastScanStartInForeground = isAppSettledInForeground()
             consecutiveScanFailures = 0
             Log.d(TAG, "BLE scanner start requested reason=$reason (delivery not yet confirmed)")
 
@@ -854,6 +906,13 @@ class BLEManager(private val context: Context) {
         /** Silence is uncertain; probe without discarding the existing registration. */
         const val STALE_SCAN_RESTART_MS = 45_000L
         private const val SCAN_PROBE_TIMEOUT_MS = 20_000L
+        /** Time in the foreground before a scan start is trusted to pass HyperOS's check. */
+        private const val FOREGROUND_SETTLE_MS = 1_000L
+        /**
+         * Wait for a scanner that works to deliver (HyperOS batches arrive ~5.5 s apart) before
+         * restarting it; Android silently drops a 6th scan start within 30 s.
+         */
+        private const val FOREGROUND_SCAN_CHECK_DELAY_MS = 8_000L
         private const val SCAN_RETRY_BASE_MS = 2_000L
         private const val SCAN_RETRY_MAX_MS = 30_000L
         // Minimum RSSI (dBm) accepted when no IRK is available (limited-mode devices).

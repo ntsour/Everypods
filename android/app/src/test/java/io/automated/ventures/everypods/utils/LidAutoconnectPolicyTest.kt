@@ -14,6 +14,22 @@ class LidAutoconnectPolicyTest {
         assertTrue(LidAutoconnectPolicy.isScanSilent(95_000, 0, 0, 45_000))
     }
 
+    @Test fun `foreground restarts a background-started scanner that has heard nothing`() {
+        fun restart(
+            desired: Boolean = true, hasScanner: Boolean = true, startedInForeground: Boolean = false,
+            startedAt: Long = 10_000, lastAdvert: Long = 0, lastRestart: Long = 0, now: Long = 100_000,
+        ) = LidAutoconnectPolicy.shouldRestartScanOnForeground(
+            now, desired, hasScanner, startedInForeground, startedAt, lastAdvert, lastRestart)
+        assertTrue(restart())
+        assertTrue(restart(lastAdvert = 9_999))
+        assertFalse(restart(lastAdvert = 10_000))
+        assertFalse(restart(startedInForeground = true))
+        assertTrue(restart(startedInForeground = true, hasScanner = false))
+        assertFalse(restart(desired = false))
+        assertFalse(restart(lastRestart = 70_001))
+        assertTrue(restart(lastRestart = 70_000))
+    }
+
     @Test fun `old scan batches cannot revive or roll back case state`() {
         assertTrue(LidAutoconnectPolicy.mayAcceptBleScan(20_000, 20_100, null))
         assertTrue(LidAutoconnectPolicy.mayAcceptBleScan(20_000, 20_100, 20_000))
