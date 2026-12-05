@@ -1077,4 +1077,7 @@
     <string name="announce_app_call_unknown">Вхідний дзвінок %1$s</string>
     <string name="ui_announce_callers">Оголошувати абонента</string>
     <string name="ui_announce_callers_desc">Називає, хто телефонує, коли дзвонить телефон або застосунок. Працює з будь-яким із двох доступів EveryPods до сповіщень.</string>
+    <string name="peer_bond_lost_channel">Сполучення пристроїв</string>
+    <string name="peer_bond_lost_title">%1$s потрібно сполучити знову</string>
+    <string name="peer_bond_lost_text">%1$s втратив Bluetooth-сполучення з цим телефоном і не може під’єднатися. Видаліть його в налаштуваннях Bluetooth на обох пристроях, а потім сполучіть їх знову.</string>
 </resources>

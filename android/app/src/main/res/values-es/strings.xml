@@ -1079,4 +1079,7 @@ Solicitudes del protocolo: %4$d</string>
     <string name="announce_app_call_unknown">Llamada entrante de %1$s</string>
     <string name="ui_announce_callers">Anunciar quién llama</string>
     <string name="ui_announce_callers_desc">Dice quién llama cuando suena una llamada del teléfono o de una app. Funciona con cualquiera de los dos accesos a notificaciones de EveryPods.</string>
+    <string name="peer_bond_lost_channel">Emparejamiento de dispositivos</string>
+    <string name="peer_bond_lost_title">Hay que volver a emparejar %1$s</string>
+    <string name="peer_bond_lost_text">%1$s perdió el emparejamiento Bluetooth con este teléfono y no puede conectarse. Elimínalo en los ajustes de Bluetooth de ambos dispositivos y vuelve a emparejarlos.</string>
 </resources>

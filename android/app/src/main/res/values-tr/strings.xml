@@ -1077,4 +1077,7 @@ Protokol istekleri: %4$d</string>
     <string name="announce_app_call_unknown">Gelen %1$s araması</string>
     <string name="ui_announce_callers">Arayanı duyur</string>
     <string name="ui_announce_callers_desc">Bir telefon veya uygulama araması çaldığında kimin aradığını söyler. EveryPods\'un iki bildirim erişiminden herhangi biriyle çalışır.</string>
+    <string name="peer_bond_lost_channel">Cihaz eşleştirme</string>
+    <string name="peer_bond_lost_title">%1$s yeniden eşleştirilmeli</string>
+    <string name="peer_bond_lost_text">%1$s bu telefonla Bluetooth eşleştirmesini kaybetti ve bağlanamıyor. Her iki cihazda da Bluetooth ayarlarından kaldırın, ardından yeniden eşleştirin.</string>
 </resources>

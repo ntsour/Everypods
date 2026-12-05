@@ -58,6 +58,12 @@ object PeerGattServer {
         fun wantsFastAdvertising(readyAddresses: Set<String>): Boolean = readyAddresses.isEmpty()
         /** A record this server does not handle itself (V2, CASE, RELAY, FRAG, …), on a ready session. */
         fun onRecord(address: String, type: Int, payload: ByteArray) {}
+
+        /**
+         * A configured peer keeps connecting although this phone no longer holds a bond with it
+         * (see [PeerBondLossTracker]); [bonded] false. Called again with true once it is bonded again.
+         */
+        fun onPeerBondChanged(address: String, name: String?, bonded: Boolean) {}
     }
 
     private const val TAG = "PeerGatt"
@@ -451,6 +457,25 @@ object PeerGattServer {
 
     private fun allowed(address: String): Boolean = listener?.isAllowedPeer(address) == true
 
+    private val bondLoss = PeerBondLossTracker()
+
+    /** Runs on [handler] for each connect of a configured peer. */
+    private fun checkBond(device: BluetoothDevice, key: String) {
+        val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (bonded(device)) {
+            if (bondLoss.bonded(key)) {
+                Log.d(TAG, "[$key] bonded again")
+                deliver { onPeerBondChanged(key, name, bonded = true) }
+            }
+            return
+        }
+        Log.w(TAG, "[$key] configured peer connected but this phone holds no bond with it")
+        if (bondLoss.unbondedConnect(key, SystemClock.elapsedRealtime())) {
+            Log.w(TAG, "[$key] keeps connecting without a bond: its pairing with this phone is lost")
+            deliver { onPeerBondChanged(key, name, bonded = false) }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun bonded(device: BluetoothDevice): Boolean =
         runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
@@ -640,6 +665,7 @@ object PeerGattServer {
                 val key = device.address.uppercase()
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     freshness.connected(key)
+                    if (allowed(key)) checkBond(device, key)
                     if (allowed(key)) {
                         val session = sessionFor(device)
                         if (freshness.mayNudge(key)) {

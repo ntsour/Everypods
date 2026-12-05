@@ -1094,4 +1094,7 @@ Protocol requests: %4$d</string>
     <string name="announce_app_call_unknown">Incoming %1$s call</string>
     <string name="ui_announce_callers">Announce callers</string>
     <string name="ui_announce_callers_desc">Say who\'s calling when a phone or app call rings. Works with either EveryPods notification access.</string>
+    <string name="peer_bond_lost_channel">Peer pairing</string>
+    <string name="peer_bond_lost_title">%1$s needs pairing again</string>
+    <string name="peer_bond_lost_text">%1$s lost its Bluetooth pairing with this phone, so it can’t link. Remove it in Bluetooth settings on both devices, then pair them again.</string>
 </resources>

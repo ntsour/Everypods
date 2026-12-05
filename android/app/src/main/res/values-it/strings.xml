@@ -1077,4 +1077,7 @@ Richieste protocollo: %4$d</string>
     <string name="announce_app_call_unknown">Chiamata %1$s in arrivo</string>
     <string name="ui_announce_callers">Annuncia chi chiama</string>
     <string name="ui_announce_callers_desc">Dice chi sta chiamando quando squilla una chiamata del telefono o di un\'app. Funziona con uno qualsiasi dei due accessi alle notifiche di EveryPods.</string>
+    <string name="peer_bond_lost_channel">Associazione dispositivi</string>
+    <string name="peer_bond_lost_title">%1$s va associato di nuovo</string>
+    <string name="peer_bond_lost_text">%1$s ha perso l’associazione Bluetooth con questo telefono e non può collegarsi. Rimuovilo dalle impostazioni Bluetooth di entrambi i dispositivi, poi associali di nuovo.</string>
 </resources>
