@@ -19,7 +19,7 @@ class BleBatchScanReceiver : BroadcastReceiver() {
             // A scan outliving the process or the service that wanted it: stop it.
             runCatching {
                 context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
-                    ?.stopScan(pendingIntent(context))
+                    ?.stopScan(pendingIntent(context, flusher = intent.action == FLUSH_ACTION))
             }
             return
         }
@@ -36,11 +36,15 @@ class BleBatchScanReceiver : BroadcastReceiver() {
 
     companion object {
         private const val ACTION = "io.automated.ventures.everypods.BLE_BATCH_SCAN"
+        private const val FLUSH_ACTION = "io.automated.ventures.everypods.BLE_BATCH_FLUSH_SCAN"
 
-        /** Mutable: the system fills in the results. Equal across calls, so it also stops the scan. */
-        fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
-            context, 0,
-            Intent(context, BleBatchScanReceiver::class.java).setAction(ACTION),
+        /**
+         * Mutable: the system fills in the results. Equal across calls, so it also stops the
+         * scan. [flusher] is the second batch scan BLEManager restarts to flush the first.
+         */
+        fun pendingIntent(context: Context, flusher: Boolean = false): PendingIntent = PendingIntent.getBroadcast(
+            context, if (flusher) 1 else 0,
+            Intent(context, BleBatchScanReceiver::class.java).setAction(if (flusher) FLUSH_ACTION else ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
     }
