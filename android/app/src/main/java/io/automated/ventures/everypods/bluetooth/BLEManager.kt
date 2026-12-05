@@ -103,6 +103,27 @@ class BLEManager(private val context: Context) {
      * It is never registered; [BleBatchScanReceiver] hands its results in under this identity.
      */
     private val pendingBatchMarker = object : ScanCallback() {}
+    /**
+     * A PendingIntent scan cannot be flushed, so a callback twin with the same settings is
+     * registered alongside it. Flushing it reads the controller's shared batch store, which
+     * the stack hands to every batch scan; whichever copy arrives second is skipped as seen.
+     */
+    private var batchFlushCallback: ScanCallback? = null
+    /** HyperOS refuses a background callback scan silently; only a delivery proves the twin. */
+    private var batchFlushTwinConfirmed = false
+    /**
+     * Where HyperOS refuses the callback twin (a start from the background), a second
+     * PendingIntent batch scan instead. Stopping a batch scan flushes the store to the
+     * batch scans that remain, so restarting this one flushes into the main one.
+     */
+    private var batchFlusherPiActive = false
+    private var lastFlusherRestartMs = 0L
+    private val batchFlushRunnable = object : Runnable {
+        override fun run() {
+            if (lastLiveAdvertElapsedMs == 0L || lastBatchAdvertElapsedMs >= lastLiveAdvertElapsedMs) flushBatch()
+            scanRetryHandler.postDelayed(this, BATCH_FLUSH_INTERVAL_MS)
+        }
+    }
     private var lastLiveAdvertElapsedMs = 0L
     private var lastBatchAdvertElapsedMs = 0L
     private var probeTimeout: Runnable? = null
@@ -377,19 +398,15 @@ class BLEManager(private val context: Context) {
      * 4 minutes while live scans, filtered or not, received none. Reports stored by the
      * controller's batch scan bypass that reassembly, so the same filter delivered them in
      * ~5 s batches. Run it alongside the live scan; where the live scan works, batched
-     * results are used only after 10 s of live silence. With the screen off HyperOS stops
-     * collecting the batch as well (flushing it every 4 s returned nothing), so adverts
-     * resume only when the screen wakes.
+     * results are used only after 10 s of live silence. See [startBatchFlushing] for the
+     * screen-off delivery.
      */
     @SuppressLint("MissingPermission")
     private fun startBatchScan(adapter: android.bluetooth.BluetoothAdapter) {
         assertMain()
         if (!adapter.isOffloadedScanBatchingSupported) return
         val scanner = mBluetoothLeScanner ?: return
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .setReportDelay(BATCH_REPORT_DELAY_MS)
-            .build()
+        val settings = batchScanSettings()
         // HyperOS checks the app's importance when a callback scan starts, and drops live
         // results while the app is in the background, but it checks neither for a
         // PendingIntent scan's start nor for batched results. So a PendingIntent batch scan
@@ -400,6 +417,7 @@ class BLEManager(private val context: Context) {
             val status = scanner.startScan(scanFilters(), settings, pi)
             if (status == 0) {
                 batchCallback = pendingBatchMarker
+                startBatchFlushing(scanner, settings)
                 return
             }
             Log.w(TAG, "PendingIntent batch scan refused status=$status; using a callback")
@@ -411,8 +429,60 @@ class BLEManager(private val context: Context) {
         try {
             scanner.startScan(scanFilters(), settings, callback)
             batchCallback = callback
+            startBatchFlushing(null, settings)
         } catch (t: Throwable) {
             Log.w(TAG, "Batched BLE scan could not start", t)
+        }
+    }
+
+    private fun batchScanSettings(): ScanSettings = ScanSettings.Builder()
+        .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        .setReportDelay(BATCH_REPORT_DELAY_MS)
+        .build()
+
+    /**
+     * Pull the batch every few seconds while it is the only source. With the screen off the
+     * stack reads it only on an alarm it stretches to 20 s and more, and the controller keeps
+     * collecting meanwhile: with a Xiaomi asleep for over 3 minutes, 5 s flushes delivered the
+     * AirPods' lid-open adverts 0.3–5 s old. HyperOS silently refuses a callback scan
+     * started from the background, so the twin is confirmed by its first delivery; until
+     * then a flusher PendingIntent scan stands in.
+     */
+    @SuppressLint("MissingPermission")
+    private fun startBatchFlushing(scanner: BluetoothLeScanner?, settings: ScanSettings) {
+        assertMain()
+        if (scanner != null) {
+            val twin = newScanCallback()
+            runCatching { scanner.startScan(scanFilters(), settings, twin) }
+                .onSuccess { batchFlushCallback = twin; batchFlushTwinConfirmed = false }
+                .onFailure { Log.w(TAG, "Batch flush twin could not start", it) }
+            val pi = BleBatchScanReceiver.pendingIntent(context, flusher = true)
+            runCatching { scanner.stopScan(pi) }
+            batchFlusherPiActive = runCatching { scanner.startScan(scanFilters(), settings, pi) }.getOrDefault(-1) == 0
+            // Startup spent four scan starts; the first restart waits out the 30 s window.
+            lastFlusherRestartMs = SystemClock.elapsedRealtime() + 30_000L - BATCH_FLUSHER_RESTART_MS
+        }
+        scanRetryHandler.removeCallbacks(batchFlushRunnable)
+        scanRetryHandler.postDelayed(batchFlushRunnable, BATCH_FLUSH_INTERVAL_MS)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun flushBatch() {
+        assertMain()
+        val scanner = mBluetoothLeScanner ?: return
+        val twin = batchFlushCallback ?: batchCallback?.takeIf { it !== pendingBatchMarker }
+        twin?.let { runCatching { scanner.flushPendingScanResults(it) } }
+        if (twin != null && (batchFlushTwinConfirmed || batchFlushCallback == null)) return
+        if (!batchFlusherPiActive) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFlusherRestartMs < BATCH_FLUSHER_RESTART_MS) return
+        lastFlusherRestartMs = now
+        val pi = BleBatchScanReceiver.pendingIntent(context, flusher = true)
+        runCatching { scanner.stopScan(pi) }
+        val status = runCatching { scanner.startScan(scanFilters(), batchScanSettings(), pi) }.getOrDefault(-1)
+        if (status != 0) {
+            batchFlusherPiActive = false
+            io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_flusher_lost", mapOf("status" to status))
         }
     }
 
@@ -428,7 +498,18 @@ class BLEManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    private fun stopBatchFlusherPi() {
+        if (!batchFlusherPiActive) return
+        batchFlusherPiActive = false
+        runCatching { mBluetoothLeScanner?.stopScan(BleBatchScanReceiver.pendingIntent(context, flusher = true)) }
+    }
+
     private fun stopBatchScan() {
+        scanRetryHandler.removeCallbacks(batchFlushRunnable)
+        stopBatchFlusherPi()
+        batchFlushCallback?.let { twin -> runCatching { mBluetoothLeScanner?.stopScan(twin) } }
+        batchFlushCallback = null
+        batchFlushTwinConfirmed = false
         val batch = batchCallback ?: return
         batchCallback = null
         runCatching {
@@ -444,7 +525,9 @@ class BLEManager(private val context: Context) {
         override fun onBatchScanResults(results: List<ScanResult>) = handleScanResults(this, results)
         override fun onScanFailed(errorCode: Int) {
             assertMain()
-            if (this === batchCallback) {
+            if (this === batchFlushCallback) {
+                batchFlushCallback = null
+            } else if (this === batchCallback) {
                 io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_batch_failed", mapOf("errorCode" to errorCode))
                 batchCallback = null
             } else if (this === probeCallback) {
@@ -479,17 +562,24 @@ class BLEManager(private val context: Context) {
             scanCallbackActive = true
             if (previous != null) runCatching { mBluetoothLeScanner?.stopScan(previous) }
             io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("scan_probe_promoted")
-        } else if (callback !== mScanCallback && callback !== batchCallback) return
+        } else if (callback !== mScanCallback && callback !== batchCallback && callback !== batchFlushCallback) return
         processedAddresses.clear()
         val before = lastBroadcastElapsedMs
-        if (callback === batchCallback) {
+        if (callback === batchFlushCallback && !batchFlushTwinConfirmed) {
+            batchFlushTwinConfirmed = true
+            stopBatchFlusherPi()
+        }
+        if (callback === batchCallback || callback === batchFlushCallback) {
             // A working live scan is the source; batched copies only fill a silence.
             if (lastLiveAdvertElapsedMs > 0 &&
                 SystemClock.elapsedRealtime() - lastLiveAdvertElapsedMs < BATCH_FALLBACK_AFTER_LIVE_MS) return
-            // Newest report per address first, and nothing a live callback already superseded.
+            // The newest report per address, oldest address first so each is accepted, and
+            // nothing already seen (a live callback, or the other copy of this batch).
             val latest = deviceStatusMap.values.maxOfOrNull { it.observedAtElapsedMs } ?: 0L
             results.filter { it.timestampNanos / 1_000_000L > latest }
-                .sortedByDescending { it.timestampNanos }
+                .groupBy { it.device.address }.values
+                .map { reports -> reports.maxBy { it.timestampNanos } }
+                .sortedBy { it.timestampNanos }
                 .forEach(::processScanResult)
             if (lastBroadcastElapsedMs != before) {
                 if (lastBatchAdvertElapsedMs <= lastLiveAdvertElapsedMs) {
@@ -953,6 +1043,9 @@ class BLEManager(private val context: Context) {
         /** A batch-only scanner reports every ~5.5 s on HyperOS; allow two batches. */
         private const val BATCH_LID_CLOSE_TIMEOUT_MS = 12_000L
         private const val BATCH_REPORT_DELAY_MS = 1_000L
+        private const val BATCH_FLUSH_INTERVAL_MS = 5_000L
+        /** Each restart is a scan start; Android refuses more than 5 per app in 30 s. */
+        private const val BATCH_FLUSHER_RESTART_MS = 10_000L
         /** Live silence after which batched results are used where the live scan works. */
         private const val BATCH_FALLBACK_AFTER_LIVE_MS = 10_000L
         /** Silence is uncertain; probe without discarding the existing registration. */
