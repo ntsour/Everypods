@@ -504,6 +504,7 @@ class BLEManager(private val context: Context) {
         runCatching { mBluetoothLeScanner?.stopScan(BleBatchScanReceiver.pendingIntent(context, flusher = true)) }
     }
 
+    @SuppressLint("MissingPermission")
     private fun stopBatchScan() {
         scanRetryHandler.removeCallbacks(batchFlushRunnable)
         stopBatchFlusherPi()
