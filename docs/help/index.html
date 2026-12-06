@@ -126,7 +126,9 @@
   <b>Open Anyway</b>.</p>
   <h3>Windows</h3>
   <p>Needs Windows 10 (1803) or newer and a Bluetooth adapter. Run the installer or the program from the
-  downloads folder. If Windows SmartScreen warns about an unrecognized app, click <b>More info → Run anyway</b>.</p>
+  downloads folder. If Windows SmartScreen warns about an unrecognized app, click <b>More info → Run anyway</b>.
+  The window uses Microsoft Edge WebView2, which Windows 11 and up-to-date Windows 10 already have; if the window
+  stays empty, install the <a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 Runtime</a>.</p>
 </section>
 
 <section id="setup">
@@ -142,8 +144,8 @@
     <li><b>On the phone</b>, open EveryPods, turn on <b>Handover to other devices</b>, and add the computer under
       <b>Connected devices</b>.</li>
     <li><b>On the computer</b>, start EveryPods. It picks the paired AirPods and looks for phones. If a phone
-      isn't linked yet, open <b>Devices</b>, choose it under <b>Add a peer</b>, and confirm <b>Authorize</b>. On
-      Windows, use <b>Add peer…</b> and <b>Select AirPods…</b> in the tray menu.</li>
+      isn't linked yet, open <b>Devices</b>, choose it under <b>Add a peer</b>, and confirm <b>Authorize</b>. If it
+      picked the wrong headphones, use <b>Change</b> in Devices.</li>
     <li><b>On a Mac</b>, allow what macOS asks for: Bluetooth, and Accessibility under <b>Rules → Allow…</b> so
       EveryPods can pause playback when it hands the AirPods over.</li>
   </ol>
@@ -154,17 +156,25 @@
 
 <section id="use">
   <h2>Using the app</h2>
+  <p>The Mac and Windows apps have the same window.</p>
   <h3>Mac</h3>
   <p>EveryPods lives in the menu bar. <b>Click</b> its icon to open the window; it shows in the Dock while it's
   open. <b>Right-click</b> (or Control-click) the icon for a short menu: Open EveryPods, Connect AirPods, Release
   AirPods and Quit. Closing the window keeps EveryPods running in the menu bar.</p>
+  <h3>Windows</h3>
+  <p>EveryPods runs in the system tray, by the clock (it may be under the <b>^</b> arrow). <b>Click</b> its icon
+  to open the window; it shows in the taskbar while it's open. <b>Right-click</b> the icon for a short menu:
+  where the AirPods are, Open, Connect AirPods, Release AirPods, Help and Quit. Closing the window keeps
+  EveryPods running in the tray. The window follows the light or dark setting in Windows.</p>
+  <h3>The window</h3>
   <ul>
     <li><b>Overview</b>: a map of your devices with the AirPods on the one that has them, battery, what this Mac
-      is playing, and three quick rules. <b>Connect here</b> takes the AirPods; <b>Release AirPods</b> lets them
+      (or PC) is playing, and three quick rules. <b>Connect here</b> takes the AirPods; <b>Release AirPods</b> lets them
       go.</li>
     <li><b>Devices</b>: your AirPods (<b>Change</b> to pick other headphones), your linked phones and computers,
       and adding a new one.</li>
-    <li><b>Rules</b>: when EveryPods takes, keeps or releases the AirPods, and starting at login.</li>
+    <li><b>Rules</b>: when EveryPods takes, keeps or releases the AirPods, and starting at login. On Windows
+      it also has a few actions and the logs (see <a href="#windows-only">Windows only</a>).</li>
     <li><b>Apps</b>: which apps take or keep the AirPods.</li>
     <li><b>Help</b>: this page.</li>
   </ul>
@@ -173,51 +183,49 @@
     <span><i class="swatch holder"></i>Has the AirPods</span>
     <span><i class="swatch"></i>Linked</span>
     <span><i class="swatch dash-orange"></i>Not linked right now</span>
-    <span><i class="swatch dash-red"></i>Needs pairing again</span>
+    <span><i class="swatch dash-red"></i>Needs pairing again (Mac only for now)</span>
   </div>
-  <h3>Windows</h3>
-  <p>EveryPods runs in the system tray, by the clock. Right-click the icon for its menu. The top shows where the
-  AirPods are, in the case or in the ears, and the battery. Below are your peers, the actions (<b>Connect AirPods
-  now</b>, <b>Connect AirPods microphone</b>, <b>Use AirPods for sound and mic</b>) and the options. Ticking an
-  option saves it straight away.</p>
 </section>
 
 <section id="options">
   <h2>What the options mean</h2>
-  <p>Names are as on the Mac, with the Windows name below where it differs. All are on unless noted.</p>
+  <p>The options are in the <b>Rules</b> tab, with the same names on Mac and Windows. All are on unless noted.</p>
   <table>
     <tr><th style="width:38%">Option</th><th>What it does</th></tr>
-    <tr><td><span class="opt">Take over when media starts</span><div class="win">Windows: Take AirPods when this PC starts playing media</div></td>
+    <tr><td><span class="opt">Take over when media starts</span></td>
       <td>When an app on the computer starts playing, the phone is asked to let go and the computer connects the
       AirPods. Which apps count is set in <a href="#apps">Apps</a>.</td></tr>
-    <tr><td><span class="opt">Take over when receiving a call</span><div class="win">Windows: Take AirPods when a call starts on this PC</div></td>
+    <tr><td><span class="opt">Take over when receiving a call</span></td>
       <td>When a call app opens the microphone on the computer, the computer takes the AirPods.</td></tr>
-    <tr><td><span class="opt">Connect when the case opens</span><div class="win">Windows: Connect AirPods when the case opens (if this PC used them last)</div></td>
+    <tr><td><span class="opt">Connect when the case opens</span></td>
       <td>Opening the case connects the AirPods to this computer, but only if it was the last device to use them.</td></tr>
     <tr><td><span class="opt">Auto-set AirPods as audio device</span></td>
       <td>When the AirPods connect, makes them the sound output (and on Windows the microphone too), so audio
       doesn't stay on the speakers.</td></tr>
-    <tr><td><span class="opt">Pause playback when handing over</span><div class="win">Windows: Pause PC audio when AirPods leave</div></td>
+    <tr><td><span class="opt">Pause playback when handing over</span></td>
       <td>Pauses what the computer is playing when the AirPods move to another device, so it doesn't carry on
       through the speakers. On a Mac this needs the Accessibility permission.</td></tr>
-    <tr><td><span class="opt">Hold audio until AirPods connect</span><div class="win">Windows: Hold PC audio while AirPods connect</div></td>
+    <tr><td><span class="opt">Hold audio until AirPods connect</span></td>
       <td>When you press play and the AirPods are elsewhere, mutes the speakers and pauses until the AirPods have
       connected here, so the first seconds don't play out loud.</td></tr>
     <tr><td><span class="opt">Start at login</span><div class="win">Windows: Start with Windows</div></td>
       <td>Starts EveryPods when you log in. Off until you turn it on.</td></tr>
   </table>
-  <h3>Windows only</h3>
+  <h3 id="windows-only">Windows only</h3>
+  <p>Also in the Rules tab on Windows:</p>
   <ul>
     <li><b>Connect AirPods microphone</b>: connects the AirPods' hands-free link now, for apps that need the mic.</li>
-    <li><b>Use AirPods for sound and mic</b>: makes the AirPods the default output and input once.</li>
-    <li><b>Unmute apps muted for another device</b>: undoes a mute left by <i>Hold PC audio</i>, if an app stays silent.</li>
+    <li><b>Use AirPods for sound and mic</b>: makes the AirPods the default speaker and microphone once.</li>
+    <li><b>Unmute apps</b>: undoes a mute left by <i>Hold audio until AirPods connect</i>, if an app stays silent.</li>
+    <li><b>Link to phones over Bluetooth LE (test)</b>: an experimental way of linking to phones. Off unless you
+      turn it on; it takes effect when the app restarts.</li>
     <li><b>Open traces folder</b> and <b>Send traces to peers</b>: logs for troubleshooting.</li>
   </ul>
 </section>
 
 <section id="apps">
   <h2>Customize which apps take or keep the AirPods</h2>
-  <p>The <b>Apps</b> tab (Windows: <b>Apps that take or keep the AirPods</b> in the tray menu) lists the
+  <p>The <b>Apps</b> tab lists the
   built-in apps and every app that has used sound or the microphone. Each app has three settings, in any
   combination:</p>
   <ul>
@@ -244,7 +252,8 @@
   <h3>A phone shows "Pair again"</h3>
   <p>The two devices lost their Bluetooth pairing, so they can't link. Remove the pairing <b>on both</b> (the phone
   in the computer's Bluetooth settings, the computer in the phone's), pair them again, and accept every pairing
-  request that appears, sometimes two in a row.</p>
+  request that appears, sometimes two in a row. The Windows app can't tell a lost pairing yet and shows such a
+  phone as "Not linked".</p>
   <h3>The phone isn't found when adding it</h3>
   <ul>
     <li>Pair the phone with the computer first, in the system's Bluetooth settings.</li>
@@ -267,7 +276,7 @@
       between devices.</li>
   </ul>
   <h3>Something else</h3>
-  <p>Logs help: <b>Rules → Show Log</b> on a Mac, <b>Open traces folder</b> on Windows, and <b>Full handover
+  <p>Logs help: <b>Rules → Show Log</b> on a Mac, <b>Rules → Open traces folder</b> on Windows, and <b>Full handover
   trace → Share trace</b> in the Android app. Logs contain Bluetooth addresses: send them by email rather than
   posting them in public.</p>
 </section>
