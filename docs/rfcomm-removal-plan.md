@@ -16,7 +16,7 @@ Where things stand after phase 1:
 | Phone ↔ Mac | LE (Mac central) | Pixel 10 and a Xiaomi tablet: takeover, release, call refusal |
 | Phone ↔ Windows | RFCOMM (Windows dials the phone) | Works with the phase-1 Android build |
 | Phone ↔ phone | RFCOMM (elected by Bluetooth name) | Works |
-| Mac ↔ Windows | **none** | Handovers work without coordination (macOS pauses when the AirPods leave) |
+| Mac ↔ Windows | **none** | Handovers work without coordination (macOS pauses when the AirPods leave). A link with the PC as peripheral passed its spikes on 2026-12-06; see "Mac ↔ Windows, recheck" below |
 | Adding a peer (all) | Classic SDP plus the RFCOMM setup exchange | Works, but SDP caches go stale (seen with the Xiaomi) |
 
 ## RFCOMM inventory (Android)
@@ -43,7 +43,7 @@ The Mac also uses classic Bluetooth for setup: `PeerDiscovery.swift` (SDP), `Ser
 |---|---|---|---|
 | Phone ↔ computer | computer | phone | Done for the Mac. The Windows central APIs are mature; Windows as a peripheral needs adapter support (`IsPeripheralRoleSupported`) that many PCs lack (SimpleBLE `LocalPeripheralWindows.cpp`; Microsoft GATT server docs). |
 | Phone ↔ phone | smaller `installationId` | the other | Replaces the election by Bluetooth name (`CrossDevice.electClient`), which elects nobody when two phones share a name. Same rule as peer-ble-transport.md §1. |
-| Mac ↔ Windows | — | — | **Dropped after the spikes:** macOS denies LE pairing from the PC, and Windows gets no LE keys from the classic bond. The pair works without a link. |
+| Mac ↔ Windows | Mac | Windows | **Proposed (2026-12-06).** The PC-central direction stays closed: macOS denies LE pairing as a peripheral, and Windows gets no LE keys from the classic bond. With the roles swapped, the Mac starts the pairing and it works; see "Mac ↔ Windows, recheck". PCs whose adapter can't be a peripheral keep working without a link. |
 | Mac ↔ Mac | — | — | Out of scope; would need the Mac peripheral role (dropped). |
 | Windows ↔ Windows | none | — | Needs a Windows peripheral. The PCs coordinate through the phones, as today. Revisit if asked. |
 
@@ -56,8 +56,8 @@ Duplicate links are still possible (both sides connecting at once, or a stale li
 | Client | Has | Adds |
 |---|---|---|
 | Android | GATT server | **GATT central** to phones with a larger `installationId` (phase 2) |
-| Mac | LE central | nothing (the peripheral role was dropped) |
-| Windows | RFCOMM client | nothing: it keeps RFCOMM to the phones |
+| Mac | LE central | central to Windows PCs too, if the Mac ↔ Windows link is built (phase 2g) |
+| Windows | LE central to the phones (Everypods-private, behind a tray setting) | **GATT server (peripheral)** for Macs, if the link is built (phase 2h) |
 
 ### D3. Finding the peer
 
@@ -135,6 +135,34 @@ If S1 fails, Windows uses Fallback 1. If S2 fails, the Mac ↔ Windows link wait
 - **Mac ↔ Windows stays without a link.** Handovers already work uncoordinated. If coordination is wanted later, the only path left is D6 Fallback 2: unencrypted characteristics with an application-layer signed HELLO.
 - Phase 5 then deletes RFCOMM on Android only for phone ↔ phone and setup. The legacy and V2 servers stay for Windows.
 
+Since then, "Windows keeps RFCOMM to the phones" has been overturned. The 22 Nov discovery failures were the phones' unanswered CCCD read, stale GATT caches and Bleak, not WinRT. Windows now links to the phones over LE as central (Everypods-private `windows/src/le/`, gates G2 and G3 in its `docs/windows-peer-links-le-plan.md`).
+
+#### Mac ↔ Windows, recheck (2026-12-06, macOS 27.2.1, Intel adapter, Python spikes)
+
+The PC wasn't paired with the Mac at the start. Spike tools are uncommitted in Everypods-private: `macos/spike-peripheral`, `macos/spike-central`, `windows/tools/ble_spike.py`, `windows/tools/ble_peripheral_spike.py`.
+
+- **S2 again (Windows central → Mac peripheral): fails as on 22 Nov.**
+  - Plain run: the PC connected in 4.5 s and found the service. The encrypted read failed with `0x05`, and the encrypted write was dropped. Subscribe and notify work, but only because the CCCD isn't protected.
+  - `--pair`: macOS logged `Denying pairing request … no one to handle the request` (SMP 4815), and Windows got `DevicePairingResultStatus.Failed` (19).
+  - This direction is closed. CoreBluetooth gives a peripheral app no way to accept an incoming LE pairing.
+- **Swapped roles (Mac central → Windows peripheral): pass.**
+  - Windows published the service with `GattServiceProvider`: TX read/notify and RX write, both encryption-required. The adapter reports `IsPeripheralRoleSupported = true`.
+  - The Mac's encrypted read made bluetoothd start an LE **Numeric Comparison** pairing: a dialog on the Mac, a notification on Windows, the same code on both. If the Windows side isn't confirmed, it fails with SMP timeout 4807 after 30 s.
+  - After the pairing: encrypted read in 9.9 s (most of that was confirming the code), then subscribe, HELLO both ways and PINGs.
+  - Reconnects with no prompt: read in 0.86 s and in 76 ms. The PC's advertising address rotated between runs, and the bond still resolved.
+  - The PC now appears in the Mac's Bluetooth list under its identity address.
+- **AirPods idle test with the PC as LE peripheral: no drop (3/3).**
+  - Setup: Propods quit, AirPods connected from Windows settings. The PC sent a PING notification every 2 s and the Mac answered each with a PONG. That was 773 PINGs, with 0 LE link losses over 41 minutes.
+  - Each run: a 30 s tone, then 5 minutes idle. The LE handle carried traffic all through the AirPods' idle window, with no gap over 5 s. The AirPods reached sniff 40 s after playback stopped every time.
+  - Controls: 3 runs with the LE link up but idle, and 3 with no LE link. They looked identical: no drop, sniff at +40.3 s.
+  - Windows never sent `Sniff_Mode`, so the AirPods or the radio start sniff themselves.
+  - **Caveat:** the old 0x08 drop (a classic phone link woken inside that window) wasn't reproduced the same day. So this shows that LE-peripheral traffic didn't cause a drop, which is the same strength as the 28 Nov G2 gate. It doesn't compare against a failure seen the same day. A run with the classic Xiaomi link up and real audio would add that.
+
+**Proposal (2026-12-06, not decided yet):** build the Mac ↔ Windows link with the Mac as central (phase 2g, 2h). It is optional: the computers already coordinate through the phones, so a direct link only helps when no phone is linked. Before building, check:
+- that the bond survives sleep and restarts on both sides;
+- that the PC's advertising doesn't wake a sleeping Mac (the phones' adverts did, see 2026-11-23 below);
+- one same-day idle test with the old failure reproduced, if the 28 Nov standard isn't enough.
+
 ### Phase 1: done
 
 Android GATT server and Mac LE central (#104, #7).
@@ -149,6 +177,9 @@ Android GATT server and Mac LE central (#104, #7).
 | ~~2d~~ Dropped. Shared record codec in C++, with the test vectors from the Kotlin and Swift tests | Windows | `PeerGattRecords.kt`/`.swift` | S |
 | ~~2e~~ Dropped (no Mac ↔ Windows link). `PeerGattPeripheral` on the Mac: add the service on `.poweredOn`, advertise from `didAdd`, notification queue drained in `peripheralManagerIsReady(toUpdateSubscribers:)`, drop all state on power off, re-add on wake | Mac | bitchat `BLEService+LinkLayerPeripheralRole.swift` | M |
 | ~~2f~~ Dropped. Windows `PeerRegistry` on LE, matched by `installationId` | Windows | Mac `PeerRegistry.swift` | S |
+| 2g. *Proposed (Mac ↔ Windows).* The Mac's `PeerGattCentral` also links to Windows PCs. **Never touch an encrypted characteristic of an unpaired PC outside setup:** for a PC, that read pops a pairing dialog on both machines. A phone simply refuses the subscription, which is what the Mac relies on today. So link only to PCs that are paired (`retrievePeripherals` / a stored identifier) and configured as peers. Run the pairing only from "Add peer…" (phase 3), and tell the user to confirm the code on both machines within 30 s. Peers are matched by HELLO `installationId`, as for phones. | Mac | `macos/spike-central/main.swift` | M |
+| 2h. *Proposed.* `PeerGattPeripheral` on Windows: `GattServiceProvider` with the phones' service, TX read/notify and RX write, encryption-required. Answer CCCD reads (the Xiaomi lesson). Reuse `PeerGattRecords` and the record handling of `PeerGattCentral` behind the `PeerLink` interface. Advertise only while a Mac is configured. Check `IsPeripheralRoleSupported` and, without it, show "this PC can't link to Macs directly" and carry on as today. Put a timeout on `NotifyValueAsync`. | Windows | `windows/tools/ble_peripheral_spike.py`; Android `PeerGattServer` | M |
+| 2i. *Proposed.* Checks before 2g/2h ship: the bond survives sleep and restarts on both sides; the Mac's dark wakes don't rise with a PC advertising nearby; an idle test with the AirPods on the PC, run during a handover too | both | the 2026-11-23 wake measurement | S |
 
 ### Phase 3: setup over LE
 
@@ -268,6 +299,8 @@ With the lid open and the display off, the Mac had 60–240 dark wakes an hour, 
 | Android error 133, OEM quirks (Xiaomi, others) | high | Nordic queue and retry rules; test on all three Android devices; RFCOMM fallback until phase 5 |
 | Scan throttling (about 5 starts per 30 s, unverified) | medium | One long-lived filtered scan; no restart loops |
 | Mac peripheral reliability (iOS-era reports of advertising not restarting) | low | Re-add and re-advertise on every `.poweredOn` and wake |
+| Windows peripheral role missing on other PCs' adapters (2h) | medium | Check `IsPeripheralRoleSupported`; without it, no Mac ↔ Windows link, as today |
+| A stray pairing dialog when the Mac reads an unpaired PC's characteristic (2g) | high if unguarded | Link only to paired, configured PCs; pair only from setup |
 | Old app versions after phase 5 | certain | "Update EveryPods" message; ship phase 5 only after all clients are on LE |
 
 ## References
