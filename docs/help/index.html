@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How to set up and use EveryPods for Mac and Windows with the EveryPods Android app.">
+<title>EveryPods for Mac and Windows: Help</title>
+<!--
+  One page for both desktop apps. The Mac app bundles it (Help tab); the same file is published at
+  https://ntsour.github.io/Everypods/help/ for Windows and the web. Source: desktop-help/index.html in the
+  private repo. Keep it self-contained (no external files, no scripts needed).
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: #F2F2F7; --card: #FFFFFF; --text: #1C1C1E; --muted: #6C6C70; --line: #E5E5EA;
+    --primary: #0088FF; --green: #35C759; --orange: #B35300; --red: #FE373C; --mint: #D7F9E9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #000000; --card: #1C1C1E; --text: #F2F2F7; --muted: #A1A1A6; --line: #2C2C2E;
+      --primary: #0091FF; --green: #2ED158; --orange: #FF9F0A; --red: #FC4244; --mint: #143D32;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--text); font-size: 14px; line-height: 1.55; }
+  main { max-width: 780px; margin: 0 auto; padding: 28px 24px 56px; }
+  header h1 { font-size: 26px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); }
+  section { background: var(--card); border-radius: 18px; padding: 18px 22px; margin-top: 16px; scroll-margin-top: 16px; }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 18px 0 6px; }
+  p, ul, ol { margin: 6px 0; }
+  li { margin: 3px 0; }
+  a { color: var(--primary); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .muted { color: var(--muted); }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 14px; }
+  .toc a { background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .yes { color: var(--green); font-weight: 600; }
+  .no { color: var(--muted); }
+  .opt { font-weight: 600; }
+  .win { color: var(--muted); font-size: 12.5px; }
+  .note { background: var(--mint); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  .button { background: var(--primary); color: #fff; border-radius: 12px; padding: 8px 16px; font-weight: 600; }
+  .button.secondary { background: var(--ground); color: var(--text); }
+  .button:hover { text-decoration: none; opacity: .9; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 8px 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch { display: inline-block; width: 34px; border-top: 2px solid var(--muted); }
+  .swatch.dash-orange { border-top: 2px dashed var(--orange); }
+  .swatch.dash-red { border-top: 2px dashed var(--red); }
+  .swatch.holder { width: 18px; height: 14px; border: 2px solid var(--green); background: var(--mint); border-radius: 4px; }
+  kbd { font-family: inherit; font-size: 12px; background: var(--ground); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 22px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>EveryPods for Mac and Windows</h1>
+  <p>Your AirPods follow you between your Android phone and your computer.</p>
+  <nav class="toc">
+    <a href="#what">What it's for</a>
+    <a href="#compare">What it can and can't do</a>
+    <a href="#download">Download</a>
+    <a href="#setup">Set up links</a>
+    <a href="#use">Using the app</a>
+    <a href="#options">Options</a>
+    <a href="#apps">Customize apps</a>
+    <a href="#trouble">Troubleshooting</a>
+    <a href="#support">Support</a>
+  </nav>
+</header>
+
+<section id="what">
+  <h2>What it's for</h2>
+  <p>AirPods switch between Apple devices on their own, but not between an Android phone and a computer. EveryPods
+  fills that gap. Install EveryPods on your Android phone and on your Mac or Windows PC, link them over Bluetooth,
+  and the AirPods move to whichever device needs them:</p>
+  <ul>
+    <li>Start music or a video on the computer: the phone lets go of the AirPods and the computer connects them.</li>
+    <li>Start music or get a call on the phone: the computer lets go and the phone takes them back.</li>
+    <li>In a call on the computer: the AirPods stay there, and the phone is told so it doesn't take them.</li>
+  </ul>
+  <p>You can link several phones and computers. Each one knows which device has the AirPods.</p>
+</section>
+
+<section id="compare">
+  <h2>What it can and can't do</h2>
+  <p>The Android app controls the AirPods themselves. The computer apps only coordinate the handover: macOS and
+  Windows use the AirPods as a normal Bluetooth headset.</p>
+  <table>
+    <tr><th></th><th>Android app</th><th>Mac app</th><th>Windows app</th></tr>
+    <tr><td>Hand the AirPods over automatically</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+    <tr><td>Connect or release them with one click</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+    <tr><td>Keep them during a call</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+    <tr><td>Choose which apps take or keep them</td><td class="no">–</td><td class="yes">Yes, per app</td><td class="yes">Yes, per app</td></tr>
+    <tr><td>Battery levels</td><td class="yes">Yes</td><td>Yes, from macOS or the phone</td><td>Yes, from the phone</td></tr>
+    <tr><td>In the ears or in the case</td><td class="yes">Yes</td><td>Shown, from the phone</td><td>Shown, from the phone</td></tr>
+    <tr><td>Listening modes (noise control, transparency)</td><td class="yes">Yes</td><td class="no">No: use macOS Control Center</td><td class="no">No</td></tr>
+    <tr><td>Ear detection that pauses playback</td><td class="yes">Yes</td><td class="no">No: macOS does this itself</td><td class="no">No</td></tr>
+    <tr><td>Gestures, head gestures and other AirPods settings</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+  </table>
+  <p class="muted">Some things are out of reach on a computer. On a Mac, pressing the stem to mute a call works
+  only in apps that support Apple's own mute, and EveryPods can't change that. The Mac and Windows apps don't take
+  part in the Android app's audio relay or Gym features.</p>
+</section>
+
+<section id="download">
+  <h2>Download</h2>
+  <div class="buttons">
+    <a class="button" href="https://play.google.com/store/apps/details?id=io.automated.ventures.everypods">EveryPods for Android on Google Play</a>
+    <a class="button secondary" href="https://github.com/ntsour/Everypods/tree/main/downloads">Mac and Windows downloads</a>
+  </div>
+  <h3>Mac</h3>
+  <p>Needs macOS 13 or newer. Unzip <b>EveryPods.app</b> and move it to Applications. If macOS says it can't
+  check the app, open <b>System Settings → Privacy &amp; Security</b>, find EveryPods near the bottom, and click
+  <b>Open Anyway</b>.</p>
+  <h3>Windows</h3>
+  <p>Needs Windows 10 (1803) or newer and a Bluetooth adapter. Run the installer or the program from the
+  downloads folder. If Windows SmartScreen warns about an unrecognized app, click <b>More info → Run anyway</b>.</p>
+</section>
+
+<section id="setup">
+  <h2>Set up links</h2>
+  <p>A <b>link</b> is the Bluetooth connection EveryPods keeps between two of your devices so they can agree who
+  has the AirPods. Set it up once for each phone and computer.</p>
+  <ol>
+    <li><b>Pair the AirPods with the computer</b> in the system's Bluetooth settings (Mac: System Settings →
+      Bluetooth; Windows: Settings → Bluetooth &amp; devices → Add device). Hold the button on the case until the
+      light flashes white.</li>
+    <li><b>Pair the phone with the computer</b> in the same place. Accept the pairing code on both devices. Some
+      phones show the request twice: accept both.</li>
+    <li><b>On the phone</b>, open EveryPods, turn on <b>Handover to other devices</b>, and add the computer under
+      <b>Connected devices</b>.</li>
+    <li><b>On the computer</b>, start EveryPods. It picks the paired AirPods and looks for phones. If a phone
+      isn't linked yet, open <b>Devices</b>, choose it under <b>Add a peer</b>, and confirm <b>Authorize</b>. On
+      Windows, use <b>Add peer…</b> and <b>Select AirPods…</b> in the tray menu.</li>
+    <li><b>On a Mac</b>, allow what macOS asks for: Bluetooth, and Accessibility under <b>Rules → Allow…</b> so
+      EveryPods can pause playback when it hands the AirPods over.</li>
+  </ol>
+  <p>To add another phone or computer, repeat steps 2 to 4. A computer looks for new phones for two minutes after
+  you open its window; click <b>Look again</b> to search again.</p>
+  <div class="note">Connect the AirPods to the phone at least once before you start, so the phone knows them.</div>
+</section>
+
+<section id="use">
+  <h2>Using the app</h2>
+  <h3>Mac</h3>
+  <p>EveryPods lives in the menu bar. <b>Click</b> its icon to open the window; it shows in the Dock while it's
+  open. <b>Right-click</b> (or Control-click) the icon for a short menu: Open EveryPods, Connect AirPods, Release
+  AirPods and Quit. Closing the window keeps EveryPods running in the menu bar.</p>
+  <ul>
+    <li><b>Overview</b>: a map of your devices with the AirPods on the one that has them, battery, what this Mac
+      is playing, and three quick rules. <b>Connect here</b> takes the AirPods; <b>Release AirPods</b> lets them
+      go.</li>
+    <li><b>Devices</b>: your AirPods (<b>Change</b> to pick other headphones), your linked phones and computers,
+      and adding a new one.</li>
+    <li><b>Rules</b>: when EveryPods takes, keeps or releases the AirPods, and starting at login.</li>
+    <li><b>Apps</b>: which apps take or keep the AirPods.</li>
+    <li><b>Help</b>: this page.</li>
+  </ul>
+  <p>Reading the map:</p>
+  <div class="legend">
+    <span><i class="swatch holder"></i>Has the AirPods</span>
+    <span><i class="swatch"></i>Linked</span>
+    <span><i class="swatch dash-orange"></i>Not linked right now</span>
+    <span><i class="swatch dash-red"></i>Needs pairing again</span>
+  </div>
+  <h3>Windows</h3>
+  <p>EveryPods runs in the system tray, by the clock. Right-click the icon for its menu. The top shows where the
+  AirPods are, in the case or in the ears, and the battery. Below are your peers, the actions (<b>Connect AirPods
+  now</b>, <b>Connect AirPods microphone</b>, <b>Use AirPods for sound and mic</b>) and the options. Ticking an
+  option saves it straight away.</p>
+</section>
+
+<section id="options">
+  <h2>What the options mean</h2>
+  <p>Names are as on the Mac, with the Windows name below where it differs. All are on unless noted.</p>
+  <table>
+    <tr><th style="width:38%">Option</th><th>What it does</th></tr>
+    <tr><td><span class="opt">Take over when media starts</span><div class="win">Windows: Take AirPods when this PC starts playing media</div></td>
+      <td>When an app on the computer starts playing, the phone is asked to let go and the computer connects the
+      AirPods. Which apps count is set in <a href="#apps">Apps</a>.</td></tr>
+    <tr><td><span class="opt">Take over when receiving a call</span><div class="win">Windows: Take AirPods when a call starts on this PC</div></td>
+      <td>When a call app opens the microphone on the computer, the computer takes the AirPods.</td></tr>
+    <tr><td><span class="opt">Connect when the case opens</span><div class="win">Windows: Connect AirPods when the case opens (if this PC used them last)</div></td>
+      <td>Opening the case connects the AirPods to this computer, but only if it was the last device to use them.</td></tr>
+    <tr><td><span class="opt">Auto-set AirPods as audio device</span></td>
+      <td>When the AirPods connect, makes them the sound output (and on Windows the microphone too), so audio
+      doesn't stay on the speakers.</td></tr>
+    <tr><td><span class="opt">Pause playback when handing over</span><div class="win">Windows: Pause PC audio when AirPods leave</div></td>
+      <td>Pauses what the computer is playing when the AirPods move to another device, so it doesn't carry on
+      through the speakers. On a Mac this needs the Accessibility permission.</td></tr>
+    <tr><td><span class="opt">Hold audio until AirPods connect</span><div class="win">Windows: Hold PC audio while AirPods connect</div></td>
+      <td>When you press play and the AirPods are elsewhere, mutes the speakers and pauses until the AirPods have
+      connected here, so the first seconds don't play out loud.</td></tr>
+    <tr><td><span class="opt">Start at login</span><div class="win">Windows: Start with Windows</div></td>
+      <td>Starts EveryPods when you log in. Off until you turn it on.</td></tr>
+  </table>
+  <h3>Windows only</h3>
+  <ul>
+    <li><b>Connect AirPods microphone</b>: connects the AirPods' hands-free link now, for apps that need the mic.</li>
+    <li><b>Use AirPods for sound and mic</b>: makes the AirPods the default output and input once.</li>
+    <li><b>Unmute apps muted for another device</b>: undoes a mute left by <i>Hold PC audio</i>, if an app stays silent.</li>
+    <li><b>Open traces folder</b> and <b>Send traces to peers</b>: logs for troubleshooting.</li>
+  </ul>
+</section>
+
+<section id="apps">
+  <h2>Customize which apps take or keep the AirPods</h2>
+  <p>The <b>Apps</b> tab (Windows: <b>Apps that take or keep the AirPods</b> in the tray menu) lists the
+  built-in apps and every app that has used sound or the microphone. Each app has three settings, in any
+  combination:</p>
+  <ul>
+    <li><b>Takes on mic</b>: the app opening the microphone takes the AirPods (follows <i>Take over when receiving a call</i>).</li>
+    <li><b>Takes on play</b>: the app starting to play takes the AirPods (follows <i>Take over when media starts</i>).</li>
+    <li><b>Keeps on mic</b>: while the app has the microphone open it counts as a call. The AirPods stay on
+      this computer and the phones are told not to take them.</li>
+  </ul>
+  <p>With nothing ticked, an app never takes or keeps the AirPods: useful for an app that plays sounds you don't
+  want to move them for. Common call apps (such as Teams, Zoom and FaceTime) and browsers come set up. An
+  app you change shows <b>Reset</b> to go back to its built-in settings.</p>
+</section>
+
+<section id="trouble">
+  <h2>Troubleshooting Bluetooth links</h2>
+  <h3>A phone shows "Not linked"</h3>
+  <ul>
+    <li>Check that Bluetooth is on and the phone is nearby, and that EveryPods on the phone has <b>Handover to
+      other devices</b> on.</li>
+    <li>Open EveryPods on the phone once: some phones stop background apps after a while. In Android settings,
+      let EveryPods run in the background without battery restrictions.</li>
+    <li>Turn Bluetooth off and on, on the computer.</li>
+  </ul>
+  <h3>A phone shows "Pair again"</h3>
+  <p>The two devices lost their Bluetooth pairing, so they can't link. Remove the pairing <b>on both</b> (the phone
+  in the computer's Bluetooth settings, the computer in the phone's), pair them again, and accept every pairing
+  request that appears, sometimes two in a row.</p>
+  <h3>The phone isn't found when adding it</h3>
+  <ul>
+    <li>Pair the phone with the computer first, in the system's Bluetooth settings.</li>
+    <li>Turn on <b>Handover to other devices</b> on the phone, keep EveryPods open there, and click
+      <b>Look again</b>.</li>
+  </ul>
+  <h3>The AirPods connect but there's no sound, or they won't connect</h3>
+  <ul>
+    <li>Check the AirPods are out of the case, and that another device isn't in a call with them.</li>
+    <li>If a computer has never had sound from them, or the connect keeps failing, its pairing with the AirPods
+      is probably stale. Remove the AirPods from the computer's Bluetooth settings and pair them again; on a Mac,
+      restart it first if removing them fails.</li>
+    <li>On a Mac, choose the AirPods under Sound in Control Center, or turn on <b>Auto-set AirPods as audio device</b>.</li>
+  </ul>
+  <h3>The AirPods don't move when I press play</h3>
+  <ul>
+    <li>Check <b>Take over when media starts</b> is on, and that the app has <b>Takes on play</b> in Apps.</li>
+    <li>If another device is in a call, the AirPods stay there on purpose.</li>
+    <li>Right after a handover EveryPods waits a few seconds before moving them again, so they don't bounce
+      between devices.</li>
+  </ul>
+  <h3>Something else</h3>
+  <p>Logs help: <b>Rules → Show Log</b> on a Mac, <b>Open traces folder</b> on Windows, and <b>Full handover
+  trace → Share trace</b> in the Android app. Logs contain Bluetooth addresses: send them by email rather than
+  posting them in public.</p>
+</section>
+
+<section id="support">
+  <h2>Support</h2>
+  <p>Questions, problems or ideas: email the same address as the Android app. Please say which computer and
+  phone you use, the AirPods model, and what happened.</p>
+  <div class="buttons">
+    <a class="button" href="mailto:automated.ventures.apps@gmail.com?subject=EveryPods%20for%20Mac">Email about the Mac app</a>
+    <a class="button" href="mailto:automated.ventures.apps@gmail.com?subject=EveryPods%20for%20Windows">Email about the Windows app</a>
+  </div>
+  <p class="muted">automated.ventures.apps@gmail.com · <a href="https://ntsour.github.io/Everypods/privacy/">Privacy policy</a></p>
+</section>
+
+<footer>EveryPods is an independent project and is not affiliated with or endorsed by Apple. AirPods, Mac and
+macOS are trademarks of Apple Inc. Windows is a trademark of Microsoft Corporation.</footer>
+</main>
+</body>
+</html>

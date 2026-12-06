@@ -15,6 +15,13 @@ EveryPods is an independent Android project. It does not require root. Some
 advanced controls depend on the Android Bluetooth stack and the AirPods model
 and firmware in use.
 
+## Mac and Windows
+
+EveryPods for Mac and Windows hands the AirPods over between your Android
+phone and your computer. Download them from [`downloads/`](./downloads) and
+see the [help page](https://ntsour.github.io/Everypods/help/) for setup and
+troubleshooting.
+
 ## Supported Platform
 
 - Android 13 (SDK 33) and newer.
