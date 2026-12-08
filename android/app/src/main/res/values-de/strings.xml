@@ -1079,4 +1079,6 @@ Protokollanfragen: %4$d</string>
     <string name="peer_bond_lost_channel">Peer-Kopplung</string>
     <string name="peer_bond_lost_title">%1$s muss neu gekoppelt werden</string>
     <string name="peer_bond_lost_text">%1$s hat die Bluetooth-Kopplung mit diesem Telefon verloren und kann sich nicht verbinden. Entferne das Gerät auf beiden Geräten in den Bluetooth-Einstellungen und kopple sie dann neu.</string>
+    <string name="peer_classic_only_title">%1$s ist nicht vollständig gekoppelt</string>
+    <string name="peer_classic_only_text">%1$s ist nicht vollständig mit diesem Telefon gekoppelt. Es kann sich jetzt verbinden, findet dieses Telefon aber nach Ruhezustand oder Neustart nicht wieder. Öffne auf dem Mac EveryPods und tippe auf „Erneut suchen“, dann bestätige die Kopplungsanfrage auf beiden Geräten (die Codes sollten übereinstimmen).</string>
 </resources>

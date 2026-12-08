@@ -59,6 +59,8 @@ data class PeerUiInfo(
     val name: String,
     val connected: Boolean,
     val hasPods: Boolean,
+    /** A Mac that Android bonded over Bluetooth Classic only: it can link now but won't find this phone again. */
+    val classicOnlyBond: Boolean = false,
 )
 
 @Suppress("ArrayInDataClass")
@@ -705,6 +707,7 @@ class AirPodsViewModel(
             val bt = appContext.getSystemService(android.bluetooth.BluetoothManager::class.java)
             bt?.adapter
         }.getOrNull() ?: return emptyList()
+        CrossDevice.refreshClassicOnlyBonds()
         return CrossDevice.configuredPeers.map { mac ->
             val name = runCatching { adapter.getRemoteDevice(mac).name }.getOrNull()?.takeIf(String::isNotBlank)
                 ?: appContext.getString(io.automated.ventures.everypods.R.string.audio_relay_device_fallback)
@@ -713,6 +716,7 @@ class AirPodsViewModel(
                 name = name,
                 connected = CrossDevice.isConnectedTo(mac),
                 hasPods = CrossDevice.holders.contains(mac),
+                classicOnlyBond = CrossDevice.isClassicOnlyBond(mac),
             )
         }
     }

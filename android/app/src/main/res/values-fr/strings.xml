@@ -1080,4 +1080,6 @@ Requêtes du protocole : %4$d</string>
     <string name="peer_bond_lost_channel">Association des appareils</string>
     <string name="peer_bond_lost_title">%1$s doit être réassocié</string>
     <string name="peer_bond_lost_text">%1$s a perdu son association Bluetooth avec ce téléphone et ne peut plus se connecter. Supprimez-le dans les réglages Bluetooth des deux appareils, puis associez-les à nouveau.</string>
+    <string name="peer_classic_only_title">%1$s n’est pas entièrement associé</string>
+    <string name="peer_classic_only_text">%1$s n’est pas entièrement associé à ce téléphone. Il peut se connecter maintenant, mais ne retrouvera plus ce téléphone après une mise en veille ou un redémarrage. Sur le Mac, ouvrez EveryPods et appuyez sur Chercher à nouveau, puis acceptez la demande d’association sur les deux appareils (les codes doivent correspondre).</string>
 </resources>

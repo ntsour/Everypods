@@ -1080,4 +1080,6 @@ Protokol istekleri: %4$d</string>
     <string name="peer_bond_lost_channel">Cihaz eşleştirme</string>
     <string name="peer_bond_lost_title">%1$s yeniden eşleştirilmeli</string>
     <string name="peer_bond_lost_text">%1$s bu telefonla Bluetooth eşleştirmesini kaybetti ve bağlanamıyor. Her iki cihazda da Bluetooth ayarlarından kaldırın, ardından yeniden eşleştirin.</string>
+    <string name="peer_classic_only_title">%1$s tam olarak eşleştirilmedi</string>
+    <string name="peer_classic_only_text">%1$s bu telefonla tam olarak eşleştirilmedi. Şimdi bağlanabilir, ancak uyku veya yeniden başlatmadan sonra bu telefonu tekrar bulamaz. Mac’te EveryPods’u açıp Tekrar ara’ya basın, ardından eşleştirme isteğini iki cihazda da kabul edin (kodlar eşleşmeli).</string>
 </resources>
