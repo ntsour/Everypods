@@ -70,12 +70,21 @@ class GymGeofenceReceiver : BroadcastReceiver() {
             GymAutomationDiagnostics.record(context, "geofence transition=$transition count=${requestIds.size} valid=${requestIds.count { GymGeofenceRegistrar.parse(rule, it) != null }}")
             if (!rule.enabled) return
             var accepted = false
+            var startService = false
             requestIds.distinct().forEach { id ->
                 val parsed = GymGeofenceRegistrar.parse(rule, id)
                 val index = parsed?.let { p -> rule.validZones.indexOfFirst { it.id == p.zoneId } } ?: -1
                 val current = parsed != null && rule.zoneRevisions[parsed.zoneId] == parsed.revision
                 GymAutomationDiagnostics.record(context, "geofence item zone=$index current=$current transition=$transition observedAt=$observedAt")
                 if (!current) return@forEach
+                if (parsed.near) {
+                    // Approach only warms up location; presence still comes from a real fix or the inner fence.
+                    if (transition == Geofence.GEOFENCE_TRANSITION_ENTER) {
+                        GymLocationBurst.start(context, "approach")
+                        startService = true
+                    }
+                    return@forEach
+                }
                 val input = when {
                     parsed.inner && (transition == Geofence.GEOFENCE_TRANSITION_ENTER || transition == Geofence.GEOFENCE_TRANSITION_DWELL) ->
                         Event.Arrived(parsed.revision, UUID.randomUUID().toString(), parsed.zoneId, observedAt)
@@ -91,7 +100,7 @@ class GymGeofenceReceiver : BroadcastReceiver() {
                 GymAutomationCoordinator.dispatch(context, input)
                 accepted = true
             }
-            if (!accepted) return
+            if (!accepted && !startService) return
             // Geofence delivery is a background FGS-start exemption; the service owns AirPods work.
             runCatching { context.startForegroundService(Intent(context, AirPodsService::class.java)); GymAutomationDiagnostics.record(context, "service start_requested source=geofence") }
                 .onFailure { GymAutomationDiagnostics.record(context, "service start_failed error=${it.javaClass.simpleName}") }

@@ -2,7 +2,10 @@
 package io.automated.ventures.everypods.presentation.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.SystemClock
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,6 +56,7 @@ import dev.chrisbanes.haze.hazeSource
 import io.automated.ventures.everypods.R
 import io.automated.ventures.everypods.automation.Event
 import io.automated.ventures.everypods.automation.GymAutomationCoordinator
+import io.automated.ventures.everypods.automation.GymAutomationDiagnostics
 import io.automated.ventures.everypods.automation.GymAutomationRepository
 import io.automated.ventures.everypods.automation.GymAutomationRule
 import io.automated.ventures.everypods.automation.GymAutomationStatus
@@ -218,6 +222,21 @@ fun GymAutomationScreen() {
                     StyledToggle(label = stringResource(R.string.gym_auto_restore), checked = rule.restoreOnExit,
                         description = stringResource(R.string.gym_auto_restore_desc),
                         onCheckedChange = { on -> update { it.copy(restoreOnExit = on) } })
+                }
+                GymButton(stringResource(R.string.gym_auto_share_history), modifier = Modifier.padding(vertical = 8.dp)) {
+                    val file = GymAutomationDiagnostics.export(context)
+                    if (file == null) {
+                        Toast.makeText(context, R.string.gym_auto_share_history_failed, Toast.LENGTH_SHORT).show()
+                    } else {
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        }.onFailure { Toast.makeText(context, R.string.gym_auto_share_history_failed, Toast.LENGTH_SHORT).show() }
+                    }
                 }
             }
             Spacer(Modifier.height(48.dp))

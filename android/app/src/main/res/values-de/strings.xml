@@ -980,6 +980,8 @@ Protokollanfragen: %4$d</string>
     <string name="gym_auto_status_unavailable">Standort nicht verfügbar</string>
     <string name="gym_auto_resume">Für diesen Besuch fortsetzen</string>
     <string name="gym_auto_stop">Für diesen Besuch beenden</string>
+    <string name="gym_auto_share_history">Fitnessstudio-Verlauf teilen</string>
+    <string name="gym_auto_share_history_failed">Der Fitnessstudio-Verlauf konnte nicht erstellt werden</string>
     <string name="gym_perm_bg_title">Standort im Hintergrund (optional)</string>
     <string name="gym_perm_bg_desc">Optional. Dient zur Erkennung der Ankunft und Abfahrt von Gym-Zonen. Der Standort bleibt auf diesem Telefon. Diagnoseereignisse einschließlich der ungefähren Entfernung zu gespeicherten Zonen werden etwa 48 Stunden lokal gespeichert.</string>
     <string name="gym_perm_bg_step1">Schritt 1 von 2: genauen Standort erlauben.</string>

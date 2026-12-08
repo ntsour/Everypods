@@ -29,6 +29,22 @@ object GymAutomationDiagnostics {
             .onFailure { Log.w(GymAutomationCoordinator.TAG, "gym history write failed: ${it.javaClass.simpleName}") }
     }
 
+    /**
+     * Writes the rolling history to filesDir/logs (a FileProvider path) for sharing, or null on failure.
+     * The history never contains coordinates, zone names or device identifiers by design.
+     */
+    fun export(context: Context): File? = runCatching {
+        val app = context.applicationContext
+        initialize(app)
+        val dir = File(app.filesDir, "logs").also { check(it.isDirectory || it.mkdirs()) }
+        val file = File(dir, "gym-automation-history.txt")
+        file.bufferedWriter().use { w ->
+            w.write("EveryPods gym automation history version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} exportedAtMs=${System.currentTimeMillis()}\n")
+            journal?.copyTo(w)
+        }
+        file
+    }.onFailure { Log.w(GymAutomationCoordinator.TAG, "gym history export failed: ${it.javaClass.simpleName}") }.getOrNull()
+
     /** State only: no coordinates, device identifiers, saved names, or raw intent extras. */
     fun environment(context: Context): String = runCatching {
         val app = context.applicationContext

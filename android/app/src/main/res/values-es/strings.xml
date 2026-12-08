@@ -983,6 +983,8 @@ Solicitudes del protocolo: %4$d</string>
     <string name="gym_auto_status_unavailable">Ubicación no disponible</string>
     <string name="gym_auto_resume">Reanudar en esta visita</string>
     <string name="gym_auto_stop">Detener en esta visita</string>
+    <string name="gym_auto_share_history">Compartir historial del gimnasio</string>
+    <string name="gym_auto_share_history_failed">No se pudo preparar el historial del gimnasio</string>
     <string name="gym_perm_bg_title">Ubicación en segundo plano (opcional)</string>
     <string name="gym_perm_bg_desc">Opcional. Se usa para detectar la llegada y salida de las zonas del gimnasio. La ubicación permanece en este teléfono. Los eventos de diagnóstico, incluida la distancia aproximada a las zonas guardadas, se conservan localmente unas 48 horas.</string>
     <string name="gym_perm_bg_step1">Paso 1 de 2: permite la ubicación precisa.</string>

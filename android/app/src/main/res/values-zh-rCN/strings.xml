@@ -980,6 +980,8 @@
     <string name="gym_auto_status_unavailable">位置信息不可用</string>
     <string name="gym_auto_resume">本次到访恢复</string>
     <string name="gym_auto_stop">本次到访停止</string>
+    <string name="gym_auto_share_history">分享健身房记录</string>
+    <string name="gym_auto_share_history_failed">无法生成健身房记录</string>
     <string name="gym_perm_bg_title">后台位置（可选）</string>
     <string name="gym_perm_bg_desc">可选。用于检测到达或离开健身房区域。位置信息保留在此手机上。诊断事件（包括与已保存区域的大致距离）在本地保留约 48 小时。</string>
     <string name="gym_perm_bg_step1">第 1 步（共 2 步）：允许精确位置。</string>
