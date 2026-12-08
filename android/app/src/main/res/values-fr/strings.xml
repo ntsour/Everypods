@@ -981,6 +981,8 @@ Requêtes du protocole : %4$d</string>
     <string name="gym_auto_status_unavailable">Position indisponible</string>
     <string name="gym_auto_resume">Reprendre pour cette visite</string>
     <string name="gym_auto_stop">Arrêter pour cette visite</string>
+    <string name="gym_auto_share_history">Partager l\'historique de la salle</string>
+    <string name="gym_auto_share_history_failed">Impossible de préparer l\'historique de la salle</string>
     <string name="gym_perm_bg_title">Localisation en arrière-plan (facultatif)</string>
     <string name="gym_perm_bg_desc">Facultatif. Utilisée pour détecter les arrivées et départs des zones de sport. La position reste sur ce téléphone. Les événements de diagnostic, dont la distance approximative aux zones enregistrées, sont conservés localement pendant environ 48 heures.</string>
     <string name="gym_perm_bg_step1">Étape 1 sur 2 : autorisez la position exacte.</string>

@@ -1016,6 +1016,8 @@ Protocol requests: %4$d</string>
     <string name="gym_auto_status_unavailable">Location unavailable</string>
     <string name="gym_auto_resume">Resume for this visit</string>
     <string name="gym_auto_stop">Stop for this visit</string>
+    <string name="gym_auto_share_history">Share gym history</string>
+    <string name="gym_auto_share_history_failed">Couldn\'t prepare the gym history</string>
     <string name="gym_perm_bg_title">Background location (optional)</string>
     <string name="gym_perm_bg_desc">Optional. Used for Gym location automation to detect arrival and departure. Location stays on this phone. Diagnostic events, including approximate distance from saved zones, are kept locally for about 48 hours.</string>
     <string name="gym_perm_bg_step1">Step 1 of 2: allow precise location.</string>

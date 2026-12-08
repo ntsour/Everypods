@@ -981,6 +981,8 @@ Richieste protocollo: %4$d</string>
     <string name="gym_auto_status_unavailable">Posizione non disponibile</string>
     <string name="gym_auto_resume">Riprendi per questa visita</string>
     <string name="gym_auto_stop">Interrompi per questa visita</string>
+    <string name="gym_auto_share_history">Condividi la cronologia della palestra</string>
+    <string name="gym_auto_share_history_failed">Impossibile preparare la cronologia della palestra</string>
     <string name="gym_perm_bg_title">Posizione in background (facoltativa)</string>
     <string name="gym_perm_bg_desc">Facoltativa. Serve a rilevare l’arrivo e la partenza dalle zone palestra. La posizione resta su questo telefono. Gli eventi diagnostici, inclusa la distanza approssimativa dalle zone salvate, sono conservati localmente per circa 48 ore.</string>
     <string name="gym_perm_bg_step1">Passaggio 1 di 2: consenti la posizione precisa.</string>

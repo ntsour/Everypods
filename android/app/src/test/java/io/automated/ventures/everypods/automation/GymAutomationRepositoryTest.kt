@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,7 +69,12 @@ class GymAutomationRepositoryTest {
         assertTrue(r.enabled); assertFalse(r.hrActionEnabled)
         // Same geofence request id shape as schema 1, so already-registered fences still parse.
         assertEquals("gym:rule-1:7:in", GymGeofenceRegistrar.innerId(z))
-        assertEquals(GymGeofenceRegistrar.Parsed("rule-1", 7, false), GymGeofenceRegistrar.parse(r, "gym:rule-1:7:out"))
+        assertEquals(GymGeofenceRegistrar.Parsed("rule-1", 7, GymGeofenceRegistrar.Kind.OUT), GymGeofenceRegistrar.parse(r, "gym:rule-1:7:out"))
+        val near = GymGeofenceRegistrar.parse(r, "gym:rule-1:7:near")
+        assertEquals(GymGeofenceRegistrar.Kind.NEAR, near?.kind)
+        assertTrue(near!!.near); assertFalse(near.inner)
+        assertEquals("gym:rule-1:7:near", GymGeofenceRegistrar.nearId(z))
+        assertNull(GymGeofenceRegistrar.parse(r, "gym:rule-1:7:bogus"))
         assertEquals(300, GymAutomationRepository.decodeRule(v1.replace("\"radius\":150", "\"radius\":1000")).zones[0].radiusMeters)
         assertEquals(300, GymAutomationRepository.decodeRule(v1.replace("\"radius\":150", "\"radius\":500")).zones[0].radiusMeters)
         assertEquals(100, GymAutomationRepository.decodeRule(v1.replace("\"radius\":150", "\"radius\":100")).zones[0].radiusMeters)

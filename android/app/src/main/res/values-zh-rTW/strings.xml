@@ -981,6 +981,8 @@
     <string name="gym_auto_status_unavailable">無法使用位置資訊</string>
     <string name="gym_auto_resume">本次造訪繼續</string>
     <string name="gym_auto_stop">本次造訪停止</string>
+    <string name="gym_auto_share_history">分享健身房記錄</string>
+    <string name="gym_auto_share_history_failed">無法產生健身房記錄</string>
     <string name="gym_perm_bg_title">背景位置（選用）</string>
     <string name="gym_perm_bg_desc">選用。用於偵測抵達或離開健身房區域。位置資訊保留在這支手機上。診斷事件（包括與已儲存區域的大約距離）會在本機保留約 48 小時。</string>
     <string name="gym_perm_bg_step1">第 1 步（共 2 步）：允許精確位置。</string>

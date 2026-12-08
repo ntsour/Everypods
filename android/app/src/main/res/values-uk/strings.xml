@@ -981,6 +981,8 @@
     <string name="gym_auto_status_unavailable">Геодані недоступні</string>
     <string name="gym_auto_resume">Відновити для цього візиту</string>
     <string name="gym_auto_stop">Зупинити для цього візиту</string>
+    <string name="gym_auto_share_history">Поділитися історією спортзалу</string>
+    <string name="gym_auto_share_history_failed">Не вдалося підготувати історію спортзалу</string>
     <string name="gym_perm_bg_title">Геодані у фоні (необовʼязково)</string>
     <string name="gym_perm_bg_desc">Необов’язково. Використовується для визначення прибуття до зони спортзалу та виходу з неї. Місцезнаходження залишається на телефоні. Діагностичні події, зокрема приблизна відстань до збережених зон, зберігаються локально близько 48 годин.</string>
     <string name="gym_perm_bg_step1">Крок 1 з 2: дозвольте точні геодані.</string>
