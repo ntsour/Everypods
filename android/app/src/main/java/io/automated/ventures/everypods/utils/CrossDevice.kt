@@ -22,6 +22,9 @@ import io.automated.ventures.everypods.utils.peer.PeerGattRecords
 import io.automated.ventures.everypods.utils.peer.PeerGattClient
 import io.automated.ventures.everypods.utils.peer.PeerGattServer
 import io.automated.ventures.everypods.utils.peer.PeerBondNotifier
+import io.automated.ventures.everypods.utils.peer.ClassicOnlyBondTracker
+import io.automated.ventures.everypods.utils.peer.ClassicOnlyMacBond
+import io.automated.ventures.everypods.utils.peer.PeerBondType
 import io.automated.ventures.everypods.utils.peer.PeerLeChannel
 import io.automated.ventures.everypods.utils.peer.PeerLeV2Links
 import io.automated.ventures.everypods.utils.peer.PeerLeV2Session
@@ -283,6 +286,8 @@ object CrossDevice {
         PeerGattClient.drop(normalized, "peer removed", 0L)
         if (leV2Links.linkDown(normalized)) PeerLeChannel.onLinkDown(normalized)
         forgetPeerInstallationId(normalized)
+        classicOnlyBonds.forget(normalized)
+        (gattContext ?: ServiceManager.getService()?.applicationContext)?.let { PeerBondNotifier.clearClassicOnly(it, normalized) }
         clientSockets.filter { socket ->
             runCatching { socket.remoteDevice.address.equals(mac, ignoreCase = true) }.getOrDefault(false)
         }.forEach { socket ->
@@ -1254,7 +1259,63 @@ object CrossDevice {
             PeerGattServer.start(context, gattListener)
             PeerGattClient.start(context, gattClientListener)
         }
+        registerBondStateReceiver(context.applicationContext)
         refreshPeerLinks()
+        refreshClassicOnlyBonds()
+    }
+
+    private val classicOnlyBonds = ClassicOnlyBondTracker()
+    private var bondStateReceiverRegistered = false
+
+    /** Re-checks the peers' bond type when Android changes a bond (an LE pairing turns CLASSIC into DUAL). */
+    private fun registerBondStateReceiver(context: Context) {
+        if (bondStateReceiverRegistered) return
+        bondStateReceiverRegistered = true
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = refreshClassicOnlyBonds()
+        }
+        runCatching {
+            context.registerReceiver(receiver,
+                android.content.IntentFilter(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+                Context.RECEIVER_NOT_EXPORTED)
+        }.onFailure { bondStateReceiverRegistered = false }
+    }
+
+    /** Configured peers that Android bonded over Bluetooth Classic only (see [ClassicOnlyMacBond]), as of the last check. */
+    fun isClassicOnlyBond(mac: String): Boolean = classicOnlyBonds.isClassicOnly(mac)
+
+    /**
+     * Checks every configured peer's bond type; logs (and notifies, at most daily) only when a verdict changes.
+     * Cheap, so it also runs on link changes and from the UI poll.
+     */
+    @SuppressLint("MissingPermission")
+    @Synchronized
+    fun refreshClassicOnlyBonds() {
+        val ctx = gattContext ?: ServiceManager.getService()?.applicationContext ?: return
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        for (mac in configuredPeers) {
+            val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
+            val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+            val type = when (runCatching { device.type }.getOrDefault(android.bluetooth.BluetoothDevice.DEVICE_TYPE_UNKNOWN)) {
+                android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC -> PeerBondType.CLASSIC
+                android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE -> PeerBondType.LE
+                android.bluetooth.BluetoothDevice.DEVICE_TYPE_DUAL -> PeerBondType.DUAL
+                else -> PeerBondType.UNKNOWN
+            }
+            val classicOnly = ClassicOnlyMacBond.isClassicOnly(
+                isComputer = device.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER,
+                name = name,
+                bonded = device.bondState == android.bluetooth.BluetoothDevice.BOND_BONDED,
+                type = type,
+            )
+            val update = classicOnlyBonds.update(mac, classicOnly, SystemClock.elapsedRealtime())
+            if (update.changed) {
+                if (classicOnly) Log.w(TAG, "[$mac] Mac '${name ?: mac}' is bonded classic-only (no LE keys); it won't reconnect after a disconnect")
+                else Log.d(TAG, "[$mac] '${name ?: mac}' is no longer bonded classic-only ($type)")
+            }
+            if (update.notify) PeerBondNotifier.showClassicOnly(ctx, mac, name ?: mac)
+            if (update.changed && !classicOnly) PeerBondNotifier.clearClassicOnly(ctx, mac)
+        }
     }
 
     /**
@@ -1410,6 +1471,7 @@ object CrossDevice {
             Log.d(TAG, "[$address] Bluetooth LE link ready ('${hello.name}')")
             rememberPeerInstallationId(address, hello.installationId)
             refreshPeerLinks()
+            refreshClassicOnlyBonds()
             gattContext?.let {
                 it.sendBroadcast(Intent("io.automated.ventures.everypods.AIRPODS_CONNECTED_REMOTELY").setPackage(it.packageName))
             }
@@ -1442,6 +1504,7 @@ object CrossDevice {
             endLeV2(address, central = false)
             onPeerTransportDisconnected(address)
             refreshPeerLinks()
+            refreshClassicOnlyBonds()
         }
 
         override fun onKeepAliveDue(address: String) {

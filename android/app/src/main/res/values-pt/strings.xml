@@ -1080,4 +1080,6 @@ Pedidos do protocolo: %4$d</string>
     <string name="peer_bond_lost_channel">Emparelhamento de dispositivos</string>
     <string name="peer_bond_lost_title">É preciso emparelhar %1$s novamente</string>
     <string name="peer_bond_lost_text">%1$s perdeu o emparelhamento Bluetooth com este telefone e não consegue se conectar. Remova-o nas configurações de Bluetooth dos dois dispositivos e emparelhe-os de novo.</string>
+    <string name="peer_classic_only_title">%1$s não está totalmente emparelhado</string>
+    <string name="peer_classic_only_text">%1$s não está totalmente emparelhado com este telefone. Ele pode se conectar agora, mas não vai encontrar este telefone de novo após suspender ou reiniciar. No Mac, abra o EveryPods e toque em Procurar novamente, depois aceite a solicitação de emparelhamento nos dois dispositivos (os códigos devem coincidir).</string>
 </resources>

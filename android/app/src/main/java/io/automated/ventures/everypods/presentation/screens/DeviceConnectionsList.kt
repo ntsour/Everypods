@@ -177,6 +177,13 @@ fun DeviceConnectionsList(viewModel: AirPodsViewModel, navController: NavControl
                     Text(" — $shortType", color = textColor.copy(alpha = .65f), fontFamily = SfPro, fontSize = 13.sp)
                 }
                 Text(stringResource(typeDescription(record.type)), color = textColor.copy(alpha = .65f), fontFamily = SfPro, fontSize = 13.sp)
+                if (peer.classicOnlyBond) {
+                    Text(
+                        stringResource(R.string.peer_classic_only_text, peer.name),
+                        modifier = Modifier.padding(end = 12.dp, top = 4.dp),
+                        color = androidx.compose.ui.graphics.Color(0xFFFF9500), fontFamily = SfPro, fontSize = 13.sp,
+                    )
+                }
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = textColor.copy(alpha = .12f))
         }

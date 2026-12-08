@@ -1097,4 +1097,6 @@ Protocol requests: %4$d</string>
     <string name="peer_bond_lost_channel">Peer pairing</string>
     <string name="peer_bond_lost_title">%1$s needs pairing again</string>
     <string name="peer_bond_lost_text">%1$s lost its Bluetooth pairing with this phone, so it can’t link. Remove it in Bluetooth settings on both devices, then pair them again.</string>
+    <string name="peer_classic_only_title">%1$s isn’t fully paired</string>
+    <string name="peer_classic_only_text">%1$s isn’t fully paired with this phone. It can link now, but won’t find this phone again after it sleeps or restarts. On the Mac, open EveryPods and press Look again, then accept the pairing request on both devices (the codes should match).</string>
 </resources>

@@ -250,6 +250,17 @@ private fun PeerRow(
                 }
             }
         }
+        if (peer.classicOnlyBond) {
+            Text(
+                text = stringResource(R.string.peer_classic_only_text, peer.name),
+                modifier = Modifier.padding(start = 34.dp, end = 16.dp, bottom = 4.dp),
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily(Font(R.font.sf_pro)),
+                    color = Color(0xFFFF9500)
+                )
+            )
+        }
         // Action row: Reconnect (when disconnected) + Remove
         Row(
             modifier = Modifier

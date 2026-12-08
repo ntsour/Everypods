@@ -1080,4 +1080,6 @@ Richieste protocollo: %4$d</string>
     <string name="peer_bond_lost_channel">Associazione dispositivi</string>
     <string name="peer_bond_lost_title">%1$s va associato di nuovo</string>
     <string name="peer_bond_lost_text">%1$s ha perso l’associazione Bluetooth con questo telefono e non può collegarsi. Rimuovilo dalle impostazioni Bluetooth di entrambi i dispositivi, poi associali di nuovo.</string>
+    <string name="peer_classic_only_title">%1$s non è del tutto associato</string>
+    <string name="peer_classic_only_text">%1$s non è del tutto associato a questo telefono. Può collegarsi ora, ma non ritroverà questo telefono dopo la sospensione o il riavvio. Sul Mac apri EveryPods e premi Cerca di nuovo, poi accetta la richiesta di associazione su entrambi i dispositivi (i codici devono coincidere).</string>
 </resources>

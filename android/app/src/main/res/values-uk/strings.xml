@@ -1080,4 +1080,6 @@
     <string name="peer_bond_lost_channel">Сполучення пристроїв</string>
     <string name="peer_bond_lost_title">%1$s потрібно сполучити знову</string>
     <string name="peer_bond_lost_text">%1$s втратив Bluetooth-сполучення з цим телефоном і не може під’єднатися. Видаліть його в налаштуваннях Bluetooth на обох пристроях, а потім сполучіть їх знову.</string>
+    <string name="peer_classic_only_title">%1$s не повністю з’єднано</string>
+    <string name="peer_classic_only_text">%1$s не повністю з’єднано з цим телефоном. Зараз він може підключитися, але не знайде цей телефон після сну чи перезапуску. На Mac відкрийте EveryPods і натисніть «Шукати знову», потім підтвердьте запит на з’єднання на обох пристроях (коди мають збігатися).</string>
 </resources>

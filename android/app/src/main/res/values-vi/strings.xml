@@ -1080,4 +1080,6 @@ Yêu cầu giao thức: %4$d</string>
     <string name="peer_bond_lost_channel">Ghép nối thiết bị</string>
     <string name="peer_bond_lost_title">Cần ghép nối lại %1$s</string>
     <string name="peer_bond_lost_text">%1$s đã mất ghép nối Bluetooth với điện thoại này nên không thể kết nối. Hãy xóa thiết bị trong cài đặt Bluetooth trên cả hai thiết bị rồi ghép nối lại.</string>
+    <string name="peer_classic_only_title">%1$s chưa được ghép nối đầy đủ</string>
+    <string name="peer_classic_only_text">%1$s chưa được ghép nối đầy đủ với điện thoại này. Hiện nó có thể kết nối, nhưng sẽ không tìm lại được điện thoại này sau khi ngủ hoặc khởi động lại. Trên Mac, mở EveryPods và nhấn Tìm lại, rồi chấp nhận yêu cầu ghép nối trên cả hai thiết bị (mã phải khớp).</string>
 </resources>
