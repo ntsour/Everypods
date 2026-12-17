@@ -1080,4 +1080,6 @@
     <string name="peer_bond_lost_channel">裝置配對</string>
     <string name="peer_bond_lost_title">需要重新配對 %1$s</string>
     <string name="peer_bond_lost_text">%1$s 與這支手機的藍牙配對已遺失，無法連線。請在兩台裝置的藍牙設定中移除對方，然後重新配對。</string>
+    <string name="peer_classic_only_title">%1$s 尚未完整配對</string>
+    <string name="peer_classic_only_text">%1$s 尚未與這支手機完整配對。它現在可以連線，但在睡眠或重新啟動後將無法再找到這支手機。請在 Mac 上開啟 EveryPods 並點按「重新尋找」，然後在兩台裝置上接受配對要求（配對碼應相同）。</string>
 </resources>
