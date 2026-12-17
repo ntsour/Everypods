@@ -14,7 +14,10 @@ package io.automated.ventures.everypods.utils.peer
  * it never nudged it, until an app reinstall reopened the server.
  *
  * A central with stale handles may be nudged (the service re-added while it is connected) once per re-add. Once it
- * subscribes again, a later staleness may be nudged again.
+ * subscribes again, a later staleness may be nudged again. A nudge can miss (the central was already giving up when
+ * the Service Changed went out), so a central that keeps leaving without subscribing is nudged again after
+ * [RENUDGE_AFTER_SILENT_LINKS] more such links. Before that, one missed nudge stopped all of them: on 17 Dec the PC
+ * failed every link to the Xiaomi, every ~5 min from 13:20 until a re-pair at 14:24, and the phone never nudged it again.
  * Not thread-safe: owned by PeerGattServer's handler thread.
  */
 class CentralFreshness {
@@ -23,6 +26,8 @@ class CentralFreshness {
     private val nudgedAt = HashMap<String, Int>()
     /** Centrals that subscribed during their current link. */
     private val subscribedThisLink = HashSet<String>()
+    /** Links each central ended without subscribing since it was last nudged (or subscribed). */
+    private val silentSinceNudge = HashMap<String, Int>()
 
     /** The server was (re)opened: every central's handles are unknown. */
     fun reset() {
@@ -30,6 +35,7 @@ class CentralFreshness {
         subscribedAt.clear()
         nudgedAt.clear()
         subscribedThisLink.clear()
+        silentSinceNudge.clear()
     }
 
     /** [address] connected: a new link, not subscribed yet. */
@@ -41,6 +47,7 @@ class CentralFreshness {
     fun subscribed(address: String) {
         subscribedAt[address] = epoch
         nudgedAt.remove(address)
+        silentSinceNudge.remove(address)
         subscribedThisLink.add(address)
     }
 
@@ -50,17 +57,32 @@ class CentralFreshness {
      */
     fun disconnected(address: String): Boolean {
         if (subscribedThisLink.remove(address)) return false
+        silentSinceNudge[address] = (silentSinceNudge[address] ?: 0) + 1
         return subscribedAt.remove(address) == epoch
     }
 
     fun isFresh(address: String): Boolean = subscribedAt[address] == epoch
 
-    /** Whether [address] has stale handles and has not been nudged since the last re-add. */
-    fun mayNudge(address: String): Boolean = !isFresh(address) && nudgedAt[address] != epoch
+    /**
+     * Whether [address] has stale handles and has not been nudged since the last re-add, or its last nudge missed:
+     * it left without subscribing [RENUDGE_AFTER_SILENT_LINKS] times since.
+     */
+    fun mayNudge(address: String): Boolean =
+        !isFresh(address) &&
+            (nudgedAt[address] != epoch || (silentSinceNudge[address] ?: 0) >= RENUDGE_AFTER_SILENT_LINKS)
 
     /** The service is being re-added to nudge [address]: every central's handles move. */
     fun nudging(address: String) {
         epoch++
         nudgedAt[address] = epoch
+        silentSinceNudge.remove(address)
+    }
+
+    companion object {
+        /**
+         * Failed links after a nudge before the next one. Each re-add moves the service for every central, so not on
+         * every link: the PC retries about every 5 min, so this nudges a stuck PC about every 15 min.
+         */
+        const val RENUDGE_AFTER_SILENT_LINKS = 3
     }
 }
