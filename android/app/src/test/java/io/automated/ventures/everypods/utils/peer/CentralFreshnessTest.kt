@@ -91,6 +91,47 @@ class CentralFreshnessTest {
     }
 
     @Test
+    fun `a nudge that missed is repeated after more failed links`() {
+        // 17 Dec: the PC kept failing every link to the Xiaomi from 13:20 to 14:24; one missed nudge must not end it.
+        val f = CentralFreshness()
+        f.reset()
+        f.connected(pc)
+        f.nudging(pc)
+        f.disconnected(pc)                // the nudge's own link: missed
+        repeat(CentralFreshness.RENUDGE_AFTER_SILENT_LINKS - 1) {
+            f.connected(pc)
+            assertFalse(f.mayNudge(pc))
+            f.disconnected(pc)
+        }
+        f.connected(pc)
+        assertTrue(f.mayNudge(pc))
+        f.nudging(pc)
+        assertFalse(f.mayNudge(pc))       // the count starts again
+    }
+
+    @Test
+    fun `a subscribe clears the failed-link count`() {
+        val f = CentralFreshness()
+        f.reset()
+        f.connected(pc)
+        f.disconnected(pc)
+        f.connected(pc)
+        f.disconnected(pc)                // two failed links
+        f.connected(pc)
+        f.nudging(pc)
+        f.subscribed(pc)                  // the nudge worked
+        assertFalse(f.disconnected(pc))
+        f.connected(pc)
+        assertTrue(f.disconnected(pc))    // stale again later
+        f.connected(pc)
+        assertTrue(f.mayNudge(pc))        // a new staleness: nudged at once, as before
+        f.nudging(pc)
+        f.disconnected(pc)
+        f.connected(pc)
+        assertFalse(f.mayNudge(pc))       // one failed link since that nudge, not the two from before the subscribe
+    }
+
+    @Test
     fun `a disconnect without a connect changes nothing`() {
         val f = CentralFreshness()
         f.reset()

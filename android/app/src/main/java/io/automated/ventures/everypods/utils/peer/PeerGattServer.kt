@@ -296,7 +296,8 @@ object PeerGattServer {
      * centrals connected at that moment; a bonded central that reconnects later keeps its cached handles (the Mac
      * then writes HELLO into another app's attributes; Windows fails discovery with 0x80070016). Removing and
      * re-adding the service while this central is connected makes the stack indicate Service Changed to it, and it
-     * rediscovers. Once per central per re-add ([CentralFreshness]), at most every [NUDGE_MIN_INTERVAL_MS].
+     * rediscovers. Once per central per re-add, or again when a nudge missed ([CentralFreshness]), at most every
+     * [NUDGE_MIN_INTERVAL_MS].
      */
     private fun nudgeStaleCentral(address: String, session: Session) {
         if (!running || sessions[address] !== session || session.ready) return
