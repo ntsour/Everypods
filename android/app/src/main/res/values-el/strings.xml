@@ -946,6 +946,8 @@
     <string name="gym_auto_status_unavailable">Η τοποθεσία δεν είναι διαθέσιμη</string>
     <string name="gym_auto_resume">Συνέχιση για αυτή την επίσκεψη</string>
     <string name="gym_auto_stop">Διακοπή για αυτή την επίσκεψη</string>
+    <string name="gym_auto_share_history">Κοινοποίηση ιστορικού γυμναστηρίου</string>
+    <string name="gym_auto_share_history_failed">Δεν ήταν δυνατή η προετοιμασία του ιστορικού γυμναστηρίου</string>
     <string name="gym_perm_bg_title">Τοποθεσία στο παρασκήνιο (προαιρετικό)</string>
     <string name="gym_perm_bg_desc">Προαιρετικό. Χρησιμοποιείται για την ανίχνευση άφιξης και αναχώρησης από τις ζώνες γυμναστηρίου. Η τοποθεσία μένει σε αυτό το τηλέφωνο. Διαγνωστικά συμβάντα, όπως η κατά προσέγγιση απόσταση από τις αποθηκευμένες ζώνες, διατηρούνται τοπικά για περίπου 48 ώρες.</string>
     <string name="gym_perm_bg_step1">Βήμα 1 από 2: επιτρέψτε την ακριβή τοποθεσία.</string>

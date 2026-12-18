@@ -1169,6 +1169,20 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val GYM_TIMER_NOTIFICATION_ID = 4
         /** Ongoing EveryPods notification, shared by the AirPods service and an idle relay receiver. */
         const val FOREGROUND_NOTIFICATION_ID = 1
+        @Volatile private var runningService: AirPodsService? = null
+
+        /**
+         * Re-asserts the foreground types after [io.automated.ventures.everypods.automation.GymLocationBurst]
+         * started or stopped: adds the location type while a burst is active, drops it afterwards.
+         * No-op when the service is not running (it promotes itself when it starts).
+         */
+        fun refreshForegroundTypes() {
+            val service = runningService ?: return
+            Handler(Looper.getMainLooper()).post {
+                if (!io.automated.ventures.everypods.automation.GymLocationBurst.active) service.locationFgsFailed = false
+                runCatching { service.startForegroundNotification() }
+            }
+        }
         private const val GYM_TIMER_NOTIFICATION_REQUEST_CODE = 74
         private const val GYM_TIMER_NOTIFICATION_CHANNEL = "gym_timer_lock_screen"
         private const val GYM_TIMER_PAUSED_VISIBILITY_MS = 60_000L
@@ -1636,6 +1650,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag", "HardwareIds")
     override fun onCreate() {
         super.onCreate()
+        runningService = this
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
             "service created ${io.automated.ventures.everypods.automation.GymAutomationDiagnostics.environment(this)}")
         LidAutoconnectDiagnostics.logEvent("service_start")
@@ -4124,7 +4139,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val connected = connectedStatus
         val presentation = connected
             ?: statusPresentation(getString(R.string.qs_connection_active), foregroundText)
-        if (foregroundPresentation == presentation) return
+        val locationWanted = io.automated.ventures.everypods.automation.GymLocationBurst.active && !locationFgsFailed
+        val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+            (if (locationWanted) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        if (foregroundPresentation == presentation && foregroundTypes == types) return
         val contentIntent = if (connected != null) {
             PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java).setPackage(packageName),
@@ -4146,11 +4164,19 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val notification = notificationBuilder.build()
 
         try {
-            startForeground(
-                FOREGROUND_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            )
+            try {
+                startForeground(FOREGROUND_NOTIFICATION_ID, notification, types)
+                foregroundTypes = types
+            } catch (e: Exception) {
+                if (!locationWanted) throw e
+                // Location promotion is best effort: keep the normal service and run the burst throttled.
+                locationFgsFailed = true
+                io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
+                    "burst fgs_location_failed error=${e.javaClass.simpleName}")
+                startForeground(FOREGROUND_NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            }
             foregroundPresentation = presentation
             foregroundNotification = notification
             io.automated.ventures.everypods.relay.RelayPreviewService.onSharedNotificationChanged()
@@ -4825,6 +4851,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @Volatile private var notificationUpdatesStopped = false
     private var pendingNotificationUpdate: Runnable? = null
     private var foregroundPresentation: StatusPresentation? = null
+    private var foregroundTypes = 0
+    /** Set once the location type was rejected; cleared when the burst ends. */
+    private var locationFgsFailed = false
     /** Last notification posted as id [FOREGROUND_NOTIFICATION_ID]; an idle relay receiver shares it. */
     @Volatile var foregroundNotification: Notification? = null
         private set
@@ -7355,6 +7384,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onDestroy() {
+        if (runningService === this) runningService = null
         io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.stop()
         PlaybackHold.shutdown()
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,

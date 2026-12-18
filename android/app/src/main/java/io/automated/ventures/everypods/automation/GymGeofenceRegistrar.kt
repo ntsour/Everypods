@@ -22,7 +22,7 @@ import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 
-/** Registers an inner ENTER and an outer EXIT geofence for every located zone (max 20 fences). */
+/** Registers an inner, an outer and an approach geofence for every located zone (max 30 fences). */
 object GymGeofenceRegistrar {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var syncing = false
@@ -40,9 +40,9 @@ object GymGeofenceRegistrar {
     private const val SCHEMA_KEY = "geofences_schema"
     /**
      * 2: inner fences also report EXIT (beyond-arrival dwell). 3: inner fences also report an
-     * initial EXIT. Bumping forces one full re-registration.
+     * initial EXIT. 4: adds the ":near" approach fence. Bumping forces one full re-registration.
      */
-    private const val FENCE_SCHEMA = 3
+    private const val FENCE_SCHEMA = 4
 
     fun hasPermissions(ctx: Context) =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
@@ -51,15 +51,27 @@ object GymGeofenceRegistrar {
     // Same shape as schema 1 ("gym:<ruleId>:<rev>:in"); the migrated zone keeps the rule id.
     fun innerId(zone: GymZone) = "gym:${zone.id}:${zone.revision}:in"
     fun outerId(zone: GymZone) = "gym:${zone.id}:${zone.revision}:out"
+    fun nearId(zone: GymZone) = "gym:${zone.id}:${zone.revision}:near"
+    fun idsFor(zone: GymZone) = listOf(innerId(zone), outerId(zone), nearId(zone))
 
-    data class Parsed(val zoneId: String, val revision: Long, val inner: Boolean)
+    enum class Kind { IN, OUT, NEAR }
+
+    data class Parsed(val zoneId: String, val revision: Long, val kind: Kind) {
+        val inner get() = kind == Kind.IN
+        val near get() = kind == Kind.NEAR
+    }
 
     /** Parses a request id for a zone that still exists; the reducer checks the revision. */
     fun parse(rule: GymAutomationRule, requestId: String): Parsed? {
         val parts = requestId.split(":")
         if (parts.size != 4 || parts[0] != "gym" || rule.zone(parts[1]) == null) return null
         val revision = parts[2].toLongOrNull() ?: return null
-        return when (parts[3]) { "in" -> Parsed(parts[1], revision, true); "out" -> Parsed(parts[1], revision, false); else -> null }
+        return when (parts[3]) {
+            "in" -> Parsed(parts[1], revision, Kind.IN)
+            "out" -> Parsed(parts[1], revision, Kind.OUT)
+            "near" -> Parsed(parts[1], revision, Kind.NEAR)
+            else -> null
+        }
     }
 
     private fun pendingIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -78,7 +90,7 @@ object GymGeofenceRegistrar {
         }
         // A persisted success is historical. Reconcile once on first interactive launch
         // of a new process so reopening after a force-stop restores the fences.
-        val desired = rule.validZones.flatMap { listOf(innerId(it), outerId(it)) }.toSet()
+        val desired = rule.validZones.flatMap { idsFor(it) }.toSet()
         if (!checkedThisProcess || prefs.getBoolean(REFRESH, false) || prefs.getInt(SCHEMA_KEY, 0) != FENCE_SCHEMA ||
             prefs.getStringSet(CONFIRMED, emptySet()) != desired || prefs.getStringSet(POSSIBLE, emptySet()) != desired) {
             sync(ctx, force = !checkedThisProcess)
@@ -162,7 +174,7 @@ object GymGeofenceRegistrar {
             return false
         }
         val zones = rule.validZones
-        val desired = if (rule.enabled) zones.flatMap { listOf(innerId(it), outerId(it)) }.toSet() else emptySet()
+        val desired = if (rule.enabled) zones.flatMap { idsFor(it) }.toSet() else emptySet()
         val confirmed = prefs.getStringSet(CONFIRMED, emptySet()).orEmpty().toSet()
         val possible = prefs.getStringSet(POSSIBLE, emptySet()).orEmpty().toSet() + confirmed
         val schemaStale = rule.enabled && prefs.getInt(SCHEMA_KEY, 0) != FENCE_SCHEMA
@@ -187,18 +199,20 @@ object GymGeofenceRegistrar {
                 // Track potentially added IDs before the call, including partial failures or process death.
                 prefs.edit().putStringSet(POSSIBLE, possible + additions).commit()
                 val fences = zones.flatMapIndexed { index, zone ->
-                    if (innerId(zone) in additions || outerId(zone) in additions) {
-                        GymAutomationDiagnostics.record(ctx, "registration zone=$index rev=${zone.revision} innerM=${zone.geofenceRadiusMeters} outerM=${zone.exitRadiusMeters}")
+                    if (idsFor(zone).any { it in additions }) {
+                        GymAutomationDiagnostics.record(ctx, "registration zone=$index rev=${zone.revision} innerM=${zone.geofenceRadiusMeters} outerM=${zone.exitRadiusMeters} nearM=${zone.approachRadiusMeters}")
                     }
                     listOf(
                         fence(zone, innerId(zone), zone.geofenceRadiusMeters,
                             Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT),
                         fence(zone, outerId(zone), zone.exitRadiusMeters, Geofence.GEOFENCE_TRANSITION_EXIT),
+                        fence(zone, nearId(zone), zone.approachRadiusMeters, Geofence.GEOFENCE_TRANSITION_ENTER),
                     )
                 }.filter { it.requestId in additions }
                 // Inner fences also report an initial EXIT, so registering while already outside the
                 // arrival radius starts the dwell timer. Outer fences never get an initial EXIT: a
                 // registration-time "outside" alone must not end a visit.
+                // The approach fence reports an initial ENTER: registering within it starts a burst.
                 val (inner, outer) = fences.partition { it.requestId.endsWith(":in") }
                 val requests = listOf(
                     inner to (GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_EXIT),

@@ -30,6 +30,8 @@ data class GymZone(
     val geofenceRadiusMeters get() = maxOf(radiusMeters, GymAutomationRule.MIN_RADIUS_M)
     /** Outer (departure) boundary: geofenced radius + max(50 m, 25 %). Always outside the inner fence. */
     val exitRadiusMeters get() = geofenceRadiusMeters + maxOf(50, geofenceRadiusMeters / 4)
+    /** Approach boundary: entering it starts a short high-accuracy location burst. */
+    val approachRadiusMeters get() = GymAutomationRule.approachRadius(exitRadiusMeters)
     fun sameGeometry(o: GymZone) = latitude == o.latitude && longitude == o.longitude && radiusMeters == o.radiusMeters
 }
 
@@ -57,8 +59,12 @@ data class GymAutomationRule(
         const val MIN_RADIUS_M = 100
         const val MAX_RADIUS_M = 300
         const val RADIUS_STEP_M = 20
-        /** 2 geofences per zone; well under Android's 100-per-app limit. */
+        /** 3 geofences per zone (inner, outer, approach), 30 at most; well under Android's 100-per-app limit. */
         const val MAX_ZONES = 10
+
+        /** Approach geofence radius floor. */
+        const val APPROACH_RADIUS_M = 1500
+        fun approachRadius(exitRadiusMeters: Int) = maxOf(APPROACH_RADIUS_M, exitRadiusMeters + 500)
 
         /** Number of intermediate slider stops between MIN and MAX. */
         const val RADIUS_SLIDER_STEPS = (MAX_RADIUS_M - MIN_RADIUS_M) / RADIUS_STEP_M - 1
