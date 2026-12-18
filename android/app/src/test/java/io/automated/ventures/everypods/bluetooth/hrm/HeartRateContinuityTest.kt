@@ -34,6 +34,35 @@ class HeartRateContinuityTest {
         assertEquals(120_100L, sensor.deadline)
     }
 
+    @Test fun `sensor silence on a live link holds without a deadline`() {
+        sensor.beginHold()
+        assertTrue(sensor.recovering)
+        assertTrue(sensor.held)
+        assertNull(sensor.deadline)
+        now += 10 * 60_000
+        assertFalse(sensor.expired())
+        sensor.beginHold()
+        assertNull(sensor.deadline)
+        sensor.sampleAccepted()
+        assertFalse(sensor.recovering)
+    }
+
+    @Test fun `link loss bounds a hold and reconnection reopens it`() {
+        sensor.beginHold()
+        sensor.beginOutage()
+        assertFalse(sensor.held)
+        assertEquals(60_100L, sensor.deadline)
+        // A later silence report keeps the bounded deadline.
+        sensor.beginHold()
+        assertEquals(60_100L, sensor.deadline)
+        now += 20_000
+        sensor.linkRestored()
+        assertTrue(sensor.held)
+        assertNull(sensor.deadline)
+        now += 120_000
+        assertFalse(sensor.expired())
+    }
+
     @Test fun `BLE consecutive failures reset only after stable advertising`() {
         val transport = HeartRateTransportContinuity { now }
         assertEquals(2_000L, transport.nextFailureDelay())

@@ -996,7 +996,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun recoverHeartRate(reason: HeartRateFailure, connectionUsable: Boolean) {
-        hrSensorContinuity.beginOutage()
+        // Silence on a live link means a bud left the ear: hold the session (and its
+        // sharing) until the user stops it or the AirPods disconnect.
+        if (reason == HeartRateFailure.NO_DATA && connectionUsable) hrSensorContinuity.beginHold()
+        else hrSensorContinuity.beginOutage()
         if (hrRecoveryCause == null) hrRecoveryCause = reason
         wahooDiagnosticBridge?.clearReading()
         dirconSessionController?.clearReading()
@@ -1025,10 +1028,21 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 delay(hrSensorContinuity.nextDelay())
                 if (hrSensorContinuity.expired()) break
                 // Recovery uses an existing local connection and never requests takeover.
-                if (device?.address == target && BluetoothConnectionManager.getCurrentSocket()?.isConnected == true &&
-                    (aacpManager.owns || isA2dpConnected())) {
+                val linkReady = device?.address == target &&
+                    BluetoothConnectionManager.getCurrentSocket()?.isConnected == true &&
+                    (aacpManager.owns || isA2dpConnected())
+                if (!linkReady && hrSensorContinuity.held) {
+                    // A disconnect or lost ownership ends an open hold within the usual window.
+                    Log.i("EveryPodsHRM", "Hold became bounded recovery trigger=link_lost")
+                    hrSensorContinuity.beginOutage()
+                    hrRecoveryCause = HeartRateFailure.CONNECTION_LOST
+                }
+                if (linkReady) {
                     startHeartRate(forSharing = hrSharingIntent.method != null)
-                    if (heartRateState.value.running) hrSensorContinuity.commandAccepted()
+                    if (heartRateState.value.running) {
+                        hrSensorContinuity.linkRestored()
+                        hrSensorContinuity.commandAccepted()
+                    }
                 }
             }
             // End the retry budget with the original sensor cause; do not recurse
