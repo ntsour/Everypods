@@ -1,1 +1,7 @@
-Zipped EveryPods.app builds go here: EveryPods-mac-<version>.zip
+# EveryPods for Mac
+
+| Version | File | Needs |
+| --- | --- | --- |
+| 0.1.0 | [EveryPods-mac-0.1.0.zip](EveryPods-mac-0.1.0.zip) | Apple silicon Mac, macOS 13 or newer |
+
+Install steps: [../README.md](../README.md#install).
