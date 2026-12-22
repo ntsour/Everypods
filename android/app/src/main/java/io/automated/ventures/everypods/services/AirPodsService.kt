@@ -7921,9 +7921,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** Conservative headset-route use snapshot; unknown playback remains UNKNOWN. */
     fun peerAudioUse(): PeerAudioUse {
-        if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
-        // The call events alone, before the platform reads, which can time out while a call starts.
+        // The call events first: an answered call is one also while the AirPods are still connecting, and the
+        // platform reads below can time out while it starts.
         if (io.automated.ventures.everypods.utils.peer.CallTakeoverRules.keepsAirPods(localCallSignals())) return PeerAudioUse.CALL
+        if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
         // Read on the audio-state thread with a bounded wait: peer links ask from their own threads, and these
         // reads block while AudioService does. Not knowing in time is unknown use.
         val platform = callAudioState.readForPeers(PEER_AUDIO_READ_TIMEOUT_MS) ?: return PeerAudioUse.UNKNOWN
