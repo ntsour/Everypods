@@ -9,8 +9,9 @@ computer. They work together with
 | [`mac/`](mac) | EveryPods for Mac, a zipped `EveryPods.app` (Apple silicon, macOS 13 or newer) |
 | [`windows/`](windows) | EveryPods for Windows, a zipped `EveryPods.exe` (64-bit Windows 10 1803 or newer) |
 
-Each file name carries the version, for example `EveryPods-mac-0.1.0.zip`.
-The newest version is the one with the highest number.
+Each file name carries the version, for example `EveryPods-mac-1.2.0.zip`.
+The newest version is the one with the highest number. The desktop apps went from
+0.1.0 to 1.2.0 to share one version number with the Android app.
 
 Only the apps are published here. The Mac and Windows source code is not
 part of this repository.
