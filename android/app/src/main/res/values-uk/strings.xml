@@ -72,8 +72,10 @@
     <string name="takeover_call">На дзвінку</string>
     <string name="takeover_call_desc">Пристрій на дзвінку з вашими AirPods</string>
     <string name="takeover_phone_state">Підключатися до AirPods, коли ваш телефон:</string>
-    <string name="takeover_ringing_call">Отримання дзвінка</string>
+    <string name="takeover_ringing_call">Отримання телефонного дзвінка</string>
     <string name="takeover_ringing_call_desc">Ваш телефон починає дзвонити</string>
+    <string name="takeover_voip_answered">Відповідь на дзвінок VoIP</string>
+    <string name="takeover_voip_answered_desc">Ви відповідаєте на дзвінок або починаєте його в Teams, WhatsApp, Viber чи подібному застосунку</string>
     <string name="takeover_media_start">Початок відтворення медіа</string>
     <string name="takeover_media_start_desc">Ваш телефон починає відтворювати медіа</string>
     <string name="undo">Скасувати</string>

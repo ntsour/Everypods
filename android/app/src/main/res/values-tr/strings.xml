@@ -72,8 +72,10 @@
     <string name="takeover_call">Aramada</string>
     <string name="takeover_call_desc">Bir cihaz AirPods\'unuzla aramada</string>
     <string name="takeover_phone_state">Telefonunuz şu durumdayken AirPods\'a bağlanın:</string>
-    <string name="takeover_ringing_call">Arama alınıyor</string>
+    <string name="takeover_ringing_call">Telefon araması alınıyor</string>
     <string name="takeover_ringing_call_desc">Telefonunuz çalmaya başlar</string>
+    <string name="takeover_voip_answered">VoIP araması yanıtlanıyor</string>
+    <string name="takeover_voip_answered_desc">Teams, WhatsApp, Viber veya benzer bir uygulamada bir aramayı yanıtlarsınız ya da başlatırsınız</string>
     <string name="takeover_media_start">Medya oynatma başlıyor</string>
     <string name="takeover_media_start_desc">Telefonunuz medya oynatmaya başlar</string>
     <string name="undo">Geri Al</string>

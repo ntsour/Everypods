@@ -271,8 +271,10 @@
     <string name="takeover_music">Medien abspielen</string>
     <string name="takeover_music_desc">Ein Gerät spielt Medien auf Ihren AirPods ab</string>
     <string name="takeover_phone_state">Stellen Sie eine Verbindung zu AirPods her, wenn Ihr Telefon:</string>
-    <string name="takeover_ringing_call">Einen Anruf erhalten</string>
+    <string name="takeover_ringing_call">Einen Telefonanruf erhalten</string>
     <string name="takeover_ringing_call_desc">Ihr Telefon beginnt zu klingeln</string>
+    <string name="takeover_voip_answered">Einen VoIP-Anruf annehmen</string>
+    <string name="takeover_voip_answered_desc">Sie nehmen in Teams, WhatsApp, Viber oder einer ähnlichen App einen Anruf an oder starten ihn</string>
     <string name="test">Testen</string>
     <string name="tip_again">Nochmals Tipp</string>
     <string name="tip_billing_unavailable">Derzeit sind keine Tipps verfügbar. Versuchen Sie es später noch einmal.</string>

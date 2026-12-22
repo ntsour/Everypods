@@ -29,7 +29,7 @@ internal fun canonicalSettingsRoute(route: String): String {
         else -> route
     }
     if (destination.startsWith("category/audio") && query["anchor"] in setOf(
-            "handover", "ear_detection", "lid_open_autoconnect", "disconnect_when_not_wearing", "takeover_ringing", "takeover_media")) {
+            "handover", "ear_detection", "lid_open_autoconnect", "disconnect_when_not_wearing", "takeover_ringing", "takeover_voip", "takeover_media")) {
         return destination.replace("category/audio", "category/connection")
     }
     return destination

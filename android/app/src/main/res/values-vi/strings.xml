@@ -72,8 +72,10 @@
     <string name="takeover_call">Đang gọi</string>
     <string name="takeover_call_desc">AirPods được dùng với cuộc gọi</string>
     <string name="takeover_phone_state">Kết nối với AirPods khi điện thoại:</string>
-    <string name="takeover_ringing_call">Nhận cuộc gọi</string>
+    <string name="takeover_ringing_call">Nhận cuộc gọi điện thoại</string>
     <string name="takeover_ringing_call_desc">Điện thoại bắt đầu đổ chuông</string>
+    <string name="takeover_voip_answered">Trả lời cuộc gọi VoIP</string>
+    <string name="takeover_voip_answered_desc">Bạn trả lời hoặc bắt đầu cuộc gọi trong Teams, WhatsApp, Viber hoặc ứng dụng tương tự</string>
     <string name="takeover_media_start">Bắt đầu phát Media</string>
     <string name="takeover_media_start_desc">Điện thoại bắt đầu phát Media</string>
     <string name="undo">Hoàn tác</string>

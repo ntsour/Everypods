@@ -24,6 +24,7 @@ data class AppSettingsUiState(
     val takeoverWhenMusic: Boolean = false,
     val takeoverWhenCall: Boolean = false,
     val takeoverWhenRingingCall: Boolean = false,
+    val takeoverWhenVoipAnswered: Boolean = false,
     val takeoverWhenMediaStart: Boolean = false,
     val holdPlaybackUntilConnected: Boolean = false,
     val conversationalAwarenessVolume: Float = 43f,
@@ -48,6 +49,9 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
         }
         if (key == "hold_playback_until_connected") {
             _uiState.update { it.copy(holdPlaybackUntilConnected = sharedPref.getBoolean(key, false)) }
+        }
+        if (key == "takeover_when_voip_answered") {
+            _uiState.update { it.copy(takeoverWhenVoipAnswered = sharedPref.getBoolean(key, true)) }
         }
         if (key == "takeover_when_ringing_call") {
             _uiState.update { it.copy(takeoverWhenRingingCall = sharedPref.getBoolean(key, true)) }
@@ -86,6 +90,9 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                 takeoverWhenMusic = sharedPreferences.getBoolean("takeover_when_music", true),
                 takeoverWhenCall = sharedPreferences.getBoolean("takeover_when_call", true),
                 takeoverWhenRingingCall = sharedPreferences.getBoolean("takeover_when_ringing_call", true),
+                // Until the service has seeded it, an update follows the ringing-call choice.
+                takeoverWhenVoipAnswered = sharedPreferences.getBoolean("takeover_when_voip_answered",
+                    sharedPreferences.getBoolean("takeover_when_ringing_call", true)),
                 takeoverWhenMediaStart = sharedPreferences.getBoolean("takeover_when_media_start", true),
                 holdPlaybackUntilConnected = sharedPreferences.getBoolean("hold_playback_until_connected", false),
                 conversationalAwarenessVolume = sharedPreferences.getInt("conversational_awareness_volume", 43).toFloat(),
@@ -139,6 +146,11 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun setTakeoverWhenRingingCall(enabled: Boolean) {
         sharedPreferences.edit { putBoolean("takeover_when_ringing_call", enabled) }
         _uiState.update { it.copy(takeoverWhenRingingCall = enabled) }
+    }
+
+    fun setTakeoverWhenVoipAnswered(enabled: Boolean) {
+        sharedPreferences.edit { putBoolean("takeover_when_voip_answered", enabled) }
+        _uiState.update { it.copy(takeoverWhenVoipAnswered = enabled) }
     }
 
     fun setTakeoverWhenMediaStart(enabled: Boolean) {

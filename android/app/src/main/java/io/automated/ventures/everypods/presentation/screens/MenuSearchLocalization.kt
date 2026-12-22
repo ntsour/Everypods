@@ -58,6 +58,7 @@ internal fun localizeSearchItem(context: Context, item: SearchableItem): Searcha
         "Connect When Playing Media" to R.string.takeover_music,
         "Connect When On Call" to R.string.takeover_call,
         "Connect When Receiving a Call" to R.string.takeover_ringing_call,
+        "Connect When Answering a VoIP Call" to R.string.takeover_voip_answered,
         "Connect When Starting Media" to R.string.takeover_media_start,
     )
     val earbudPress = item.label.split(" — ", limit = 2)

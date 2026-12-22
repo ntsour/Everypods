@@ -109,7 +109,7 @@ Every attempt to take the AirPods carries an intent, in priority order:
 
 | Intent | Raised when | Example |
 |---|---|---|
-| `call` | This device rings or a call starts here | Phone rings; Teams call joined on the PC |
+| `call` | A phone call rings here, or a VoIP call is answered or started here | Phone rings; Teams call joined on the PC |
 | `manual` | The user explicitly asks this device to take them | Tray / menu-bar "Take AirPods", in-app connect button |
 | `media` | Media playback starts on this device | Play in Spotify, YouTube in a browser |
 | `passive` | Case opened / buds out, and this device is the one that should reconnect | Case-open last-holder auto-connect |
@@ -142,10 +142,13 @@ holder applies Android's existing rules, plus one guard, in this order:
 1. Not holding the AirPods: grant (a non-holder never blocks).
 2. `passive` intent: deny `HELD`. Passive reconnect never takes the AirPods
    from a device that has them.
-3. Holder is ringing or in a call (any call it can detect: phone, VoIP,
-   Teams): deny `CALL_ACTIVE`, for every intent. This is Android's call veto;
+3. Holder is in a call (any call it can detect: phone, VoIP, Teams) or a phone
+   call is ringing there: deny `CALL_ACTIVE`, for every intent. This is Android's call veto;
    it is always on and has no setting. The holder also tells every peer it
    still has the AirPods.
+   A VoIP call that only rings is not a call for this rule, nor in `audioUse`:
+   it rings on every device at once, and the one that asks is the one where it
+   was answered. (Decided 22 December 2026.)
 4. `call` intent: grant.
 5. `media` intent less than **3 s** after the holder took the AirPods itself:
    deny `BUSY` (ping-pong guard, added 2026-11-21).
@@ -204,7 +207,8 @@ synchronised.
 |---|---|---|---|---|---|
 | **Handover with other devices** | Master switch: take part in the mesh | on | `cross_device_enabled` | always on | always on |
 | **Take the AirPods when this device:** | | | | | |
-| … receives a call | Raise `call` intent on ring / call start | on | `takeover_when_ringing_call` | Teams/WASAPI trigger (no switch) | call detection (no switch) |
+| … receives a phone call | Raise `call` intent when a phone call rings | on | `takeover_when_ringing_call` | n/a | n/a |
+| … answers a VoIP call | Raise `call` intent when a VoIP call is answered or started; its ring moves nothing | on (an update inherits the phone-call choice) | `takeover_when_voip_answered` | `takeoncall` | `takeOnCall` |
 | … starts playing media | Raise `media` intent | on | `takeover_when_media_start` | always (no switch) | `autoTake` |
 | **Auto-connect on case open (last device)** | Raise `passive` intent if this device held them last | on | `lid_open_last_holder_autoconnect` | none | none |
 | **Pause audio here when the AirPods leave** | §4.5 | on | none (Android pauses via the OS) | `pauseOnRelease` | Accessibility media pause |

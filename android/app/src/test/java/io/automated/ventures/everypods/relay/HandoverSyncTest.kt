@@ -202,7 +202,8 @@ class HandoverSyncTest {
         assertFalse(prefs.contains("cross_device_peer_mac"))
     }
 
-    private val handoverOptions = listOf("cross_device_enabled", "takeover_when_media_start", "takeover_when_ringing_call")
+    private val handoverOptions = listOf("cross_device_enabled", "takeover_when_media_start", "takeover_when_ringing_call",
+        "takeover_when_voip_answered")
 
     private fun setOptions(context: Context, enabled: Boolean) {
         val edit = context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
