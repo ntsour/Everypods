@@ -149,6 +149,8 @@ holder applies Android's existing rules, plus one guard, in this order:
    A VoIP call that only rings is not a call for this rule, nor in `audioUse`:
    it rings on every device at once, and the one that asks is the one where it
    was answered. (Decided 22 December 2026.)
+   Android's call audio mode alone is not proof of an answer: Viber opens it for
+   a moment while ringing. It counts right after a ring ends, or after 3 s.
 4. `call` intent: grant.
 5. `media` intent less than **3 s** after the holder took the AirPods itself:
    deny `BUSY` (ping-pong guard, added 2026-11-21).

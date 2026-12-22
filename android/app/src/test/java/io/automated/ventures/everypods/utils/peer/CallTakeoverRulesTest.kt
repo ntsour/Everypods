@@ -54,6 +54,49 @@ class CallTakeoverRulesTest {
         assertEquals(listOf(false, true), answers(early, early.copy(voipNotificationRinging = false)))
     }
 
+    @Test fun `Viber opening the call audio mode before its ring is notified is not an answer`() {
+        // Pixel 10, 20:24:42.362 to 20:24:51.837.
+        val gate = CommunicationModeGate()
+        gate.update(open = true, ringing = false, now = 0)
+        assertFalse(gate.isCall(0))
+        assertEquals(CommunicationModeGate.SETTLE_MS, gate.msUntilTrusted(0))
+        gate.update(open = true, ringing = true, now = 1_322)
+        assertFalse(gate.isCall(1_322))
+        assertEquals(null, gate.msUntilTrusted(1_322))
+        gate.update(open = false, ringing = true, now = 1_327)
+        gate.update(open = false, ringing = false, now = 9_475)
+        assertFalse(gate.isCall(20_000))
+    }
+
+    @Test fun `the audio mode opening right after the ring ends is an answer at once`() {
+        val gate = CommunicationModeGate()
+        gate.update(open = false, ringing = true, now = 0)
+        gate.update(open = false, ringing = false, now = 5_000)
+        gate.update(open = true, ringing = false, now = 5_250)
+        assertTrue(gate.isCall(5_250))
+        // Another call ringing does not end this one.
+        gate.update(open = true, ringing = true, now = 60_000)
+        assertTrue(gate.isCall(60_000))
+        gate.update(open = false, ringing = false, now = 70_000)
+        assertFalse(gate.isCall(70_000))
+    }
+
+    @Test fun `a call started here counts once the audio mode has settled`() {
+        val gate = CommunicationModeGate()
+        gate.update(open = true, ringing = false, now = 0)
+        assertFalse(gate.isCall(2_999))
+        gate.update(open = true, ringing = false, now = 3_000)
+        assertTrue(gate.isCall(3_000))
+    }
+
+    @Test fun `a ring that ends with the audio mode still open must settle first`() {
+        val gate = CommunicationModeGate()
+        gate.update(open = true, ringing = true, now = 0)
+        gate.update(open = true, ringing = false, now = 10_000)
+        assertFalse(gate.isCall(10_000))
+        assertTrue(gate.isCall(13_000))
+    }
+
     @Test fun `each call is answered once`() {
         val call = LocalCallSignals(communicationMode = true)
         assertEquals(listOf(true, false, false, true), answers(call, call, LocalCallSignals(), call))

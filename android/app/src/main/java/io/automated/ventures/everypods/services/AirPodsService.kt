@@ -1977,6 +1977,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         Log.d(TAG, "Call state: RINGING voip=$telephonyCallIsVoip")
                         reconcileHeadGestures()
                         isCallRinging = true
+                        onVoipSignalsChanged()
                         // Re-apply the stem config now that the call is ringing. The
                         // AirPods reset stem behavior when they enter the HFP incoming-
                         // call state, so without this the single/double press is neither
@@ -2069,6 +2070,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION && !isInCall && !isVoIPCallActive) {
                     isVoIPCallActive = true
                     Log.d(TAG, "VoIP call already in progress at startup")
+                    // Kept, but no reason to take the AirPods: the answer was before this app started.
+                    communicationModeGate.alreadyOpen(SystemClock.elapsedRealtime())
+                    voipAnswer.answered(localCallSignals())
                     warmGestureAudio()
                     setupStemActions()
                     if (config.headGesturesEnabled) handleActiveCall()
@@ -3972,6 +3976,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var isInCall = false
     /** The call telephony reports (ringing or answered) belongs to a VoIP app, such as WhatsApp. */
     @Volatile private var telephonyCallIsVoip = false
+    private val communicationModeGate = io.automated.ventures.everypods.utils.peer.CommunicationModeGate()
+    private val communicationModeSettled = Runnable { onVoipSignalsChanged() }
     private val voipAnswer = io.automated.ventures.everypods.utils.peer.VoipAnswerLatch()
     /** The last call takeover was for a VoIP call; a Retry from the panel follows the same switch. */
     @Volatile private var callTakeoverIsVoip = false
@@ -3997,7 +4003,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             offHook = isInCall,
             telephonyCallIsVoip = telephonyCallIsVoip,
             telecomInCall = telecomInCall,
-            communicationMode = isVoIPCallActive || audioMode == AudioManager.MODE_IN_COMMUNICATION,
+            communicationMode = audioMode == AudioManager.MODE_IN_COMMUNICATION &&
+                communicationModeGate.isCall(SystemClock.elapsedRealtime()),
             voipNotificationRinging = CallNotifListener.isVoipNotifRinging,
             voipNotificationActive = CallNotifListener.isVoipNotifActive,
         )
@@ -4015,6 +4022,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** Takes the AirPods once per VoIP call, on whichever signal shows the answer first. */
     private fun onVoipSignalsChanged() {
+        val now = SystemClock.elapsedRealtime()
+        communicationModeGate.update(
+            open = callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION,
+            ringing = callRinging,
+            now = now,
+        )
+        gestureHandler.removeCallbacks(communicationModeSettled)
+        communicationModeGate.msUntilTrusted(now)?.let { gestureHandler.postDelayed(communicationModeSettled, it) }
         if (!voipAnswer.answered(localCallSignals())) return
         Log.d(TAG, "VoIP call answered or started here")
         CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = true, "voip answered") }
@@ -7902,7 +7917,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     /** Conservative headset-route use snapshot; unknown playback remains UNKNOWN. */
     fun peerAudioUse(): PeerAudioUse {
         if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
-        if (isInCall || isVoIPCallActive) return PeerAudioUse.CALL
+        if (isInCall || (isVoIPCallActive && communicationModeGate.isCall(SystemClock.elapsedRealtime()))) return PeerAudioUse.CALL
         // Read on the audio-state thread with a bounded wait: peer links ask from their own threads, and these
         // reads block while AudioService does. Not knowing in time is unknown use.
         val platform = callAudioState.readForPeers(PEER_AUDIO_READ_TIMEOUT_MS) ?: return PeerAudioUse.UNKNOWN
