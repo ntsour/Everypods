@@ -72,8 +72,10 @@
     <string name="takeover_call">Em chamada</string>
     <string name="takeover_call_desc">Um dispositivo está em uma chamada com seus AirPods</string>
     <string name="takeover_phone_state">Conectar aos AirPods quando seu telefone estiver:</string>
-    <string name="takeover_ringing_call">Recebendo uma chamada</string>
+    <string name="takeover_ringing_call">Recebendo uma chamada telefônica</string>
     <string name="takeover_ringing_call_desc">Seu telefone começa a tocar</string>
+    <string name="takeover_voip_answered">Atendendo uma chamada VoIP</string>
+    <string name="takeover_voip_answered_desc">Você atende ou inicia uma chamada no Teams, WhatsApp, Viber ou em um app semelhante</string>
     <string name="takeover_media_start">Iniciando reprodução de mídia</string>
     <string name="takeover_media_start_desc">Seu telefone começa a reproduzir mídia</string>
     <string name="undo">Desfazer</string>

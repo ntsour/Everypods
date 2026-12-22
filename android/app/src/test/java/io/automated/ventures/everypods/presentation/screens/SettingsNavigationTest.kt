@@ -5,7 +5,7 @@ import org.junit.Test
 
 class SettingsNavigationTest {
     @Test fun connection_settings_keep_their_target_after_audio_split() {
-        listOf("handover", "ear_detection", "lid_open_autoconnect", "disconnect_when_not_wearing", "takeover_ringing", "takeover_media").forEach { target ->
+        listOf("handover", "ear_detection", "lid_open_autoconnect", "disconnect_when_not_wearing", "takeover_ringing", "takeover_voip", "takeover_media").forEach { target ->
             assertEquals("category/connection?anchor=$target", canonicalSettingsRoute("category/audio?anchor=$target"))
         }
         assertEquals("category/audio?anchor=personalized_volume", canonicalSettingsRoute("category/audio?anchor=personalized_volume"))

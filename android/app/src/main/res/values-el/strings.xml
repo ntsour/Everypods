@@ -105,8 +105,10 @@
     <string name="takeover_call">Σε κλήση</string>
     <string name="takeover_call_desc">Μια συσκευή χρησιμοποιεί τα AirPods για κλήση</string>
     <string name="takeover_phone_state">Σύνδεση στα AirPods όταν το τηλέφωνο:</string>
-    <string name="takeover_ringing_call">Λαμβάνει κλήση</string>
+    <string name="takeover_ringing_call">Λαμβάνει τηλεφωνική κλήση</string>
     <string name="takeover_ringing_call_desc">Το τηλέφωνό σας αρχίζει να χτυπά</string>
+    <string name="takeover_voip_answered">Απαντά σε κλήση VoIP</string>
+    <string name="takeover_voip_answered_desc">Απαντάτε ή ξεκινάτε κλήση στο Teams, το WhatsApp, το Viber ή παρόμοια εφαρμογή</string>
     <string name="takeover_media_start">Ξεκινά αναπαραγωγή πολυμέσων</string>
     <string name="takeover_media_start_desc">Το τηλέφωνό σας ξεκινά αναπαραγωγή πολυμέσων</string>
     <string name="undo">Αναίρεση</string>

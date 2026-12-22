@@ -72,8 +72,10 @@
     <string name="takeover_call">通話中</string>
     <string name="takeover_call_desc">裝置正在使用你的 AirPods 進行通話</string>
     <string name="takeover_phone_state">當你的手機處於以下狀態時連接至 AirPods：</string>
-    <string name="takeover_ringing_call">接到來電</string>
+    <string name="takeover_ringing_call">接到電話來電</string>
     <string name="takeover_ringing_call_desc">你的手機開始響鈴</string>
+    <string name="takeover_voip_answered">接聽 VoIP 通話</string>
+    <string name="takeover_voip_answered_desc">你在 Teams、WhatsApp、Viber 或類似應用程式中接聽或發起通話</string>
     <string name="takeover_media_start">開始播放媒體</string>
     <string name="takeover_media_start_desc">你的手機開始播放媒體</string>
     <string name="undo">復原</string>

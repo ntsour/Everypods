@@ -1090,6 +1090,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         // Phone state-based takeover
         var takeoverWhenRingingCall: Boolean = true,
+        var takeoverWhenVoipAnswered: Boolean = true,
         var takeoverWhenMediaStart: Boolean = true,
 
         var leftSinglePressAction: StemAction = StemPressDefaults.LEFT_SINGLE,
@@ -1176,6 +1177,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val COMPUTER_CALL_CHANNEL_ID = "computer_in_call"
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS = 60_000L
+        /** Desktop apps end a call's report after up to 10 s of quiet. */
+        private const val CALL_RETRY_WINDOW_MS = 20_000L
+        private const val CALL_RETRY_POLL_MS = 1_000L
         /** A peer snapshot waits this long for phone, Telecom and playback state, then reports unknown audio use. */
         private const val PEER_AUDIO_READ_TIMEOUT_MS = 250L
         private const val GYM_MODE_NOTIFICATION_REQUEST_CODE = 73
@@ -1739,6 +1743,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         CallNotifListener.onCallStateChanged = { ringing, active ->
             setupStemActions()
             if (!ringing && !active) handleIncomingCallOnceConnected = false
+            onVoipSignalsChanged()
             // The one controller owns incoming, active, announcement and ordinary contexts.
             reconcileHeadGestures()
         }
@@ -1834,6 +1839,13 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 )
                 if (!contains("takeover_when_media_start")) putBoolean(
                     "takeover_when_media_start", true
+                )
+
+                // Answering a VoIP call used to follow the ringing-call switch: an update keeps that choice.
+                if (!contains("takeover_when_voip_answered")) putBoolean(
+                    "takeover_when_voip_answered",
+                    !contains("handover_defaults_v2") ||
+                        sharedPreferences.getBoolean("takeover_when_ringing_call", true)
                 )
 
                 // Handover master switch — core feature; fresh installs get it ON.
@@ -1961,46 +1973,35 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             override fun onCallStateChanged(state: Int) {
                 when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> {
-                        Log.d(TAG, "Call state: RINGING")
+                        telephonyCallIsVoip = telecomCallIsVoip()
+                        Log.d(TAG, "Call state: RINGING voip=$telephonyCallIsVoip")
                         reconcileHeadGestures()
                         isCallRinging = true
+                        onVoipSignalsChanged()
                         // Re-apply the stem config now that the call is ringing. The
                         // AirPods reset stem behavior when they enter the HFP incoming-
                         // call state, so without this the single/double press is neither
                         // reported to the app nor handled natively — see OFFHOOK/IDLE.
                         setupStemActions()
-                        // Out of ear does not block a call takeover; only pods known to be in the case do.
-                        if (resolvedEarState().bothInCase != true) runBlocking {
-                            // Suppress if a peer (Windows) already has an active call session on
-                            // the AirPods — prevents the simultaneous-ring race where we'd steal
-                            // the pods from the device the user is actually answering on.
-                            if (CrossDevice.peerAudioActive) {
-                                Log.d(TAG, "takeOver(call/RINGING) suppressed: peer has active call session")
-                                skipTakeoverForComputerCall(CrossDevice.holders.toSet(), "call", "ringing, peer reports a call")
-                            } else {
-                                takeOver("call")
-                            }
-                        }
+                        // A VoIP call rings on every device at once: it takes the AirPods only where
+                        // it is answered (onVoipSignalsChanged).
+                        if (!telephonyCallIsVoip) runBlocking { takeOverForCall(voip = false, "ringing") }
                         if (config.headGesturesEnabled) {
                             handleIncomingCall()
                         }
                     }
 
                     TelephonyManager.CALL_STATE_OFFHOOK -> {
-                        Log.d(TAG, "Call state: OFFHOOK")
+                        telephonyCallIsVoip = telecomCallIsVoip()
+                        Log.d(TAG, "Call state: OFFHOOK voip=$telephonyCallIsVoip")
                         reconcileHeadGestures()
                         isCallRinging = false
-                        if (resolvedEarState().bothInCase != true) CoroutineScope(
-                            Dispatchers.IO
-                        ).launch {
-                            if (CrossDevice.peerAudioActive) {
-                                Log.d(TAG, "takeOver(call/OFFHOOK) suppressed: peer has active call session")
-                                skipTakeoverForComputerCall(CrossDevice.holders.toSet(), "call", "answered, peer reports a call")
-                            } else {
-                                takeOver("call")
-                            }
-                        }
                         isInCall = true
+                        if (telephonyCallIsVoip) onVoipSignalsChanged()
+                        else {
+                            CrossDevice.pushSnapshotIfChanged()
+                            CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = false, "answered") }
+                        }
                         warmGestureAudio()
                         setupStemActions()
                         if (config.headGesturesEnabled) {
@@ -2014,6 +2015,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         reconcileHeadGestures()
                         isInCall = false
                         isCallRinging = false
+                        telephonyCallIsVoip = false
+                        onVoipSignalsChanged()
                         reconcileHeadGestures()
                         stopMutedReminder()
                         setupStemActions()
@@ -2039,15 +2042,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     warmGestureAudio()
                     setupStemActions()
                     if (config.headGesturesEnabled) handleActiveCall()
-                    // Handover trigger for VoIP (Teams, Zoom, …). MODE_IN_COMMUNICATION
-                    // fires on the device that ANSWERED (or started) the call, never on
-                    // a device that is only ringing — so this is the unambiguous "this
-                    // device needs the AirPods" signal, without the ring-on-every-device
-                    // tug-of-war. takeOver("call") no-ops if A2DP is already ours and is
-                    // internally gated by config.takeoverWhenRingingCall.
-                    if (resolvedEarState().bothInCase != true) CoroutineScope(Dispatchers.IO).launch {
-                        takeOver("call")
-                    }
                 }
             } else {
                 if (isVoIPCallActive) {
@@ -2061,6 +2055,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
                 reconcileHeadGestures()
             }
+            onVoipSignalsChanged()
         }
         audioModeListener = modeListener
         // Registering and the first mode read are binder calls into AudioService, so they run on the audio-state
@@ -2078,6 +2073,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION && !isInCall && !isVoIPCallActive) {
                     isVoIPCallActive = true
                     Log.d(TAG, "VoIP call already in progress at startup")
+                    // Kept, but no reason to take the AirPods: the answer was before this app started.
+                    communicationModeGate.alreadyOpen(SystemClock.elapsedRealtime())
+                    voipAnswer.answered(localCallSignals())
                     warmGestureAudio()
                     setupStemActions()
                     if (config.headGesturesEnabled) handleActiveCall()
@@ -3541,6 +3539,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             takeoverWhenRingingCall = sharedPreferences.getBoolean(
                 "takeover_when_ringing_call", false
             ),
+            takeoverWhenVoipAnswered = sharedPreferences.getBoolean(
+                "takeover_when_voip_answered", false
+            ),
             takeoverWhenMediaStart = sharedPreferences.getBoolean(
                 "takeover_when_media_start", false
             ),
@@ -3805,6 +3806,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             "takeover_when_ringing_call" -> config.takeoverWhenRingingCall =
                 preferences.getBoolean(key, true)
 
+            "takeover_when_voip_answered" -> config.takeoverWhenVoipAnswered =
+                preferences.getBoolean(key, true)
+
             "takeover_when_media_start" -> config.takeoverWhenMediaStart =
                 preferences.getBoolean(key, true)
 
@@ -3973,11 +3977,117 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         gestureHandler.post { reconcileHeadGestures() }
     }
     private var isInCall = false
+    /** The call telephony reports (ringing or answered) belongs to a VoIP app, such as WhatsApp. */
+    @Volatile private var telephonyCallIsVoip = false
+    private val communicationModeGate = io.automated.ventures.everypods.utils.peer.CommunicationModeGate()
+    private val communicationModeSettled = Runnable { onVoipSignalsChanged() }
+    private val voipAnswer = io.automated.ventures.everypods.utils.peer.VoipAnswerLatch()
+    /** The last call takeover was for a VoIP call; a Retry from the panel follows the same switch. */
+    @Volatile private var callTakeoverIsVoip = false
+    private val callRetryPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private var isCallRinging = false
     /** A phone or VoIP call is ringing on this device (set before Telecom changes the audio mode). */
     val callRinging: Boolean get() = isCallRinging || CallNotifListener.isVoipNotifRinging
     private var isVoIPCallActive = false
     private var callNumber: String? = null
+
+    /**
+     * WhatsApp-style VoIP calls reach telephony like a phone call, but Telecom does not manage them. True from
+     * the first moment of the ring (Pixel 10, 22 Dec 2026). Unreadable: treated as a phone call.
+     */
+    @SuppressLint("MissingPermission")
+    private fun telecomCallIsVoip(): Boolean = runCatching {
+        !(getSystemService(TELECOM_SERVICE) as TelecomManager).isInManagedCall
+    }.getOrDefault(false)
+
+    private fun localCallSignals(audioMode: Int = callAudioState.audioMode, telecomInCall: Boolean = false) =
+        io.automated.ventures.everypods.utils.peer.LocalCallSignals(
+            ringing = isCallRinging,
+            offHook = isInCall,
+            telephonyCallIsVoip = telephonyCallIsVoip,
+            telecomInCall = telecomInCall,
+            communicationMode = audioMode == AudioManager.MODE_IN_COMMUNICATION &&
+                communicationModeGate.isCall(SystemClock.elapsedRealtime()),
+            voipNotificationRinging = CallNotifListener.isVoipNotifRinging,
+            voipNotificationActive = CallNotifListener.isVoipNotifActive,
+        )
+
+    /** A call that keeps the AirPods here when a peer asks. A VoIP call that only rings is not one. */
+    private fun callKeepsAirPods(): Boolean {
+        val telecomInCall = try {
+            (getSystemService(TELECOM_SERVICE) as TelecomManager).isInCall
+        } catch (_: SecurityException) { false }
+        val mode = (getSystemService(AUDIO_SERVICE) as AudioManager).mode
+        val signals = localCallSignals(mode, telecomInCall)
+        return io.automated.ventures.everypods.utils.peer.CallTakeoverRules.keepsAirPods(signals)
+            .also { Log.d(TAG, "callKeepsAirPods: $it $signals") }
+    }
+
+    /** Takes the AirPods once per VoIP call, on whichever signal shows the answer first. */
+    private fun onVoipSignalsChanged() {
+        val now = SystemClock.elapsedRealtime()
+        communicationModeGate.update(
+            open = callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION,
+            ringing = callRinging,
+            now = now,
+        )
+        gestureHandler.removeCallbacks(communicationModeSettled)
+        communicationModeGate.msUntilTrusted(now)?.let { gestureHandler.postDelayed(communicationModeSettled, it) }
+        CrossDevice.pushSnapshotIfChanged()
+        if (!voipAnswer.answered(localCallSignals())) return
+        Log.d(TAG, "VoIP call answered or started here")
+        CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = true, "voip answered") }
+    }
+
+    private fun takeOverForCall(voip: Boolean, stage: String) {
+        // Out of ear does not block a call takeover; only pods known to be in the case do.
+        if (resolvedEarState().bothInCase == true) return
+        callTakeoverIsVoip = voip
+        if (!callTakeoverEnabled()) {
+            Log.d(TAG, "takeOver(call) off for ${if (voip) "VoIP" else "phone"} calls")
+            return
+        }
+        // A peer in a connected call keeps the AirPods.
+        if (CrossDevice.peerAudioActive) {
+            skipTakeoverForComputerCall(CrossDevice.holders.toSet(), "call", "$stage, peer reports a call")
+        } else {
+            takeOver("call")
+        }
+    }
+
+    private fun callTakeoverEnabled(): Boolean =
+        if (callTakeoverIsVoip) config.takeoverWhenVoipAnswered else config.takeoverWhenRingingCall
+
+    /**
+     * A holder on an older version still counts its own VoIP ring as a call and refuses. When that ends shortly
+     * after the answer here, ask again; a holder in a real call is left alone.
+     */
+    private fun retryCallTakeoverWhenPeersHangUp(peers: Set<String>) {
+        if (!callRetryPending.compareAndSet(false, true)) return
+        val voip = callTakeoverIsVoip
+        val startedAt = SystemClock.elapsedRealtime()
+        val handler = Handler(Looper.getMainLooper())
+        fun check() {
+            val signals = localCallSignals()
+            val rules = io.automated.ventures.everypods.utils.peer.CallTakeoverRules
+            val wanted = if (voip) rules.inVoipCall(signals) else rules.phoneRinging(signals) || isInCall
+            if (!wanted || SystemClock.elapsedRealtime() - startedAt > CALL_RETRY_WINDOW_MS) {
+                callRetryPending.set(false)
+                return
+            }
+            val peerStillInCall = CrossDevice.peerAudioActive || io.automated.ventures.everypods.utils.ComputerReleaseGate
+                .computersInCall(peers, CrossDevice.freshPeerAudioUse()).isNotEmpty()
+            if (peerStillInCall) {
+                handler.postDelayed(::check, CALL_RETRY_POLL_MS)
+                return
+            }
+            callRetryPending.set(false)
+            Log.d(TAG, "takeOver: the peer's call ended while ours goes on; asking again")
+            getSystemService(NotificationManager::class.java).cancel(COMPUTER_CALL_NOTIFICATION_ID)
+            CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip, "retry") }
+        }
+        handler.postDelayed(::check, CALL_RETRY_POLL_MS)
+    }
 
     private fun isInAnyCall(): Boolean {
         val inCall = isInCall
@@ -5771,6 +5881,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         ))
                         if (action == "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED") {
                             CrossDevice.observePassiveA2dpState(connectionState)
+                            CrossDevice.pushSnapshotIfChanged()
                             ServiceManager.getService()?.observeOfflineAudioProfile(bluetoothDevice.address, connectionState)
                         }
                         // Stamp A2DP transitions for MediaController's flux gate.
@@ -6008,7 +6119,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      */
     @SuppressLint("MissingPermission")
     private fun skipTakeoverForComputerCall(peers: Set<String>, takingOverFor: String, stage: String) {
-        if (takingOverFor == "call") handleIncomingCallOnceConnected = false
+        if (takingOverFor == "call") {
+            handleIncomingCallOnceConnected = false
+            retryCallTakeoverWhenPeersHangUp(peers)
+        }
         LidAutoconnectDiagnostics.logEvent("takeover_skipped_computer_call", mapOf(
             "reason" to takingOverFor, "peers" to peers.joinToString(","), "stage" to stage))
         Log.i(TAG, "takeOver: $peers in a call; leaving the AirPods there ($takingOverFor, $stage)")
@@ -6174,7 +6288,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         val shouldTakeOverPState = when (takingOverFor) {
             "music" -> config.takeoverWhenMediaStart
-            "call" -> config.takeoverWhenRingingCall
+            "call" -> callTakeoverEnabled()
             else -> false
         }
         if (!shouldTakeOverPState) {
@@ -6221,21 +6335,25 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (CrossDevice.isPeerConnected) {
                     val connections = io.automated.ventures.everypods.relay.DeviceConnectionStore(this)
                     requestedPeers = connections.onlineHandoverPeers(CrossDevice.configuredPeers.filter(CrossDevice::isConnectedTo))
-                    // Never pull the AirPods out of a computer's call automatically. A manual
+                    // Never pull the AirPods out of a computer's call automatically, nor out of any
+                    // peer's call for a call of our own. A manual
                     // takeover (Take AirPods) still goes through.
                     if (!manualTakeOverAfterReversed && takingOverFor in setOf("music", "call")) {
                         val inCall = io.automated.ventures.everypods.utils.ComputerReleaseGate.computersInCall(
                             io.automated.ventures.everypods.utils.ComputerReleaseGate.computerHolders(
-                                requestedPeers, CrossDevice.holders, ::isComputerPeer),
+                                requestedPeers, CrossDevice.holders) { takingOverFor == "call" || isComputerPeer(it) },
                             CrossDevice.freshPeerAudioUse())
                         if (inCall.isNotEmpty()) {
                             skipTakeoverForComputerCall(inCall, takingOverFor, "before request")
                             return
                         }
                     }
-                    Log.d(TAG, "takeOver: sending REQUEST_DISCONNECT to BT handover peers")
+                    // A call request also passes the holder's 3 s guard against media ping-pong.
+                    val request = if (takingOverFor == "call") CrossDevicePackets.REQUEST_HANDOVER
+                        else CrossDevicePackets.REQUEST_DISCONNECT
+                    Log.d(TAG, "takeOver: sending $request to BT handover peers")
                     requestedPeers.forEach { peer ->
-                        CrossDevice.sendTo(peer, CrossDevicePackets.REQUEST_DISCONNECT.packet)
+                        CrossDevice.sendTo(peer, request.packet)
                     }
                 }
 
@@ -7013,9 +7131,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val takeoverMs = lastTakeoverIntentMs
         val holder = HolderState(
             holds = holdsAirPods(),
-            // isInAnyCall() also sees ringing and VoIP-notification calls that peerAudioUse()
-            // misses; the old call-hold veto used it, so keep protecting those calls.
-            audioUse = if (isInAnyCall()) PeerAudioUse.CALL else peerAudioUse(),
+            // callKeepsAirPods() also sees VoIP-notification calls that peerAudioUse() misses.
+            audioUse = if (callKeepsAirPods()) PeerAudioUse.CALL else peerAudioUse(),
             msSinceOwnTakeover = if (takeoverMs > 0L) now - takeoverMs else null,
         )
         val decision = HandoverGrantPolicy.decide(intent, holder)
@@ -7025,12 +7142,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     fun disconnectForCD() {
         val wasAudioHolder = isA2dpConnected()
-        // Call-hold veto: if this device is currently ringing or in a call, do not yield
-        // the AirPods. All devices receive the same Teams/VoIP ring simultaneously and each
-        // issues kRequestDisconnect — without this veto the first requester blindly wins
-        // even when this device is the one actually handling the call. Music-only requests
-        // are unaffected (they never call disconnectForCD while isInCall/isCallRinging).
-        if (isInAnyCall()) {
+        // Call-hold veto: a connected call or a ringing phone call keeps the AirPods here. A VoIP
+        // call that only rings does not: it rings on every device, and the one that asks is the
+        // one where it was answered.
+        if (callKeepsAirPods()) {
             Log.d(TAG, "Call-hold veto: ignoring REQUEST_DISCONNECT — active call detected")
             CrossDevice.notifyConnected()   // re-assert ownership so requester doesn't hang
             return
@@ -7806,13 +7921,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** Conservative headset-route use snapshot; unknown playback remains UNKNOWN. */
     fun peerAudioUse(): PeerAudioUse {
+        // The call events first: an answered call is one also while the AirPods are still connecting, and the
+        // platform reads below can time out while it starts.
+        if (io.automated.ventures.everypods.utils.peer.CallTakeoverRules.keepsAirPods(localCallSignals())) return PeerAudioUse.CALL
         if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
-        if (isInCall || isVoIPCallActive) return PeerAudioUse.CALL
         // Read on the audio-state thread with a bounded wait: peer links ask from their own threads, and these
         // reads block while AudioService does. Not knowing in time is unknown use.
         val platform = callAudioState.readForPeers(PEER_AUDIO_READ_TIMEOUT_MS) ?: return PeerAudioUse.UNKNOWN
         if (!platform.phoneStatePermitted) return PeerAudioUse.UNKNOWN
-        if (platform.telecomInCall) return PeerAudioUse.CALL
+        if (io.automated.ventures.everypods.utils.peer.CallTakeoverRules.keepsAirPods(
+                localCallSignals(telecomInCall = platform.telecomInCall))) return PeerAudioUse.CALL
         val state = runCatching {
             val adapter = getSystemService(BluetoothManager::class.java).adapter
             if (adapter?.isEnabled != true || macAddress.isBlank() ||

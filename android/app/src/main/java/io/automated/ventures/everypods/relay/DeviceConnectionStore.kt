@@ -102,6 +102,7 @@ class DeviceConnectionStore(context: Context) {
             edit.putBoolean("cross_device_enabled", true)
                 .putBoolean("takeover_when_media_start", true)
                 .putBoolean("takeover_when_ringing_call", true)
+                .putBoolean("takeover_when_voip_answered", true)
         }
         // Write defaults before the capability: a crash cannot leave a completed
         // first setup with its handover options unintentionally disabled.

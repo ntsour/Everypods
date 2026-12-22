@@ -257,6 +257,20 @@ fun AppSettingsScreen(
                     )
 
                     StyledToggle(
+                        label = stringResource(R.string.takeover_voip_answered),
+                        description = stringResource(R.string.takeover_voip_answered_desc),
+                        checked = state.takeoverWhenVoipAnswered && handoverAvailable,
+                        onCheckedChange = viewModel::setTakeoverWhenVoipAnswered,
+                        independent = false,
+                        enabled = state.isPremium && handoverAvailable
+                    )
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color(0x40888888),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+
+                    StyledToggle(
                         label = stringResource(R.string.takeover_media_start),
                         description = stringResource(R.string.takeover_media_start_desc),
                         checked = state.takeoverWhenMediaStart,
