@@ -1998,7 +1998,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         isCallRinging = false
                         isInCall = true
                         if (telephonyCallIsVoip) onVoipSignalsChanged()
-                        else CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = false, "answered") }
+                        else {
+                            CrossDevice.pushSnapshotIfChanged()
+                            CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = false, "answered") }
+                        }
                         warmGestureAudio()
                         setupStemActions()
                         if (config.headGesturesEnabled) {
@@ -4030,6 +4033,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
         gestureHandler.removeCallbacks(communicationModeSettled)
         communicationModeGate.msUntilTrusted(now)?.let { gestureHandler.postDelayed(communicationModeSettled, it) }
+        CrossDevice.pushSnapshotIfChanged()
         if (!voipAnswer.answered(localCallSignals())) return
         Log.d(TAG, "VoIP call answered or started here")
         CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = true, "voip answered") }
@@ -5877,6 +5881,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         ))
                         if (action == "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED") {
                             CrossDevice.observePassiveA2dpState(connectionState)
+                            CrossDevice.pushSnapshotIfChanged()
                             ServiceManager.getService()?.observeOfflineAudioProfile(bluetoothDevice.address, connectionState)
                         }
                         // Stamp A2DP transitions for MediaController's flux gate.
@@ -7917,7 +7922,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     /** Conservative headset-route use snapshot; unknown playback remains UNKNOWN. */
     fun peerAudioUse(): PeerAudioUse {
         if (offlineAudioDriver.hasUnresolvedCommand()) return PeerAudioUse.UNKNOWN
-        if (isInCall || (isVoIPCallActive && communicationModeGate.isCall(SystemClock.elapsedRealtime()))) return PeerAudioUse.CALL
+        // The call events alone, before the platform reads, which can time out while a call starts.
+        if (io.automated.ventures.everypods.utils.peer.CallTakeoverRules.keepsAirPods(localCallSignals())) return PeerAudioUse.CALL
         // Read on the audio-state thread with a bounded wait: peer links ask from their own threads, and these
         // reads block while AudioService does. Not knowing in time is unknown use.
         val platform = callAudioState.readForPeers(PEER_AUDIO_READ_TIMEOUT_MS) ?: return PeerAudioUse.UNKNOWN

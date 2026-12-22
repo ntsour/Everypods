@@ -104,6 +104,7 @@ enum class CrossDevicePackets(val packet: ByteArray) {
 }
 
 object CrossDevice {
+    private const val SNAPSHOT_SETTLE_MS = 2_000L
     private const val TAG = "CrossDevice"
     private val UUID_CROSS_DEVICE = UUID.fromString("1abbb9a4-10e4-4000-a75c-8953c5471342")
     private val UUID_CROSS_DEVICE_V2 = UUID.fromString("97ce0b4d-8e2f-4a6d-b6cd-d69d362e75ac")
@@ -611,6 +612,33 @@ object CrossDevice {
     private fun sendV2Frame(mac: String, frame: PeerV2Frame.Frame) {
         if (leV2Links.sendFrame(mac, frame)) return
         sendInboundV2Frame(mac, frame)
+    }
+
+    private val snapshotPushScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val snapshotPushLock = Any()
+    private var pushedSnapshotRevision = -1L  // guarded by snapshotPushLock
+
+    /**
+     * Tells every peer about a changed call or ownership state now, as quiet-v1 promises. Without it a computer
+     * learned of a Viber call on the Pixel 40 s late and took the AirPods out of it (22 Dec 2026). The state is
+     * read again after 2 s, because Telecom and the profiles can lag the event that caused this.
+     */
+    fun pushSnapshotIfChanged() {
+        snapshotPushScope.launch {
+            pushSnapshot()
+            delay(SNAPSHOT_SETTLE_MS)
+            pushSnapshot()
+        }
+    }
+
+    private fun pushSnapshot(): Unit = synchronized(snapshotPushLock) {
+        val snapshot = runCatching { localSnapshot() }.getOrNull() ?: return
+        val revision = snapshot["revision"] as? Long ?: return
+        if (revision <= pushedSnapshotRevision) return
+        pushedSnapshotRevision = revision
+        Log.d(TAG, "v2 snapshot pushed rev=$revision ownership=${snapshot["ownership"]} audioUse=${snapshot["audioUse"]}")
+        runCatching { sendV2ToConfiguredPeers(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, snapshot)) }
+            .onFailure { Log.w(TAG, "v2 snapshot push failed", it) }
     }
 
     fun peerStatusReceivedAt(mac: String): Long? = ownershipObservations[mac.uppercase()]?.atElapsedMs
@@ -1138,11 +1166,18 @@ object CrossDevice {
             "call" -> PeerAudioUse.CALL
             else -> PeerAudioUse.UNKNOWN
         }
+        // A pushed snapshot can overtake a PONG built just before it: skip the older one, the session is fine.
+        val revision = snapshot["revision"] as? Long ?: return false
+        val known = peerOwnershipStore.observations()[address.uppercase()]
+        if (known != null && known.sessionId == remoteSession && revision < known.revision) {
+            Log.d(TAG, "[$address] older v2 snapshot skipped (rev $revision < ${known.revision})")
+            return true
+        }
         // HELLO's installation identity is bound to this configured MAC and the
         // snapshot session must remain the exact process session from that HELLO.
         val accepted = observeV2PeerSnapshot(
             address, snapshot["headsetId"] as? String, remoteSession,
-            snapshot["revision"] as? Long ?: return false, ownership, audioUse,
+            revision, ownership, audioUse,
         )
         LidAutoconnectDiagnostics.logEvent("peer_snapshot", mapOf("accepted" to accepted,
             "peer" to address, "ownership" to ownership, "audioUse" to audioUse,

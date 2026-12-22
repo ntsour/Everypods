@@ -71,6 +71,9 @@ Peers keep listening on the legacy service `1abbb9a4-…` and the setup service
 HELLO, SNAPSHOT, PING/PONG and their timings are unchanged: PING every 10 s,
 close after two missed responses, READY only after a matching PONG and an
 accepted snapshot. Every peer, phone or computer, runs the same heartbeat.
+A peer also sends a SNAPSHOT at once when a call starts or ends on it, or when
+it gains or loses the AirPods. A peer that receives a snapshot older than the
+one it has skips it.
 
 ## 2. State every peer publishes
 
@@ -145,7 +148,9 @@ holder applies Android's existing rules, plus one guard, in this order:
 3. Holder is in a call (any call it can detect: phone, VoIP, Teams) or a phone
    call is ringing there: deny `CALL_ACTIVE`, for every intent. This is Android's call veto;
    it is always on and has no setting. The holder also tells every peer it
-   still has the AirPods.
+   still has the AirPods. The requester must take that `AIRPODS_CONNECTED` as a
+   refusal and not connect, unless the user pressed Connect or Retry. "Released"
+   from a peer that wasn't the holder says nothing about the holder.
    A VoIP call that only rings is not a call for this rule, nor in `audioUse`:
    it rings on every device at once, and the one that asks is the one where it
    was answered. (Decided 22 December 2026.)
