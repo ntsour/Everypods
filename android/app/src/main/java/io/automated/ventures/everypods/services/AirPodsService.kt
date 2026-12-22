@@ -1737,6 +1737,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             if (isInAnyCall()) applyMuteStateFromAppNotif(muted)
         }
         CallNotifListener.onCallStateChanged = { ringing, active ->
+            logCallKind("call_notification", 0L)
             setupStemActions()
             if (!ringing && !active) handleIncomingCallOnceConnected = false
             // The one controller owns incoming, active, announcement and ordinary contexts.
@@ -1962,6 +1963,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> {
                         Log.d(TAG, "Call state: RINGING")
+                        logCallKindSamples("telephony_ringing")
                         reconcileHeadGestures()
                         isCallRinging = true
                         // Re-apply the stem config now that the call is ringing. The
@@ -1988,6 +1990,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                     TelephonyManager.CALL_STATE_OFFHOOK -> {
                         Log.d(TAG, "Call state: OFFHOOK")
+                        logCallKindSamples("telephony_offhook")
                         reconcileHeadGestures()
                         isCallRinging = false
                         if (resolvedEarState().bothInCase != true) CoroutineScope(
@@ -2011,6 +2014,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     TelephonyManager.CALL_STATE_IDLE -> {
                         PlaybackHold.onCallEnded()
                         Log.d(TAG, "Call state: IDLE")
+                        logCallKind("telephony_idle", 0L)
                         reconcileHeadGestures()
                         isInCall = false
                         isCallRinging = false
@@ -2031,6 +2035,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             // First, so the reconciles below already see the new mode.
             callAudioState.onModeChanged(mode)
             Log.d(TAG, "Audio mode changed: $mode")
+            logCallKind("audio_mode_$mode", 0L)
             if (mode == AudioManager.MODE_IN_COMMUNICATION) {
                 reconcileHeadGestures()
                 if (!isInCall && !isVoIPCallActive && !CallNotifListener.isVoipNotifRinging) {
@@ -4038,6 +4043,28 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     var islandOpen = false
     var islandWindow: IslandWindow? = null
+
+    /**
+     * Records whether Telecom reports the current call as a phone call (managed) or a VoIP
+     * call (self-managed), next to the other call signals. Diagnostic only: no decision reads it.
+     */
+    @SuppressLint("MissingPermission")
+    private fun logCallKind(trigger: String, delayMs: Long) {
+        val telecom = getSystemService(TELECOM_SERVICE) as? TelecomManager
+        val managed = runCatching { telecom?.isInManagedCall }.getOrNull()
+        val inCall = runCatching { telecom?.isInCall }.getOrNull()
+        Log.d(TAG, "CallKind trigger=$trigger delayMs=$delayMs managed=$managed inCall=$inCall " +
+            "notifRinging=${CallNotifListener.isVoipNotifRinging} notifActive=${CallNotifListener.isVoipNotifActive}")
+    }
+
+    /** Telecom can lag the telephony callback, so sample again shortly after it. */
+    private fun logCallKindSamples(trigger: String) {
+        logCallKind(trigger, 0L)
+        val handler = Handler(Looper.getMainLooper())
+        for (delayMs in longArrayOf(100L, 500L, 1_500L)) {
+            handler.postDelayed({ logCallKind(trigger, delayMs) }, delayMs)
+        }
+    }
 
     @SuppressLint("MissingPermission")
     fun showIsland(
