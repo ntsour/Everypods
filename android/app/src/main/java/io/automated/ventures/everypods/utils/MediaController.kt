@@ -246,6 +246,11 @@ object MediaController {
         if (Looper.myLooper() == handler.looper) reset.run() else handler.post(reset)
     }
 
+    /** A music takeover is waiting for the AirPods to become the audio output. */
+    val hasPendingMusicTakeover: Boolean
+        get() = pendingMusicTakeoverForMac != null &&
+            System.currentTimeMillis() - pendingMusicTakeoverSetAt <= PENDING_TAKEOVER_MAX_AGE_MS
+
     /** Called when we lose ownership or otherwise want to drop the pending state. */
     fun cancelPendingMusicTakeover() {
         if (pendingMusicTakeoverForMac != null) {

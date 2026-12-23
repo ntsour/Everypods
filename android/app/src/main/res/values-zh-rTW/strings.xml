@@ -283,9 +283,10 @@
     <string name="scan_paused">掃描已暫停</string>
     <string name="scanning">掃描</string>
     <string name="show_bottom_sheet_popup">底部表單彈出</string>
-    <string name="show_bottom_sheet_popup_description">當 AirPods 連接時，在底部顯示 iOS 風格的模式彈出視窗。</string>
+    <string name="show_bottom_sheet_popup_description">打開充電盒時，在螢幕底部顯示電池電量。</string>
     <string name="show_island_popup">動態島彈出窗口</string>
-    <string name="show_island_popup_description">在頂部顯示動態島式彈出視窗以進行連接和接管事件。</string>
+    <string name="show_island_popup_description">當 AirPods 連接或在裝置間切換時，在頂部顯示小型彈出視窗。</string>
+    <string name="popup_calls_note">通話期間，EveryPods 會選擇不遮擋通話按鈕的位置。</string>
     <string name="start_scan">開始掃描</string>
     <string name="subject">主題</string>
     <string name="support_content_description">支援EveryPods</string>

@@ -158,9 +158,10 @@
     <string name="listening_mode_noise_cancellation_description">Bloquea los sonidos externos</string>
     <string name="popup_animations">Animaciones emergentes</string>
     <string name="show_bottom_sheet_popup">Ventana emergente inferior</string>
-    <string name="show_bottom_sheet_popup_description">Muestra la ventana emergente estilo iOS en la parte inferior cuando los AirPods se conectan.</string>
+    <string name="show_bottom_sheet_popup_description">Muestra los niveles de batería en la parte inferior de la pantalla al abrir el estuche.</string>
     <string name="show_island_popup">Ventana emergente Dynamic Island</string>
-    <string name="show_island_popup_description">Muestra una ventana de estilo Dynamic Island en la parte superior cuando los AirPods se conectan o se transfieren a otro dispositivo.</string>
+    <string name="show_island_popup_description">Muestra una pequeña ventana en la parte superior cuando tus AirPods se conectan o cambian de dispositivo.</string>
+    <string name="popup_calls_note">Durante las llamadas, EveryPods elige la posición que deja visibles los botones de la llamada.</string>
     <string name="eq_reset">Restablecer</string>
     <string name="app_language">Idioma de la aplicación</string>
     <string name="system_default">Predeterminado del sistema</string>

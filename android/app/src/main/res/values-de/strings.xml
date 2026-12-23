@@ -2,9 +2,10 @@
 <resources>
     <string name="popup_animations">Popup-Animationen</string>
     <string name="show_bottom_sheet_popup">Popup unten</string>
-    <string name="show_bottom_sheet_popup_description">Zeigt das Popup im iOS-Stil unten an, wenn AirPods sich verbinden.</string>
+    <string name="show_bottom_sheet_popup_description">Zeigt beim Öffnen des Ladecase die Akkustände unten auf dem Bildschirm an.</string>
     <string name="show_island_popup">Dynamic Island Popup</string>
-    <string name="show_island_popup_description">Zeigt das Popup im Dynamic-Island-Stil oben für Verbindungs- und Übergabe-Ereignisse.</string>
+    <string name="show_island_popup_description">Zeigt oben ein kleines Popup an, wenn sich deine AirPods verbinden oder das Gerät wechseln.</string>
+    <string name="popup_calls_note">Bei Anrufen wählt EveryPods die Position, bei der die Anruftasten sichtbar bleiben.</string>
     <string name="eq_recommended">Empfohlen</string>
     <string name="eq_custom">Angepasst</string>
     <string name="eq_bass">Bass</string>

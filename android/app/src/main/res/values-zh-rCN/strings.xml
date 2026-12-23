@@ -277,9 +277,10 @@
     <string name="scanning">扫描</string>
     <string name="settings">设置</string>
     <string name="show_bottom_sheet_popup">底部表单弹出</string>
-    <string name="show_bottom_sheet_popup_description">当 AirPods 连接时，在底部显示 iOS 风格的模式弹出窗口。</string>
+    <string name="show_bottom_sheet_popup_description">打开充电盒时，在屏幕底部显示电池电量。</string>
     <string name="show_island_popup">动态岛弹出窗口</string>
-    <string name="show_island_popup_description">在顶部显示动态岛式弹出窗口以进行连接和接管事件。</string>
+    <string name="show_island_popup_description">当 AirPods 连接或在设备间切换时，在顶部显示小弹窗。</string>
+    <string name="popup_calls_note">通话期间，EveryPods 会选择不遮挡通话按钮的位置。</string>
     <string name="start_scan">开始扫描</string>
     <string name="subject">主题</string>
     <string name="support_content_description">支持EveryPods</string>

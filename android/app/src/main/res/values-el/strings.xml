@@ -150,9 +150,10 @@
     <string name="show_phone_battery_in_widget_description">Εμφάνιση της μπαταρίας του τηλεφώνου δίπλα στην μπαταρία των AirPods στο γραφικό στοιχείο</string>
     <string name="popup_animations">Αναδυόμενα παράθυρα</string>
     <string name="show_bottom_sheet_popup">Αναδυόμενο παράθυρο στο κάτω μέρος</string>
-    <string name="show_bottom_sheet_popup_description">Εμφάνιση παραθύρου τύπου iOS στο κάτω μέρος της οθόνης όταν συνδέονται τα AirPods.</string>
+    <string name="show_bottom_sheet_popup_description">Εμφάνιση των επιπέδων μπαταρίας στο κάτω μέρος της οθόνης όταν ανοίγετε τη θήκη.</string>
     <string name="show_island_popup">Αναδυόμενο παράθυρο Dynamic Island</string>
-    <string name="show_island_popup_description">Εμφάνιση παραθύρου τύπου Dynamic Island στο επάνω μέρος για συμβάντα σύνδεσης και εναλλαγής συσκευής.</string>
+    <string name="show_island_popup_description">Εμφάνιση μικρού παραθύρου στο επάνω μέρος όταν τα AirPods συνδέονται ή αλλάζουν συσκευή.</string>
+    <string name="popup_calls_note">Στις κλήσεις, το EveryPods επιλέγει τη θέση που αφήνει ορατά τα κουμπιά της κλήσης.</string>
     <string name="conversational_awareness_volume">Ένταση πολυμέσων κατά τη συνομιλία</string>
     <string name="conversational_awareness_volume_description">Όταν μιλάτε, η ένταση των πολυμέσων ορίζεται σε αυτό το ποσοστό της μέγιστης. Όταν σταματάτε, επανέρχεται στην προηγούμενη τιμή.</string>
     <string name="conversational_awareness_master_description">Μειώνει την ένταση των πολυμέσων όταν αρχίζετε να μιλάτε, με προαιρετική παύση της μουσικής. Απαιτείται για τις παρακάτω επιλογές.</string>

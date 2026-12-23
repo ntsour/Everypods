@@ -232,6 +232,8 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
     island would cover it.
   - **Top island** on the lock screen and the in-call screen (outgoing or answered calls).
     Here the Answer / call controls are at the bottom, and the popup covered them.
+  - When a ringing call is answered, an open bottom sheet closes and the progress continues in the
+    island. A media hold interrupted by a ring moves from the island to the sheet.
   - Otherwise only failures are shown, as a notification.
 - **Phases:** "Asking … to let go" → "Moving your call to {name}…" → "Switching call audio…".
   A2DP events only move the phase to CONNECTING. The headset (HFP) profile connecting moves

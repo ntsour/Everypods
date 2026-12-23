@@ -278,9 +278,10 @@
     <string name="scanning">Scansione</string>
     <string name="settings">Impostazioni</string>
     <string name="show_bottom_sheet_popup">Popup del foglio inferiore</string>
-    <string name="show_bottom_sheet_popup_description">Mostra il popup modale in stile iOS in basso quando gli AirPods si connettono.</string>
+    <string name="show_bottom_sheet_popup_description">Mostra i livelli della batteria in basso sullo schermo quando apri la custodia.</string>
     <string name="show_island_popup">Popup dell\'isola dinamica</string>
-    <string name="show_island_popup_description">Mostra il popup in stile isola dinamica in alto per gli eventi di connessione e acquisizione.</string>
+    <string name="show_island_popup_description">Mostra un piccolo popup in alto quando gli AirPods si connettono o cambiano dispositivo.</string>
+    <string name="popup_calls_note">Durante le chiamate, EveryPods sceglie la posizione che lascia visibili i pulsanti della chiamata.</string>
     <string name="start_scan">Avvia scansione</string>
     <string name="subject">Oggetto</string>
     <string name="support_content_description">Supporta EveryPods</string>

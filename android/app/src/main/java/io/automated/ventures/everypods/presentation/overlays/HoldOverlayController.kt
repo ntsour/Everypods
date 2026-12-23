@@ -41,6 +41,8 @@ import io.automated.ventures.everypods.utils.HoldKind
 import io.automated.ventures.everypods.utils.HoldPhase
 import io.automated.ventures.everypods.utils.HoldStatus
 import io.automated.ventures.everypods.utils.PlaybackHold
+import io.automated.ventures.everypods.utils.PopupPolicy
+import io.automated.ventures.everypods.utils.PopupSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,6 +71,10 @@ object HoldOverlayController {
 
     private var island: IslandWindow? = null
     private var popup: PopupWindow? = null
+    /** The last sheet opened here; it stays up for its auto-close after the hold has ended. */
+    private var lastSheet: PopupWindow? = null
+    /** The current island was opened during a call, so it already sits away from the call buttons. */
+    private var islandForCall = false
     private var notificationShown = false
     /** Phase the notification currently shows (null = none); it is only re-posted on a phase change. */
     private var notifiedPhase: HoldPhase? = null
@@ -102,6 +108,37 @@ object HoldOverlayController {
     fun stop() {
         main.post { stopOnMain() }
     }
+
+    /** A call started ringing, was answered or ended (main thread). */
+    fun onCallStateChanged() {
+        val svc = service ?: return
+        PlaybackHold.status.value?.let { render(it) }
+        if (callAnswered(svc)) lastSheet?.close()
+    }
+
+    private fun audioMode(svc: AirPodsService): Int =
+        (svc.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode ?: AudioManager.MODE_NORMAL
+
+    // The takeover starts on the RINGING phone state, before Telecom switches the audio mode
+    // (26 Nov: the mode turned RINGTONE 60 ms after this check, so a ringing call got the island
+    // under the incoming-call banner). The phone and VoIP ring flags are set first.
+    private fun ringing(svc: AirPodsService): Boolean =
+        svc.callRinging || audioMode(svc) == AudioManager.MODE_RINGTONE
+
+    private fun callAnswered(svc: AirPodsService): Boolean =
+        !ringing(svc) && audioMode(svc).let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION }
+
+    private fun inCall(svc: AirPodsService): Boolean = ringing(svc) || callAnswered(svc)
+
+    private fun wantedSurface(
+        svc: AirPodsService, prefs: android.content.SharedPreferences, status: HoldStatus, locked: Boolean,
+    ): PopupSurface = PopupPolicy.progressSurface(
+        islandOn = prefs.getBoolean("show_island_popup", true),
+        sheetOn = prefs.getBoolean("show_bottom_sheet_popup", false),
+        inCall = status.kind == HoldKind.CALL || inCall(svc),
+        ringing = ringing(svc),
+        locked = locked,
+    )
 
     private fun startOnMain(svc: AirPodsService) {
         stopOnMain()
@@ -168,38 +205,31 @@ object HoldOverlayController {
         val canOverlay = Settings.canDrawOverlays(svc)
         val progress = PlaybackHold.progressFraction(status, SystemClock.uptimeMillis())
 
-        val isCall = status.kind == HoldKind.CALL
         val locked = (svc.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
-        // Calls: a ringing call on an unlocked phone shows a heads-up banner at the top, so the
-        // bottom popup is used then. Otherwise (lock screen, or the full in-call screen) the
-        // Answer / call controls are at the bottom, so the top island is used.
-        // The takeover starts on the RINGING phone state, before Telecom switches the audio mode
-        // (26 Nov: the mode turned RINGTONE 60 ms after this check, so a ringing call got the island
-        // under the incoming-call banner). The phone and VoIP ring flags are set first.
-        val ringing = svc.callRinging ||
-            (svc.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode == AudioManager.MODE_RINGTONE
-        val callAtBottom = ringing && !locked
+        val surface = wantedSurface(svc, prefs, status, locked)
+        if (popup != null && surface == PopupSurface.ISLAND && callAnswered(svc)) {
+            // Answered: the call buttons are now at the bottom, under the sheet.
+            popup?.let { w -> popup = null; w.close() }
+            if (status.phase == HoldPhase.CONNECTED) dismissed = true
+        } else if (island != null && surface == PopupSurface.SHEET && !islandForCall) {
+            // A call rings during a media handover: free the banner at the top.
+            island?.let { w -> island = null; w.close() }
+            if (status.phase == HoldPhase.CONNECTED) dismissed = true
+        }
+        val name = prefs.getString("name", "AirPods Pro").toString()
         when {
             island != null -> renderIsland(status, progress)
             popup != null -> renderPopup(status, progress)
-            dismissed -> Unit
-            isCall && canShowOverlay(prefs, canOverlay) && callAtBottom -> {
-                showPopup(svc, prefs.getString("name", "AirPods Pro").toString())
+            dismissed || !canOverlay -> Unit
+            surface == PopupSurface.SHEET -> {
+                showPopup(svc, name)
                 renderPopup(status, progress)
             }
-            isCall && canShowOverlay(prefs, canOverlay) -> {
-                showIsland(svc, prefs.getString("name", "AirPods Pro").toString(), status)
+            surface == PopupSurface.ISLAND -> {
+                islandForCall = status.kind == HoldKind.CALL || inCall(svc)
+                showIsland(svc, name, status)
                 renderIsland(status, progress)
             }
-            canOverlay && prefs.getBoolean("show_island_popup", true) -> {
-                showIsland(svc, prefs.getString("name", "AirPods Pro").toString(), status)
-                renderIsland(status, progress)
-            }
-            canOverlay && prefs.getBoolean("show_bottom_sheet_popup", false) -> {
-                showPopup(svc, prefs.getString("name", "AirPods Pro").toString())
-                renderPopup(status, progress)
-            }
-            else -> Unit
         }
 
         // Notification: progress and failure while locked (the lock screen may not draw the
@@ -233,6 +263,7 @@ object HoldOverlayController {
         val w = IslandWindow(svc.applicationContext)
         island = w
         svc.islandWindow = w
+        svc.notePopupShown()
         w.onClosed = { onWindowClosed(w) }
         try {
             w.show(name, 0, svc, type)
@@ -247,8 +278,15 @@ object HoldOverlayController {
 
     private fun showPopup(svc: AirPodsService, name: String) {
         val ref = arrayOfNulls<PopupWindow>(1)
-        val w = PopupWindow(svc.applicationContext) { ref[0]?.let { onWindowClosed(it) } }
+        val w = PopupWindow(svc.applicationContext) {
+            ref[0]?.let {
+                if (lastSheet === it) lastSheet = null
+                onWindowClosed(it)
+            }
+        }
         ref[0] = w
+        lastSheet = w
+        svc.notePopupShown()
         popup = w
         try {
             w.open(name, svc.batteryNotification, holdMode = true)

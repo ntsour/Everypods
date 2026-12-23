@@ -1,0 +1,81 @@
+package io.automated.ventures.everypods.utils
+
+/** What happened that may deserve a pop-up. See docs/popups.md. */
+enum class PopupEvent {
+    /** The case was opened near the phone. */
+    CASE_OPENED,
+    /** The AirPods connected without a takeover, for example after the case was opened. */
+    CONNECTED,
+    /** A bud went in while the AirPods were already connected. */
+    WORN,
+    /** A takeover brought the AirPods to this phone. */
+    HANDOVER_HERE,
+    /** Another device took the AirPods. */
+    MOVED_AWAY,
+}
+
+enum class PopupSurface { NONE, ISLAND, SHEET }
+
+/**
+ * Decides which pop-up an event shows: the bottom sheet when the case is opened, the island when the
+ * AirPods connect or move. During a call only the handover progress shows, away from the call buttons.
+ */
+object PopupPolicy {
+    /** The lid signal can flicker, so the sheet shows at most this often. */
+    const val SHEET_REPEAT_MS = 30_000L
+    /** Connecting and putting the AirPods in are usually one action: one pop-up. */
+    const val SAME_ACTION_MS = 10_000L
+    /** A link that comes back within this time, with the case not opened in between, is a brief drop. */
+    const val BRIEF_DROP_MS = 30_000L
+
+    data class State(
+        val islandOn: Boolean,
+        val sheetOn: Boolean,
+        /** A phone or VoIP call rings or is active. */
+        val inCall: Boolean = false,
+        val sheetOpen: Boolean = false,
+        /** Time since the sheet last opened; null = not yet. */
+        val sinceSheetMs: Long? = null,
+        /** Time since any pop-up last opened; null = not yet. */
+        val sincePopupMs: Long? = null,
+    )
+
+    fun surface(event: PopupEvent, state: State): PopupSurface {
+        if (state.inCall) return PopupSurface.NONE
+        val island = if (state.islandOn) PopupSurface.ISLAND else PopupSurface.NONE
+        return when (event) {
+            PopupEvent.CASE_OPENED ->
+                if (state.sheetOn && !within(state.sinceSheetMs, SHEET_REPEAT_MS)) PopupSurface.SHEET
+                else PopupSurface.NONE
+            PopupEvent.CONNECTED, PopupEvent.WORN ->
+                if (state.sheetOpen || within(state.sincePopupMs, SAME_ACTION_MS)) PopupSurface.NONE else island
+            PopupEvent.HANDOVER_HERE -> preferred(state.islandOn, state.sheetOn)
+            PopupEvent.MOVED_AWAY -> island
+        }
+    }
+
+    /**
+     * Where the progress of a handover goes. In a call either setting is enough and the side follows the call
+     * buttons: a ring on an unlocked phone has them in the banner at the top; on the lock screen and in the
+     * call screen they are at the bottom.
+     */
+    fun progressSurface(
+        islandOn: Boolean, sheetOn: Boolean, inCall: Boolean, ringing: Boolean, locked: Boolean,
+    ): PopupSurface = when {
+        !islandOn && !sheetOn -> PopupSurface.NONE
+        !inCall -> preferred(islandOn, sheetOn)
+        ringing && !locked -> PopupSurface.SHEET
+        else -> PopupSurface.ISLAND
+    }
+
+    fun isBriefDrop(nowMs: Long, disconnectedAtMs: Long, caseOpenedAtMs: Long): Boolean =
+        disconnectedAtMs > 0L && nowMs - disconnectedAtMs < BRIEF_DROP_MS && caseOpenedAtMs < disconnectedAtMs
+
+    private fun preferred(islandOn: Boolean, sheetOn: Boolean) = when {
+        islandOn -> PopupSurface.ISLAND
+        sheetOn -> PopupSurface.SHEET
+        else -> PopupSurface.NONE
+    }
+
+    private fun within(sinceMs: Long?, windowMs: Long) = sinceMs != null && sinceMs < windowMs
+}

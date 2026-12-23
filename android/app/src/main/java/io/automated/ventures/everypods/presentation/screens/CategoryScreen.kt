@@ -781,6 +781,8 @@ private fun AppSettingsContent(appState: AppSettingsUiState, appSettingsViewMode
         MenuDivider()
         StyledToggle(label = stringResource(R.string.show_island_popup), description = stringResource(R.string.show_island_popup_description),
             checked = appState.showIslandPopup, onCheckedChange = appSettingsViewModel::setShowIslandPopup)
+        MenuDivider()
+        Text(stringResource(R.string.popup_calls_note), style = captionStyle(dark), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     } }
     BackgroundActivitySection()
     SettingsSection(stringResource(R.string.ui_permissions)) {
