@@ -1212,10 +1212,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Intent(AirPodsNotifications.AIRPODS_DISCONNECTED)
                 .putExtra(EXTRA_CONNECTION_GENERATION, generation)
 
-        init {
-            System.loadLibrary("bluetooth_socket")
-        }
-
         /**
          * Cooldown after a peer-initiated drop (ACL_DISCONNECTED).
          * While `SystemClock.elapsedRealtime() < peerDropCooldownUntilMs`, auto-reconnect
@@ -1721,6 +1717,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             stopSelf()
             return
         }
+        // Exempts the hidden BluetoothSocket constructors; needed before any AACP connection.
+        System.loadLibrary("bluetooth_socket")
         runningService = this
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
             "service created ${io.automated.ventures.everypods.automation.GymAutomationDiagnostics.environment(this)}")
