@@ -244,6 +244,31 @@ fun registerMappingArchive(variant: com.android.build.api.variant.ApplicationVar
     tasks.matching { it.name == "assemble$cap" || it.name == "bundle$cap" }.configureEach { finalizedBy(archive) }
 }
 
+// Robolectric downloads the Android jars itself while the tests run, uncached and without retries, so
+// one refused download fails every test that uses them. Gradle resolves and caches them instead.
+// The versions are the ones robolectric 4.14 asks for (DefaultSdkProvider); update them with it, and
+// add a line when a test uses a new @Config(sdk = ...).
+val robolectricSdks = configurations.create("robolectricSdks") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    robolectricSdks("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7") // sdk 33
+    robolectricSdks("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") // sdk 34
+    robolectricSdks("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7") // sdk 35
+}
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+val copyRobolectricSdks = tasks.register<Sync>("copyRobolectricSdks") {
+    from(robolectricSdks)
+    into(robolectricSdkDir)
+}
+val robolectricSdkPath = robolectricSdkDir.get().asFile.absolutePath
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricSdks)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkPath)
+}
+
 tasks.register<Exec>("validateLocalizationResources") {
     group = "verification"
     description = "Validates complete translated display and speech resources."
