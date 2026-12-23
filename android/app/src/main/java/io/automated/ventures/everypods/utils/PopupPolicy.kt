@@ -28,6 +28,9 @@ object PopupPolicy {
     /** A link that comes back within this time, with the case not opened in between, is a brief drop. */
     const val BRIEF_DROP_MS = 30_000L
 
+    /** Taken off this long ago, a bud no longer tells that an opening is for putting it away. */
+    const val PUT_AWAY_MS = 10 * 60_000L
+
     data class State(
         val islandOn: Boolean,
         val sheetOn: Boolean,
@@ -70,6 +73,14 @@ object PopupPolicy {
 
     fun isBriefDrop(nowMs: Long, disconnectedAtMs: Long, caseOpenedAtMs: Long): Boolean =
         disconnectedAtMs > 0L && nowMs - disconnectedAtMs < BRIEF_DROP_MS && caseOpenedAtMs < disconnectedAtMs
+
+    /**
+     * The empty case sends nothing, so putting the first bud back reads as "lid opened". The AirPods were inside
+     * only if none was worn since the lid last closed (23 Dec 2026: the sheet showed on putting them away).
+     * All times are elapsed realtime, 0 = never.
+     */
+    fun isPuttingAway(nowMs: Long, lastWornAtMs: Long, lidClosedAtMs: Long): Boolean =
+        lastWornAtMs > lidClosedAtMs && nowMs - lastWornAtMs < PUT_AWAY_MS
 
     private fun preferred(islandOn: Boolean, sheetOn: Boolean) = when {
         islandOn -> PopupSurface.ISLAND

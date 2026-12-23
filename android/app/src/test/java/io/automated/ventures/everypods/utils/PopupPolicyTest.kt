@@ -70,6 +70,17 @@ class PopupPolicyTest {
     }
 
     @Test
+    fun `only an opening with the AirPods inside counts as opening the case`() {
+        fun at(m: Int, s: Int) = (m * 60 + s) * 1_000L
+        // Pixel 10, 23 Dec 2026: taken out 13:10:58, put back 13:13:41 (closed 13:13:47), taken out 13:14:10.
+        assertFalse(PopupPolicy.isPuttingAway(at(10, 58), lastWornAtMs = 0, lidClosedAtMs = 0))
+        assertTrue(PopupPolicy.isPuttingAway(at(13, 41), lastWornAtMs = at(13, 36), lidClosedAtMs = 0))
+        assertFalse(PopupPolicy.isPuttingAway(at(14, 10), lastWornAtMs = at(13, 36), lidClosedAtMs = at(13, 47)))
+        // The lid's closing was missed: the wear no longer counts after a while.
+        assertFalse(PopupPolicy.isPuttingAway(at(23, 36), lastWornAtMs = at(13, 36), lidClosedAtMs = 0))
+    }
+
+    @Test
     fun `a brief drop is not a new connection, unless the case was opened`() {
         assertTrue(PopupPolicy.isBriefDrop(nowMs = 100_000, disconnectedAtMs = 90_000, caseOpenedAtMs = 50_000))
         assertFalse(PopupPolicy.isBriefDrop(nowMs = 100_000, disconnectedAtMs = 90_000, caseOpenedAtMs = 98_000))

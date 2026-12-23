@@ -1568,9 +1568,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     "macPresent" to macAddress.isNotBlank(),
                 ))
                 lidOtherOwnerNotifiedForOpen = false
-                caseOpenedAtMs = now
-                // With both buds worn, a lid change in the advert is not the user opening the case for them.
-                if (!(status?.isLeftInEar == true && status.isRightInEar)) showPopupFor(PopupEvent.CASE_OPENED)
+                if (PopupPolicy.isPuttingAway(now, maxOf(bleManager.lastWornElapsedMs, lastWornOnLinkMs), lidClosedAtMs)) {
+                    Log.d(TAG, "Lid opened to put the AirPods away: no popup")
+                } else {
+                    caseOpenedAtMs = now
+                    showPopupFor(PopupEvent.CASE_OPENED)
+                }
                 // Try to update case battery immediately. If the BLE packet just arrived
                 // it may not yet have a valid level (0xFF); updateCaseBatteryFromBLE()
                 // will also be called from onDeviceStatusChanged / onBatteryChanged on
@@ -1602,6 +1605,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 maybeScheduleLidAutoconnect()
             } else {
                 Log.d(TAG, "Lid closed")
+                lidClosedAtMs = now
                 LidAutoconnectDiagnostics.logEvent("lid_closed", mapOf("reason" to "ble_lid_closed"))
                 if (retainRecovery) {
                     LidAutoconnectDiagnostics.logEvent("lid_closed_recovery_retained",
@@ -3358,6 +3362,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             earDetectionNotification.setStatus(earDetection)
             val worn = earDetection[earDetection.size - 2] == 0x00.toByte() ||
                 earDetection[earDetection.size - 1] == 0x00.toByte()
+            if (worn) lastWornOnLinkMs = SystemClock.elapsedRealtime()
             Log.d("AirPodsParser", "First wear report on this link (${earDetection[earDetection.size - 2]} " +
                 "${earDetection[earDetection.size - 1]}): baseline only, no play/pause")
             if (config.earDetectionEnabled && worn) {
@@ -3373,6 +3378,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
         var justEnabledA2dp = false
         earDetectionNotification.setStatus(earDetection)
+        if (inEarData.contains(true) || earDetectionNotification.status.contains(0x00.toByte())) {
+            lastWornOnLinkMs = SystemClock.elapsedRealtime()
+        }
         if (config.earDetectionEnabled) {
             val data = earDetection.copyOfRange(earDetection.size - 2, earDetection.size)
             inEar = data[0] == 0x00.toByte() && data[1] == 0x00.toByte()
@@ -4160,6 +4168,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var sheetShownAtMs: Long? = null
     private var popupShownAtMs: Long? = null
     private var caseOpenedAtMs = 0L
+    private var lidClosedAtMs = 0L
+    /** When the direct link last had a bud in an ear. */
+    @Volatile private var lastWornOnLinkMs = 0L
     var audioDisconnectedAtMs = 0L
 
     /** Shows the pop-up that [PopupPolicy] picks for [event], if any. Safe to call from any thread. */
