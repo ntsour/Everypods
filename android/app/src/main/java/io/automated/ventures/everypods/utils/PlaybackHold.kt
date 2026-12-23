@@ -73,14 +73,23 @@ enum class FocusLossAction { REHOLD, USER_TOOK_BACK }
 
 object PlaybackHoldFocusPolicy {
     /**
-     * A media app that is still starting when the hold's focus is granted requests focus itself a few hundred ms
-     * later (23 Dec 2026: Pocket Casts, loss 250 ms after the grant). That is its own startup, not the user.
+     * Re-holds allowed per hold. A media app takes focus back when it finishes its own start (23 Dec 2026:
+     * Pocket Casts, 250 ms after the grant) and again when the user presses play while the AirPods are still
+     * connecting (23 Dec 2026, 7.8 s in). Both still mean "play on the AirPods". The cap stops a fight with an
+     * app that keeps requesting focus.
      */
-    const val STARTUP_FOCUS_GRACE_MS = 1_500L
+    const val MAX_REHOLDS = 3
 
-    fun onFocusLoss(msSinceGrant: Long, reholdUsed: Boolean): FocusLossAction =
-        if (!reholdUsed && msSinceGrant <= STARTUP_FOCUS_GRACE_MS) FocusLossAction.REHOLD
-        else FocusLossAction.USER_TOOK_BACK
+    /**
+     * While the hand-over is in progress the hold keeps the app paused. Once it has FAILED, the user's choice
+     * (Retry / Play on phone, or pressing play in the app) wins.
+     */
+    fun onFocusLoss(phase: HoldPhase?, reholdsUsed: Int): FocusLossAction =
+        if (phase != HoldPhase.FAILED && phase != HoldPhase.CONNECTED && reholdsUsed < MAX_REHOLDS) {
+            FocusLossAction.REHOLD
+        } else {
+            FocusLossAction.USER_TOOK_BACK
+        }
 }
 
 data class HoldStatus(
@@ -150,7 +159,7 @@ object PlaybackHold {
     private var suppressUntil = 0L
     private var holdToken = 0
     private var focusGrantedAt = 0L
-    private var reholdUsed = false
+    private var reholdsUsed = 0
     @Volatile private var kind = HoldKind.MEDIA
 
     /** True from [start] / [startCall] until the hold is released or cancelled. */
@@ -273,7 +282,7 @@ object PlaybackHold {
         }
         focusRequest = req
         focusGrantedAt = now
-        reholdUsed = false
+        reholdsUsed = 0
         mac = deviceMac
         kind = HoldKind.MEDIA
         profileConnecting = false
@@ -425,11 +434,11 @@ object PlaybackHold {
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     val sinceGrant = SystemClock.uptimeMillis() - focusGrantedAt
-                    if (PlaybackHoldFocusPolicy.onFocusLoss(sinceGrant, reholdUsed) == FocusLossAction.REHOLD &&
+                    if (PlaybackHoldFocusPolicy.onFocusLoss(current?.phase, reholdsUsed) == FocusLossAction.REHOLD &&
                         rehold(sinceGrant)
                     ) return@onMain
-                    // Another app (almost certainly the one we paused: the user pressed
-                    // play in it) took focus permanently. End the hold, connection continues.
+                    // The hold has failed (or re-holds ran out) and the app took focus: the user chose
+                    // to play here. End the hold, connection continues.
                     Log.d(TAG, "AUDIOFOCUS_LOSS during hold: user took playback back, ending hold")
                     suppressUntil = SystemClock.uptimeMillis() + USER_CANCEL_SUPPRESS_MS
                     release(replaySafetyNet = false, abandon = false, userTookBack = true)
@@ -441,14 +450,16 @@ object PlaybackHold {
     }
 
     /**
-     * The media app finished its own start and took focus. Ask again so it gets a transient loss and pauses
-     * (the pause is purely the focus loss), keeping the hold and the mute. False if focus was not granted.
+     * The media app took focus while the AirPods are still on their way (its own start, or the user pressing
+     * play again). Ask again so it gets a transient loss and pauses (the pause is purely the focus loss),
+     * keeping the hold and the mute. False if focus was not granted.
      */
     private fun rehold(sinceGrant: Long): Boolean {
         val am = audioManager ?: return false
         val req = focusRequest ?: return false
-        reholdUsed = true
-        Log.d(TAG, "AUDIOFOCUS_LOSS in startup grace (${sinceGrant}ms): media app's own focus request, re-holding")
+        reholdsUsed++
+        Log.d(TAG, "AUDIOFOCUS_LOSS while connecting (${sinceGrant}ms after grant, phase=${current?.phase}): " +
+            "re-holding ($reholdsUsed/${PlaybackHoldFocusPolicy.MAX_REHOLDS})")
         MediaController.markSelfAction()
         val result = runCatching { am.requestAudioFocus(req) }.getOrNull()
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
