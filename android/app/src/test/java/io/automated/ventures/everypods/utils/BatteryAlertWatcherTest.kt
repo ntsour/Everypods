@@ -203,6 +203,51 @@ class BatteryAlertWatcherTest {
     }
 
     @Test
+    fun `reconnect at the same level within 10 minutes does not speak twice`() {
+        setSystemTtsEngine()
+        setBatteryAlertsEnabled(threshold = 40)
+        val case = Battery(BatteryComponent.CASE, 40, BatteryStatus.NOT_CHARGING)
+
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true, forceSpeakIfLow = true)
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true, forceSpeakIfLow = true)
+
+        verify(exactly = 1) { AnnouncementCoordinator.announceSpeech(any(), any(), any()) }
+    }
+
+    @Test
+    fun `pending alert is not flushed right after the last alert`() {
+        setSystemTtsEngine()
+        setBatteryAlertsEnabled(threshold = 40)
+        val case = Battery(BatteryComponent.CASE, 30, BatteryStatus.NOT_CHARGING)
+
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true)
+        every { AnnouncementAudioRoute.canAnnounceToAirPods(any()) } returns false
+        BatteryAlertWatcher.checkAndMaybeAlert(
+            context, listOf(Battery(BatteryComponent.CASE, 20, BatteryStatus.NOT_CHARGING)), anyBudInEar = true,
+        )
+        every { AnnouncementAudioRoute.canAnnounceToAirPods(any()) } returns true
+        BatteryAlertWatcher.checkAndMaybeAlert(
+            context, listOf(Battery(BatteryComponent.CASE, 20, BatteryStatus.NOT_CHARGING)), anyBudInEar = true,
+        )
+
+        verify(exactly = 1) { AnnouncementCoordinator.announceSpeech(any(), any(), any()) }
+    }
+
+    @Test
+    fun `takeover settling queues the alert and it speaks once after settling`() {
+        setSystemTtsEngine()
+        setBatteryAlertsEnabled(threshold = 40)
+        val case = Battery(BatteryComponent.CASE, 30, BatteryStatus.NOT_CHARGING)
+
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true, takeoverSettling = true)
+        verify(exactly = 0) { AnnouncementCoordinator.announceSpeech(any(), any(), any()) }
+
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true, takeoverSettling = false)
+        BatteryAlertWatcher.checkAndMaybeAlert(context, listOf(case), anyBudInEar = true, takeoverSettling = false)
+        verify(exactly = 1) { AnnouncementCoordinator.announceSpeech(any(), any(), any()) }
+    }
+
+    @Test
     fun `charging case never triggers or keeps a low-battery alert`() {
         setSystemTtsEngine()
         setBatteryAlertsEnabled(threshold = 40)

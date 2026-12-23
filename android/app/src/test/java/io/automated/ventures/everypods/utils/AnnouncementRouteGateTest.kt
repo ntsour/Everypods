@@ -24,7 +24,8 @@ class AnnouncementRouteGateTest {
         btConnect: Boolean = true,
         otherBt: Boolean = false,
         preview: Boolean = false,
-    ) = Input(route, managed, btConnect, otherBt, preview)
+        quiet: String? = null,
+    ) = Input(route, managed, btConnect, otherBt, preview, quiet)
 
     private fun decide(i: Input) = AnnouncementRouteGate.decide(i)
 
@@ -149,5 +150,17 @@ class AnnouncementRouteGateTest {
         val line = decide(input(listOf(car))).logLine
         assertFalse(line, line.contains("00:1A:7D:DA:71:13"))
         assertTrue(line, line.contains("…71:13"))
+    }
+
+    @Test
+    fun quietReasonBlocksEvenOnManagedAirPods() {
+        val d = decide(input(listOf(airPods), quiet = "yielding AirPods to peer"))
+        assertFalse(d.announce)
+        assertEquals("handover: yielding AirPods to peer", d.reason)
+    }
+
+    @Test
+    fun previewIgnoresQuietReason() {
+        assertTrue(decide(input(emptyList(), preview = true, quiet = "yielding AirPods to peer")).announce)
     }
 }
