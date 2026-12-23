@@ -51,6 +51,7 @@ import io.automated.ventures.everypods.data.AirPodsNotifications
 import io.automated.ventures.everypods.data.Battery
 import io.automated.ventures.everypods.data.BatteryComponent
 import io.automated.ventures.everypods.data.BatteryStatus
+import io.automated.ventures.everypods.services.ServiceManager
 import io.automated.ventures.everypods.utils.HoldKind
 import io.automated.ventures.everypods.utils.HoldPhase
 import io.automated.ventures.everypods.utils.HoldStatus
@@ -269,12 +270,9 @@ class PopupWindow(
         batteryUpdateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == AirPodsNotifications.BATTERY_DATA) {
-                    val batteryList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableArrayListExtra("data", Battery::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableArrayListExtra("data")
-                    }
+                    // Not from the intent: reading a typed list of our own parcelables crashes
+                    // minified builds on Android 13 (null enclosing class in Parcel).
+                    val batteryList = ServiceManager.getService()?.getBattery()
                     if (batteryList != null) {
                         updateBatteryStatusFromList(batteryList)
                     }
