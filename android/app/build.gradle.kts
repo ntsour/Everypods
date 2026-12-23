@@ -248,14 +248,17 @@ fun registerMappingArchive(variant: com.android.build.api.variant.ApplicationVar
 // one refused download fails every test that uses them. Gradle resolves and caches them instead.
 // The versions are the ones robolectric 4.14 asks for (DefaultSdkProvider); update them with it, and
 // add a line when a test uses a new @Config(sdk = ...).
-val robolectricSdks = configurations.create("robolectricSdks") {
-    isCanBeConsumed = false
-    isTransitive = false
-}
-dependencies {
-    robolectricSdks("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7") // sdk 33
-    robolectricSdks("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") // sdk 34
-    robolectricSdks("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7") // sdk 35
+val robolectricSdks = mapOf(
+    33 to "13-robolectric-9030017-i7",
+    34 to "14-robolectric-10818077-i7",
+    35 to "15-robolectric-12650502-i7",
+).map { (sdk, version) ->
+    // One configuration each: in a shared one Gradle would keep only the newest version.
+    configurations.create("robolectricSdk$sdk") {
+        isCanBeConsumed = false
+        isTransitive = false
+        dependencies.add(project.dependencies.create("org.robolectric:android-all-instrumented:$version"))
+    }
 }
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
 val copyRobolectricSdks = tasks.register<Sync>("copyRobolectricSdks") {
