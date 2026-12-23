@@ -16,6 +16,9 @@ import java.util.Locale
  *  - Never the phone speaker / earpiece, wired or USB outputs.
  *  - Without BLUETOOTH_CONNECT the route address cannot be trusted (Android
  *    anonymises it), so the AirPods-only default skips.
+ *  - While this phone is yielding the AirPods to a peer ([Input.quietReason]),
+ *    stay silent whatever the route says: A2DP can linger on phones without
+ *    BLUETOOTH_PRIVILEGED and speech would collide with the peer's takeover.
  *
  * Runtime decisions are logged to [TAG] ("AnnounceGate"), so
  * `adb logcat -s AnnounceGate` shows every announce/skip with its reason.
@@ -47,6 +50,8 @@ object AnnouncementRouteGate {
         val hasBluetoothConnect: Boolean,
         val alsoAnnounceOnOtherBluetooth: Boolean,
         val isPreview: Boolean = false,
+        /** Non-null while this phone is handing the AirPods to a peer; suppresses all speech. */
+        val quietReason: String? = null,
     )
 
     data class Decision(val announce: Boolean, val reason: String) {
@@ -56,6 +61,7 @@ object AnnouncementRouteGate {
 
     fun decide(input: Input): Decision {
         if (input.isPreview) return Decision(true, "settings voice preview (route gate bypassed)")
+        if (input.quietReason != null) return Decision(false, "handover: ${input.quietReason}")
 
         val route = input.route
         if (route.isNullOrEmpty()) return Decision(false, "route=unknown (no output device reported)")

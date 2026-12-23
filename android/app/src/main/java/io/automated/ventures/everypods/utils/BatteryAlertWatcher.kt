@@ -69,14 +69,17 @@ object BatteryAlertWatcher {
         ctx: Context,
         batteries: List<Battery>,
         anyBudInEar: Boolean,
-        forceSpeakIfLow: Boolean = false
+        forceSpeakIfLow: Boolean = false,
+        takeoverSettling: Boolean = false
     ) {
         if (!SmartFeaturesPrefs.batteryAlertsEnabled(ctx)) return
         val threshold = SmartFeaturesPrefs.batteryAlertThreshold(ctx)
         // Only count an alert as given if it can actually play on the AirPods. When another
         // phone holds the audio the speech is dropped, and marking it spoken here would
         // silence the alert until the level fell another step.
-        val canSpeak = (anyBudInEar || forceSpeakIfLow) &&
+        // While a takeover is settling (23 Dec 2026: speech paused the new holder's podcast and
+        // the AirPods bounced back) queue instead; the service re-checks once it has settled.
+        val canSpeak = (anyBudInEar || forceSpeakIfLow) && !takeoverSettling &&
             AnnouncementAudioRoute.canAnnounceToAirPods(ctx)
         if (batteries.none { it.component == BatteryComponent.CASE }) {
             state[BatteryComponent.CASE]?.pendingLevel = null
@@ -123,6 +126,15 @@ object BatteryAlertWatcher {
 
             if (s.pendingLevel != null && canSpeak) {
                 val pendingLevel = if (b.component == BatteryComponent.CASE) level else s.pendingLevel ?: level
+                val sinceAlert = now - s.lastAlertedAt
+                if (s.lastAlertedAt != 0L && sinceAlert < MIN_ALERT_INTERVAL_MS) continue
+                if (s.lastAlertedAt != 0L && pendingLevel > REPEAT_LEVEL &&
+                    pendingLevel >= s.lastAlertedLevel && sinceAlert < REPEAT_INTERVAL_MS
+                ) {
+                    // Already told the user this level recently (e.g. a handover bounce).
+                    s.pendingLevel = null
+                    continue
+                }
                 Log.d(TAG, "${b.component} low battery pending alert ($pendingLevel%)")
                 speak(ctx, Battery(b.component, pendingLevel, b.status))
                 markAlerted(s, pendingLevel, now)
@@ -136,7 +148,11 @@ object BatteryAlertWatcher {
                     speak(ctx, b)
                     markAlerted(s, level, now)
                 } else {
-                    val why = if (anyBudInEar || forceSpeakIfLow) "audio is routed here" else "buds are in ear"
+                    val why = when {
+                        takeoverSettling -> "takeover settles"
+                        anyBudInEar || forceSpeakIfLow -> "audio is routed here"
+                        else -> "buds are in ear"
+                    }
                     Log.d(TAG, "${b.component} low battery queued until $why ($level%)")
                     s.pendingLevel = minOf(s.pendingLevel ?: level, level)
                     s.armed = true
@@ -152,7 +168,13 @@ object BatteryAlertWatcher {
         threshold: Int,
         forceSpeakIfLow: Boolean
     ): Boolean {
-        if (forceSpeakIfLow) return level <= threshold
+        if (forceSpeakIfLow) {
+            // A reconnect (handover bounce) must not re-speak a level announced in the last 10 min.
+            if (s.lastAlertedAt != 0L && level >= s.lastAlertedLevel &&
+                now - s.lastAlertedAt < REPEAT_INTERVAL_MS
+            ) return false
+            return level <= threshold
+        }
 
         if (s.lastAlertedAt != 0L && now - s.lastAlertedAt < MIN_ALERT_INTERVAL_MS) return false
 

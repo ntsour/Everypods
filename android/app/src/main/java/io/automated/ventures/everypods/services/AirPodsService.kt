@@ -1301,6 +1301,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
          *   2. A peer currently holds the AirPods ([CrossDevice.isAvailable]). If no peer
          *      holds them, a connect here is a legitimate cold/manual connect — keep it.
          *   3. No media is playing locally. Active local media is real intent.
+         * Exception to 2: a re-dial by the phone's own Bluetooth stack inside the peer-drop
+         * cooldown ([peerDropCooldownUntilMs]) is autonomous even with no peer link (seen on
+         * HyperOS, no BLUETOOTH_PRIVILEGED; 23 Dec 2026).
          *
          * When true, the caller must NOT announce ownership to peers: doing so tells the
          * legitimate holder (e.g. Windows) it lost the AirPods, bounces audio, and can
@@ -1319,10 +1322,44 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 (nowMs - lastMusicTakeoverMs < MUSIC_TAKEOVER_WINDOW_MS) ||
                 (nowMs - lastTakeoverIntentMs < MUSIC_TAKEOVER_WINDOW_MS)
             if (recentTakeover) return false
-            if (!CrossDevice.isAvailable) return false
             if (io.automated.ventures.everypods.utils.MediaController.getMusicActive()) return false
+            // A re-dial by the phone's own Bluetooth stack inside the peer-drop cooldown
+            // (HyperOS, no BLUETOOTH_PRIVILEGED; 23 Dec 2026) is autonomous even when the
+            // peer link is down.
+            if (SystemClock.elapsedRealtime() < peerDropCooldownUntilMs) return true
+            if (!CrossDevice.isAvailable) return false
             return true
         }
+
+        /** True while this phone is handing the AirPods to a peer (takeover expected or cooldown running). */
+        @JvmStatic
+        fun isYieldingToPeer(): Boolean =
+            expectingPeerTakeover || SystemClock.elapsedRealtime() < peerDropCooldownUntilMs
+
+        /**
+         * Why announcements must stay quiet right now, or null. A yielding phone without
+         * BLUETOOTH_PRIVILEGED keeps A2DP up, so the route gate alone would let speech through
+         * (23 Dec 2026: queued case-low alert spoke right after the yield).
+         */
+        @JvmStatic
+        fun announcementQuietReason(): String? =
+            if (isYieldingToPeer()) "yielding AirPods to peer" else null
+
+        /** After a local takeover, let the new stream establish before speaking over it. */
+        const val TAKEOVER_SETTLE_MS: Long = 15_000L
+
+        @JvmStatic
+        fun takeoverSettleRemainingMs(nowMs: Long = System.currentTimeMillis()): Long {
+            var remaining = 0L
+            for (t in longArrayOf(lastTakeoverIntentMs, lastMusicTakeoverMs, lastCrossDeviceTakeoverMs)) {
+                if (t > 0L) remaining = maxOf(remaining, TAKEOVER_SETTLE_MS - (nowMs - t))
+            }
+            return remaining.coerceIn(0L, TAKEOVER_SETTLE_MS)
+        }
+
+        @JvmStatic
+        fun isTakeoverSettling(nowMs: Long = System.currentTimeMillis()): Boolean =
+            takeoverSettleRemainingMs(nowMs) > 0L
 
         /**
          * How fresh a local BLE proximity snapshot must be for the ear-state resolver to
@@ -1590,11 +1627,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             reconcileGymHeartRateReadiness(wearHint = true)
             sharePeerBattery(device)
             if (leftInEar || rightInEar) {
+                val settling = isTakeoverSettling()
                 io.automated.ventures.everypods.utils.BatteryAlertWatcher.checkAndMaybeAlert(
                     this@AirPodsService,
                     batteryNotification.getBatteryForAlerts(),
-                    true
+                    true,
+                    takeoverSettling = settling
                 )
+                if (settling) scheduleBatteryAlertRecheckAfterSettle()
                 scheduleStartupBatteryAlertAfterInEar()
             }
 
@@ -4377,11 +4417,31 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             putParcelableArrayListExtra("data", ArrayList(batteryNotification.getBattery()))
             setPackage(packageName)
         })
+        val settling = isTakeoverSettling()
         io.automated.ventures.everypods.utils.BatteryAlertWatcher.checkAndMaybeAlert(
             this,
             batteryNotification.getBatteryForAlerts(),
-            isAnyBudInEarFromBle()
+            isAnyBudInEarFromBle(),
+            takeoverSettling = settling
         )
+        if (settling) scheduleBatteryAlertRecheckAfterSettle()
+    }
+
+    private var batteryAlertRecheckJob: kotlinx.coroutines.Job? = null
+
+    /** One delayed re-check so an alert queued during a takeover is spoken once the stream is up. */
+    private fun scheduleBatteryAlertRecheckAfterSettle() {
+        batteryAlertRecheckJob?.cancel()
+        batteryAlertRecheckJob = CoroutineScope(Dispatchers.IO).launch {
+            delay(takeoverSettleRemainingMs() + 500L)
+            batteryAlertRecheckJob = null
+            io.automated.ventures.everypods.utils.BatteryAlertWatcher.checkAndMaybeAlert(
+                this@AirPodsService,
+                batteryNotification.getBatteryForAlerts(),
+                isAnyBudInEarFromBle(),
+                takeoverSettling = isTakeoverSettling()
+            )
+        }
     }
 
     @Volatile private var startupBatteryAlertArmed = false
@@ -4552,12 +4612,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!startupBatteryAlertArmed) return
         startupBatteryAlertArmed = false
         startupBatteryAlertJob = null
+        val settling = isTakeoverSettling()
         io.automated.ventures.everypods.utils.BatteryAlertWatcher.checkAndMaybeAlert(
             this@AirPodsService,
             batteryNotification.getBatteryForAlerts(),
             anyBudInEar = isAnyBudInEarFromBle(),
-            forceSpeakIfLow = true
+            forceSpeakIfLow = true,
+            takeoverSettling = settling
         )
+        if (settling) scheduleBatteryAlertRecheckAfterSettle()
     }
 
     private fun isAnyBudInEarFromBle(): Boolean = resolvedEarState().worn == true

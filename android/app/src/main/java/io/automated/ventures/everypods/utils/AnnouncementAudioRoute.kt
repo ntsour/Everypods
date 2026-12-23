@@ -64,6 +64,7 @@ object AnnouncementAudioRoute {
             hasBluetoothConnect = hasBtConnect,
             alsoAnnounceOnOtherBluetooth = AnnouncementPrefs.alsoAnnounceOnOtherBluetooth(ctx),
             isPreview = isPreview,
+            quietReason = if (isPreview) null else runCatching { io.automated.ventures.everypods.services.AirPodsService.announcementQuietReason() }.getOrNull(),
         )
     }
 
