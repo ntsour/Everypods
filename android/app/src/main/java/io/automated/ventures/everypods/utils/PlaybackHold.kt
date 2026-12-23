@@ -68,6 +68,30 @@ object HoldConnectWait {
         nowMs >= attemptStartedAtMs + attemptTimeoutMs
 }
 
+/** What a permanent focus loss during a media hold means. */
+enum class FocusLossAction { REHOLD, USER_TOOK_BACK }
+
+object PlaybackHoldFocusPolicy {
+    /**
+     * Re-holds allowed per hold. A media app takes focus back when it finishes its own start (23 Dec 2026:
+     * Pocket Casts, 250 ms after the grant) and again when the user presses play while the AirPods are still
+     * connecting (23 Dec 2026, 7.8 s in). Both still mean "play on the AirPods". The cap stops a fight with an
+     * app that keeps requesting focus.
+     */
+    const val MAX_REHOLDS = 3
+
+    /**
+     * While the hand-over is in progress the hold keeps the app paused. Once it has FAILED, the user's choice
+     * (Retry / Play on phone, or pressing play in the app) wins.
+     */
+    fun onFocusLoss(phase: HoldPhase?, reholdsUsed: Int): FocusLossAction =
+        if (phase != HoldPhase.FAILED && phase != HoldPhase.CONNECTED && reholdsUsed < MAX_REHOLDS) {
+            FocusLossAction.REHOLD
+        } else {
+            FocusLossAction.USER_TOOK_BACK
+        }
+}
+
 data class HoldStatus(
     val phase: HoldPhase,
     val deviceName: String,
@@ -134,6 +158,8 @@ object PlaybackHold {
     private var routeVerifyStartedAt = 0L
     private var suppressUntil = 0L
     private var holdToken = 0
+    private var focusGrantedAt = 0L
+    private var reholdsUsed = 0
     @Volatile private var kind = HoldKind.MEDIA
 
     /** True from [start] / [startCall] until the hold is released or cancelled. */
@@ -255,6 +281,8 @@ object PlaybackHold {
             return@onMain
         }
         focusRequest = req
+        focusGrantedAt = now
+        reholdsUsed = 0
         mac = deviceMac
         kind = HoldKind.MEDIA
         profileConnecting = false
@@ -405,8 +433,12 @@ object PlaybackHold {
             if (!active || kind != HoldKind.MEDIA) return@onMain
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
-                    // Another app (almost certainly the one we paused: the user pressed
-                    // play in it) took focus permanently. End the hold, connection continues.
+                    val sinceGrant = SystemClock.uptimeMillis() - focusGrantedAt
+                    if (PlaybackHoldFocusPolicy.onFocusLoss(current?.phase, reholdsUsed) == FocusLossAction.REHOLD &&
+                        rehold(sinceGrant)
+                    ) return@onMain
+                    // The hold has failed (or re-holds ran out) and the app took focus: the user chose
+                    // to play here. End the hold, connection continues.
                     Log.d(TAG, "AUDIOFOCUS_LOSS during hold: user took playback back, ending hold")
                     suppressUntil = SystemClock.uptimeMillis() + USER_CANCEL_SUPPRESS_MS
                     release(replaySafetyNet = false, abandon = false, userTookBack = true)
@@ -415,6 +447,29 @@ object PlaybackHold {
                 else -> Log.d(TAG, "focus change $change ignored during hold")
             }
         }
+    }
+
+    /**
+     * The media app took focus while the AirPods are still on their way (its own start, or the user pressing
+     * play again). Ask again so it gets a transient loss and pauses (the pause is purely the focus loss),
+     * keeping the hold and the mute. False if focus was not granted.
+     */
+    private fun rehold(sinceGrant: Long): Boolean {
+        val am = audioManager ?: return false
+        val req = focusRequest ?: return false
+        reholdsUsed++
+        Log.d(TAG, "AUDIOFOCUS_LOSS while connecting (${sinceGrant}ms after grant, phase=${current?.phase}): " +
+            "re-holding ($reholdsUsed/${PlaybackHoldFocusPolicy.MAX_REHOLDS})")
+        MediaController.markSelfAction()
+        val result = runCatching { am.requestAudioFocus(req) }.getOrNull()
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Log.w(TAG, "re-hold: audio focus not granted (result=$result), ending hold")
+            return false
+        }
+        focusGrantedAt = SystemClock.uptimeMillis()
+        // The mute may already have been released by "app paused"; the app is playing again.
+        startMute(am)
+        return true
     }
 
     private fun setPhase(phase: HoldPhase) {
