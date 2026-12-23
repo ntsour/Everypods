@@ -127,13 +127,9 @@ class IslandWindow(private val context: Context) {
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AirPodsNotifications.BATTERY_DATA) {
-                val batteryList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableArrayListExtra("data", Battery::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableArrayListExtra("data")
-                }
-                updateBatteryDisplay(batteryList)
+                // Not from the intent: reading a typed list of our own parcelables crashes
+                // minified builds on Android 13 (null enclosing class in Parcel).
+                updateBatteryDisplay(ServiceManager.getService()?.getBattery())
             } else if (intent?.action == AirPodsNotifications.DISCONNECT_RECEIVERS) {
                 try {
                     context?.unregisterReceiver(this)
@@ -148,7 +144,7 @@ class IslandWindow(private val context: Context) {
         get() = containerView.parent != null && containerView.visibility == View.VISIBLE
 
     @SuppressLint("SetTextI18n")
-    private fun updateBatteryDisplay(batteryList: ArrayList<Battery>?) {
+    private fun updateBatteryDisplay(batteryList: List<Battery>?) {
         if (holdMode) return
         if (batteryList == null || batteryList.isEmpty()) return
 

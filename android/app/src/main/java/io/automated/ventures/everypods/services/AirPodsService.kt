@@ -1152,6 +1152,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         fun getService(): AirPodsService = this@AirPodsService
     }
 
+    /** True when [onCreate] stopped early because BLUETOOTH_CONNECT is not granted; nothing is initialized then. */
+    private var stoppedWithoutBluetoothPermission = false
+
     private lateinit var sharedPreferencesLogs: SharedPreferences
     private lateinit var sharedPreferences: SharedPreferences
     private val packetLogKey = "packet_log"
@@ -1208,10 +1211,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private fun disconnectedIntent(generation: Long) =
             Intent(AirPodsNotifications.AIRPODS_DISCONNECTED)
                 .putExtra(EXTRA_CONNECTION_GENERATION, generation)
-
-        init {
-            System.loadLibrary("bluetooth_socket")
-        }
 
         /**
          * Cooldown after a peer-initiated drop (ACL_DISCONNECTED).
@@ -1708,6 +1707,18 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag", "HardwareIds")
     override fun onCreate() {
         super.onCreate()
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            // Revoking the permission kills the app, and Android then restarts this sticky service
+            // without the check it makes on a normal start. The Bluetooth calls below would throw.
+            // The app starts a new instance once the permission is granted again.
+            stoppedWithoutBluetoothPermission = true
+            Log.w(StartupGate.TAG, "service onCreate without BLUETOOTH_CONNECT, stopping")
+            startForegroundNotification()
+            stopSelf()
+            return
+        }
+        // Exempts the hidden BluetoothSocket constructors; needed before any AACP connection.
+        System.loadLibrary("bluetooth_socket")
         runningService = this
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
             "service created ${io.automated.ventures.everypods.automation.GymAutomationDiagnostics.environment(this)}")
@@ -6052,6 +6063,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     @SuppressLint("InlinedApi", "MissingPermission", "UnspecifiedRegisterReceiverFlag")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (stoppedWithoutBluetoothPermission) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
             "service start_command hasIntent=${intent != null} flags=$flags startId=$startId ${io.automated.ventures.everypods.automation.GymAutomationDiagnostics.environment(this)}")
         Log.d(TAG, "Service started with intent action: ${intent?.action}")
@@ -7576,6 +7591,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onDestroy() {
+        if (stoppedWithoutBluetoothPermission) {
+            // onCreate returned before setting anything up; only field initializers need closing.
+            audioStateExecutor.shutdown()
+            hrSharingScope.cancel()
+            aacpInbox.shutdown()
+            super.onDestroy()
+            return
+        }
         if (runningService === this) runningService = null
         io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.stop()
         PlaybackHold.shutdown()
