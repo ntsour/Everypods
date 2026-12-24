@@ -307,6 +307,10 @@ fun Main(gymTimerNavigationRequest: Int = 0, heartRateNavigationRequest: Int = 0
         }
     }
 
+    DisposableEffect(airPodsViewModel) {
+        onDispose { airPodsViewModel?.stopObservingControls() }
+    }
+
     // Service bind state — cold install can start/bind before BT grants (silently
     // refused, see above). Retry on resume, after perms, and on a timer that only
     // spends attempts once perms exist; never leave home on infinite "Starting…".
