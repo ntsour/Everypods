@@ -15,7 +15,6 @@ import io.automated.ventures.everypods.services.ServiceManager
 import kotlin.math.roundToInt
 
 data class AppSettingsUiState(
-    val showPhoneBatteryInWidget: Boolean = false,
     val conversationalAwarenessPauseMusicEnabled: Boolean = true,
     val relativeConversationalAwarenessVolumeEnabled: Boolean = true,
     val disconnectWhenNotWearing: Boolean = false,
@@ -81,7 +80,6 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     private fun loadSettings() {
         _uiState.update { currentState ->
             currentState.copy(
-                showPhoneBatteryInWidget = sharedPreferences.getBoolean("show_phone_battery_in_widget", false),
                 conversationalAwarenessPauseMusicEnabled = sharedPreferences.getBoolean("conversational_awareness_pause_music", true),
                 relativeConversationalAwarenessVolumeEnabled = sharedPreferences.getBoolean("relative_conversational_awareness_volume", true),
                 disconnectWhenNotWearing = sharedPreferences.getBoolean("disconnect_when_not_wearing", false),
@@ -101,11 +99,6 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                 showIslandPopup = sharedPreferences.getBoolean("show_island_popup", true)
             )
         }
-    }
-
-    fun setShowPhoneBatteryInWidget(enabled: Boolean) {
-        sharedPreferences.edit { putBoolean("show_phone_battery_in_widget", enabled) }
-        _uiState.update { it.copy(showPhoneBatteryInWidget = enabled) }
     }
 
     fun setConversationalAwarenessPauseMusicEnabled(enabled: Boolean) {

@@ -93,9 +93,7 @@ class AirPods3: AirPodsBase(
     rightBudsRes = R.drawable.airpods_pro_2_right,
     // caseRes = R.drawable.airpods_3_case
     caseRes = R.drawable.airpods_pro_2_case,
-    capabilities = setOf(
-        Capability.HEAD_GESTURES
-    )
+    capabilities = emptySet()
 )
 
 class AirPods4: AirPodsBase(

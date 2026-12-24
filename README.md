@@ -54,8 +54,8 @@ and Windows. No account and no ads.
   timer, and an automatic start when you arrive at your gym.
 - **Spoken notifications:** hear messages and who is calling, from the apps you
   choose, in Android's voice or an ElevenLabs voice.
-- **Your sound:** noise cancellation, transparency, adaptive audio and a three-band
-  equalizer.
+- **Your sound:** noise cancellation, transparency, adaptive audio, a schedule that
+  switches between them by time of day, and a three-band equalizer.
 - **Wi-Fi playback:** play one phone's sound through AirPods connected to another.
 
 [See every feature](#all-features), or read the
@@ -114,6 +114,7 @@ your phone gets the fix, the rest of the features become available.
 | ★ Heart rate shared as a Bluetooth sensor, or with Wahoo | ✓ | | Pro 3 |
 | **Sound** | | | |
 | Noise cancellation and transparency | ✓ | | 4 (ANC), 5, all Pro |
+| ★ Listening mode that changes by time of day | ✓ | | 4 (ANC), 5, all Pro |
 | Adaptive audio and conversation awareness | ✓ | | 4 (ANC), 5, Pro 2, Pro 3 |
 | Personalized Volume | ✓ | | 4, 5, Pro 2, Pro 3 |
 | Three-band equalizer | ✓ | | Pro 2 (USB-C), Pro 3 |

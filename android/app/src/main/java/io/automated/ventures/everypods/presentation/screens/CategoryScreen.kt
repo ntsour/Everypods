@@ -416,6 +416,12 @@ private fun ControlsContent(
             }
         } }
 
+        if (capabilities.contains(Capability.LISTENING_MODE)) {
+            AnchorWrapper("anc_profiles") { modifier -> Box(modifier) {
+                MenuNavRow(stringResource(R.string.ui_anc_profiles), dark, enabled = state.aacpAvailable) { navController.navigate("anc_profiles") }
+            } }
+        }
+
         if (capabilities.contains(Capability.HEAD_GESTURES)) {
             AnchorWrapper("head_gestures") { modifier -> Column(modifier) {
                 HeadGestureActions(enabled = state.isPremium && state.aacpAvailable, onMasterChange = viewModel::setHeadGesturesEnabled,
@@ -771,10 +777,6 @@ private fun AdaptiveAudioContent(state: AirPodsUiState, viewModel: AirPodsViewMo
 private fun AppSettingsContent(appState: AppSettingsUiState, appSettingsViewModel: AppSettingsViewModel,
     navController: NavController, dark: Boolean) {
     AnchorWrapper("app_language") { modifier -> Column(modifier.fillMaxWidth()) { AppLanguageSetting() } }
-    AnchorWrapper("phone_battery") { modifier -> SettingsSection(stringResource(R.string.design_widget), modifier) {
-        StyledToggle(label = stringResource(R.string.show_phone_battery_in_widget), description = stringResource(R.string.show_phone_battery_in_widget_description),
-            checked = appState.showPhoneBatteryInWidget, onCheckedChange = appSettingsViewModel::setShowPhoneBatteryInWidget, enabled = appState.isPremium)
-    } }
     AnchorWrapper("popup_animations") { modifier -> SettingsSection(stringResource(R.string.ui_pop_up_animations), modifier) {
         StyledToggle(label = stringResource(R.string.show_bottom_sheet_popup), description = stringResource(R.string.show_bottom_sheet_popup_description),
             checked = appState.showBottomSheetPopup, onCheckedChange = appSettingsViewModel::setShowBottomSheetPopup)
