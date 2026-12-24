@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
     <string name="app_description">Ваші AirPods — на всіх ваших пристроях.</string>
-    <string name="app_widget_description">Перегляньте статус батареї ваших AirPods прямо з головного екрана!</string>
     <string name="accessibility">Доступність</string>
     <string name="tone_volume">Гучність Тону</string>
     <string name="tone_volume_description">Налаштуйте гучність тону звукових ефектів, які відтворюються на AirPods.</string>
@@ -112,9 +111,6 @@
     <string name="slowest">Найповільніше</string>
     <string name="longer">Довше</string>
     <string name="longest">Найдовше</string>
-    <string name="widget">Віджет</string>
-    <string name="show_phone_battery_in_widget">Показати заряд телефону у віджеті</string>
-    <string name="show_phone_battery_in_widget_description">Відображати рівень заряду вашого телефону у віджеті разом із зарядом AirPods</string>
     <string name="conversational_awareness_volume">Гучність Усвідомлення Розмови</string>
     <string name="quick_settings_tile">Плитка Швидких Налаштувань</string>
     <string name="open_dialog_for_controlling">Відкрити діалог для керування</string>
@@ -324,7 +320,6 @@
     <string name="ui_auto_anc_profiles">Профілі Auto-ANC</string>
     <string name="ui_automatic_detection_stays_on_c">Автоматичне визначення залишається ввімкненим. Виберіть узгоджений встановлений голос для іспанської та англійської або залиште стандартний для Android.</string>
     <string name="ui_automation">автоматизація</string>
-    <string name="ui_battery_in_widget">Акумулятор у віджеті</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Управління Bluetooth</string>
     <string name="ui_call_controls">Елементи керування дзвінками</string>
@@ -456,7 +451,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">Підказка секундоміра, що минув</string>
     <string name="ui_suppress_announcements_unless">Припиніть сповіщення, якщо принаймні один AirPod не виявлено у вашому вусі.</string>
     <string name="ui_suppress_during_quiet_hours">Придушити в тихий час</string>
-    <string name="ui_switch_noise_control_mode_auto">Автоматично перемикайте режим контролю шуму залежно від часу доби. Перемагає перший відповідний профіль; перевірити в порядку декларування.</string>
+    <string name="ui_switch_noise_control_mode_auto">Автоматично перемикає режим контролю шуму залежно від часу доби. Якщо профілі збігаються в часі, діє той, що починається найраніше.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Синхронізація стану вимкнення звуку з Teams/Viber; оголосити повідомлення вголос</string>
     <string name="ui_system_tts">Система TTS</string>
     <string name="ui_system_voices">Системні голоси</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Назва пристрою</string>
     <string name="ui_version_info">Інформація про версію</string>
     <string name="ui_troubleshooting">Допомога</string>
-    <string name="phone">Телефон</string>
     <string name="ui_close">Закрити</string>
     <string name="support_no_email_app">Не знайдено поштового застосунку.</string>
     <string name="viewmodel_minimum_modes">Потрібно вибрати щонайменше 2 режими.</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">Виклик завершено</string>
     <string name="toast_call_declined">Виклик відхилено</string>
     <string name="toast_socket_connection_error">Не вдалося підключитися до сокета: %1$s</string>
-<string name="hrm_title">Пульс · Експериментально</string>
+<string name="hrm_title">Пульс</string>
 
 <string name="hrm_stopped">Зупинено</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">Надягніть AirPods Pro 3 і натисніть Почати. Моніторинг зупиниться, коли ви залишите цей екран.</string>
 
 
-<string name="hrm_share_title">Передавання пульсу · Експериментально</string>
+<string name="hrm_share_title">Передавання пульсу</string>
 
 <string name="hrm_share_start">Передавати до Wahoo</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">Приймачі: %1$d · Підписані: %2$d · Надіслано: %3$d</string>
 <string name="hrm_wahoo_broadcast_count">Команди трансляції: %1$d · отримання Wahoo не підтверджено</string>
 
-<string name="hrm_share_explanation">Передає справжні вимірювання через Wi-Fi сумісним програмам. Інші пристрої цієї мережі також можуть підключитися під час передавання. Сумісність із Wahoo експериментальна.</string>
+<string name="hrm_share_explanation">Передає справжні вимірювання через Wi-Fi сумісним програмам. Інші пристрої цієї мережі також можуть підключитися під час передавання.</string>
 
 <string name="hrm_share_hint">Передавання триває після виходу з екрана. Зупиніть тут або зі сповіщення.</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">Поширення пульсу</string>
     <string name="hrs_tickr">Wahoo на цьому телефоні · TICKR</string>
     <string name="hrs_bluetooth">Датчик Bluetooth · Інший пристрій</string>
-    <string name="hrs_tickr_hint">Експериментальна інтеграція з Wahoo. Відображається як TICKR. Зупинка надсилає нуль і зберігає датчик.</string>
+    <string name="hrs_tickr_hint">Працює із застосунком Wahoo. Відображається як TICKR. Зупинка надсилає нуль і зберігає датчик.</string>
     <string name="hrs_bluetooth_hint">Для приймача на іншому пристрої. Шукайте Bluetooth-ім’я цього телефону. Під час поширення можуть підключатися пристрої поблизу.</string>
     <string name="hrs_start_sharing">Почати поширення</string>
     <string name="hrs_start_monitoring">Почати</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">Автоматичне з’єднання</string>
     <string name="design_smart_tools">Інструменти</string>
     <string name="design_battery_alerts">Сповіщення про заряд</string>
-    <string name="design_widget">Віджет</string>
     <string name="design_background_activity">Фонова активність</string>
     <string name="design_listening_controls">Керування прослуховуванням</string>
     <string name="design_diagnostics">Додатково й діагностика</string>

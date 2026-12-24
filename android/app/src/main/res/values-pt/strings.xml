@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
     <string name="app_description">Seus AirPods, em todos os seus dispositivos.</string>
-    <string name="app_widget_description">Veja o status da bateria dos seus AirPods diretamente na tela inicial!</string>
     <string name="accessibility">Acessibilidade</string>
     <string name="tone_volume">Volume do Tom</string>
     <string name="tone_volume_description">Ajuste o volume do tom dos efeitos sonoros reproduzidos pelos AirPods.</string>
@@ -112,9 +111,6 @@
     <string name="slowest">Mais Lento</string>
     <string name="longer">Mais Longo</string>
     <string name="longest">Mais Longo</string>
-    <string name="widget">Widget</string>
-    <string name="show_phone_battery_in_widget">Mostrar bateria do telefone no widget</string>
-    <string name="show_phone_battery_in_widget_description">Exiba o nível de bateria do seu telefone no widget junto com a bateria dos AirPods</string>
     <string name="conversational_awareness_volume">Volume de Consciência Conversacional</string>
     <string name="quick_settings_tile">Bloco de Configurações Rápidas</string>
     <string name="open_dialog_for_controlling">Abrir diálogo para controlar</string>
@@ -324,7 +320,6 @@
     <string name="ui_auto_anc_profiles">Perfis Auto-ANC</string>
     <string name="ui_automatic_detection_stays_on_c">A detecção automática permanece ativada. Escolha uma voz instalada consistente para espanhol e inglês ou mantenha o padrão do Android.</string>
     <string name="ui_automation">Automação</string>
-    <string name="ui_battery_in_widget">Bateria no widget</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Controle Bluetooth</string>
     <string name="ui_call_controls">Controles de chamada</string>
@@ -456,7 +451,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">Indicação de tempo decorrido do cronômetro</string>
     <string name="ui_suppress_announcements_unless">Suprima anúncios, a menos que pelo menos um AirPod seja detectado em seu ouvido.</string>
     <string name="ui_suppress_during_quiet_hours">Suprimir durante horas tranquilas</string>
-    <string name="ui_switch_noise_control_mode_auto">Alterne o modo de controle de ruído automaticamente com base na hora do dia. O primeiro perfil correspondente vence; verifique na ordem de declaração.</string>
+    <string name="ui_switch_noise_control_mode_auto">Muda automaticamente o modo de controlo de ruído consoante a hora. Se os perfis se sobrepuserem, aplica-se o que começa mais cedo.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sincronize o estado mudo com Teams/Viber; anunciar notificações em voz alta</string>
     <string name="ui_system_tts">Sistema TTS</string>
     <string name="ui_system_voices">Vozes do sistema</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Nome do dispositivo</string>
     <string name="ui_version_info">Informações da versão</string>
     <string name="ui_troubleshooting">Ajuda</string>
-    <string name="phone">Telemóvel</string>
     <string name="ui_close">Fechar</string>
     <string name="support_no_email_app">Nenhuma aplicação de e-mail encontrada.</string>
     <string name="viewmodel_minimum_modes">Tem de selecionar pelo menos 2 modos.</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">Chamada terminada</string>
     <string name="toast_call_declined">Chamada recusada</string>
     <string name="toast_socket_connection_error">Não foi possível ligar ao socket: %1$s</string>
-<string name="hrm_title">Frequência cardíaca · Experimental</string>
+<string name="hrm_title">Frequência cardíaca</string>
 
 <string name="hrm_stopped">Parado</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">Coloca os AirPods Pro 3 e toca em Iniciar. A monitorização para ao saíres deste ecrã.</string>
 
 
-<string name="hrm_share_title">Partilhar frequência cardíaca · Experimental</string>
+<string name="hrm_share_title">Partilhar frequência cardíaca</string>
 
 <string name="hrm_share_start">Partilhar com Wahoo</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">Recetores: %1$d · Subscritos: %2$d · Enviados: %3$d</string>
 <string name="hrm_wahoo_broadcast_count">Comandos transmitidos: %1$d · receção pelo Wahoo não confirmada</string>
 
-<string name="hrm_share_explanation">Partilha leituras reais por Wi-Fi com apps compatíveis. Outros dispositivos nesta rede também podem ligar-se durante a partilha. A compatibilidade Wahoo é experimental.</string>
+<string name="hrm_share_explanation">Partilha leituras reais por Wi-Fi com apps compatíveis. Outros dispositivos nesta rede também podem ligar-se durante a partilha.</string>
 
 <string name="hrm_share_hint">A partilha continua ao sair deste ecrã. Para aqui ou na notificação.</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">Partilhar frequência cardíaca</string>
     <string name="hrs_tickr">Wahoo neste telefone · TICKR</string>
     <string name="hrs_bluetooth">Sensor Bluetooth · Outro dispositivo</string>
-    <string name="hrs_tickr_hint">Integração experimental com Wahoo. Aparece como TICKR. Parar envia zero e mantém o sensor guardado.</string>
+    <string name="hrs_tickr_hint">Funciona com a app Wahoo. Aparece como TICKR. Parar envia zero e mantém o sensor guardado.</string>
     <string name="hrs_bluetooth_hint">Para um recetor noutro dispositivo. Procure o nome Bluetooth deste telefone. Os dispositivos próximos podem ligar-se durante a partilha.</string>
     <string name="hrs_start_sharing">Iniciar partilha</string>
     <string name="hrs_start_monitoring">Iniciar</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">Ligação automática</string>
     <string name="design_smart_tools">Ferramentas</string>
     <string name="design_battery_alerts">Alertas de bateria</string>
-    <string name="design_widget">Widget</string>
     <string name="design_background_activity">Atividade em segundo plano</string>
     <string name="design_listening_controls">Controlos de audição</string>
     <string name="design_diagnostics">Avançado e diagnóstico</string>

@@ -160,15 +160,6 @@ fun AppSettingsScreen(
             }
 
             if (state.connectionSuccessful) {
-                StyledToggle(
-                    title = stringResource(R.string.widget),
-                    label = stringResource(R.string.show_phone_battery_in_widget),
-                    description = stringResource(R.string.show_phone_battery_in_widget_description),
-                    checked = state.showPhoneBatteryInWidget,
-                    onCheckedChange = viewModel::setShowPhoneBatteryInWidget,
-                    enabled = state.isPremium
-                )
-
                 Text(
                     text = stringResource(R.string.popup_animations), style = TextStyle(
                         fontSize = 14.sp,

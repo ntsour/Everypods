@@ -881,7 +881,7 @@ Sizes/radii below are explicit literals in each source, not semantic levels and 
 | [NotificationAnnouncementsScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/NotificationAnnouncementsScreen.kt) | 12, 13, 14, 15 | 10, 20 |
 | [OpenSourceLicensesScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/OpenSourceLicensesScreen.kt) | Inherited | Inherited / none local |
 | [PairedDevicesScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/PairedDevicesScreen.kt) | 12, 14, 16 | 18 |
-| [PhoneBatteryScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/PhoneBatteryScreen.kt) | Inherited | 18 |
+| PhoneBatteryScreen (since removed) | Inherited | 18 |
 | [PopupAnimationsScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/PopupAnimationsScreen.kt) | Inherited | 18 |
 | [PressActionsScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/PressActionsScreen.kt) | Inherited | 12, 18 |
 | [PressAndHoldSettingsScreen](../../../android/app/src/main/java/io/automated/ventures/everypods/presentation/screens/PressAndHoldSettingsScreen.kt) | 12, 14, 16 | Inherited / none local |

@@ -23,7 +23,6 @@ internal fun canonicalSettingsRoute(route: String): String {
         "audio_settings" -> "category/audio?anchor=audio_controls"
         "smart_automation" -> "category/smart?anchor=automation"
         "sleep_timer" -> "category/smart?anchor=sleep_timer"
-        "phone_battery" -> "category/appsettings?anchor=phone_battery"
         "popup_animations" -> "category/appsettings?anchor=popup_animations"
         "press_actions" -> "category/controls?bud=${query["bud"] ?: "left"}&anchor=stem_${query["gesture"] ?: "actions"}"
         else -> route

@@ -26,7 +26,6 @@ internal fun localizeSearchItem(context: Context, item: SearchableItem): Searcha
         "Battery Alerts" to R.string.battery_alerts,
         "Sleep Timer" to R.string.ui_sleep_timer,
         "Gym Timer" to R.string.ui_gym_timer,
-        "Battery in Widget" to R.string.ui_battery_in_widget,
         "Pop-up Animations" to R.string.popup_animations,
         "Bottom Sheet Popup" to R.string.show_bottom_sheet_popup,
         "Dynamic Island Popup" to R.string.show_island_popup,

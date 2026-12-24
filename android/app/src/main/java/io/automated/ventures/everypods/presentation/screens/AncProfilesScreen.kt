@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,18 +60,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
 import io.automated.ventures.everypods.R
 import io.automated.ventures.everypods.data.AncProfile
+import io.automated.ventures.everypods.data.Capability
 import io.automated.ventures.everypods.data.NoiseControlMode
 import io.automated.ventures.everypods.presentation.components.SelectItem
 import io.automated.ventures.everypods.presentation.components.StyledScaffold
 import io.automated.ventures.everypods.presentation.components.StyledSelectList
 import io.automated.ventures.everypods.presentation.components.StyledToggle
+import io.automated.ventures.everypods.presentation.viewmodel.AirPodsViewModel
 import io.automated.ventures.everypods.utils.AncProfilesManager
 
 @Composable
-fun AncProfilesScreen(navController: NavController) {
+fun AncProfilesScreen(viewModel: AirPodsViewModel) {
+    val state by viewModel.uiState.collectAsState()
+    val modes = NoiseControlMode.entries.filter {
+        when (it) {
+            NoiseControlMode.OFF -> state.offListeningMode
+            NoiseControlMode.ADAPTIVE -> state.capabilities.contains(Capability.ADAPTIVE_AUDIO)
+            else -> true
+        }
+    }
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
     val cardColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
@@ -108,6 +118,7 @@ fun AncProfilesScreen(navController: NavController) {
                     description = stringResource(R.string.ui_switch_noise_control_mode_auto),
                     checked = enabled,
                     independent = false,
+                    enabled = state.aacpAvailable,
                     onCheckedChange = {
                         enabled = it
                         AncProfilesManager.setEnabled(context, it)
@@ -169,6 +180,7 @@ fun AncProfilesScreen(navController: NavController) {
     if (showAdd) {
         ProfileEditDialog(
             initial = null,
+            modes = modes,
             onDismiss = { showAdd = false },
             onSave = { p ->
                 AncProfilesManager.add(context, p)
@@ -180,6 +192,7 @@ fun AncProfilesScreen(navController: NavController) {
     editing?.let { p ->
         ProfileEditDialog(
             initial = p,
+            modes = modes,
             onDismiss = { editing = null },
             onSave = { updated ->
                 AncProfilesManager.update(context, updated)
@@ -223,6 +236,7 @@ private fun ProfileRow(p: AncProfile, textColor: Color, onClick: () -> Unit) {
 @Composable
 private fun ProfileEditDialog(
     initial: AncProfile?,
+    modes: List<NoiseControlMode>,
     onDismiss: () -> Unit,
     onSave: (AncProfile) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -245,7 +259,7 @@ private fun ProfileEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (initial == null) R.string.profile_new else R.string.profile_edit)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -276,7 +290,7 @@ private fun ProfileEditDialog(
                     Text(stringResource(R.string.ui_02d_02d).format(endMin / 60, endMin % 60), style = TextStyle(fontSize = 15.sp))
                 }
                 Spacer(Modifier.height(8.dp))
-                StyledSelectList(items = NoiseControlMode.entries.map { m ->
+                StyledSelectList(items = NoiseControlMode.entries.filter { it in modes || it == initial?.ancMode }.map { m ->
                     SelectItem(
                         name = labelFor(m),
                         selected = mode == m,
@@ -286,8 +300,7 @@ private fun ProfileEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (name.isBlank()) return@TextButton
+            TextButton(enabled = name.isNotBlank() && startMin != endMin, onClick = {
                 onSave(
                     initial?.copy(
                         name = name,

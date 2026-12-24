@@ -112,6 +112,12 @@ Open **Audio → Equalizer** and choose **Custom** to set bass, mid and treble. 
 needs AirPods Pro 2 (USB-C) or Pro 3. **Audio** also has Personalized Volume,
 adaptive audio and conversation awareness, on models that support them.
 
+To change the listening mode by time of day, open **Controls → ANC profiles**. Add a
+profile with a start time, an end time and a mode, then turn on **Auto-ANC
+profiles**. The mode is set when the profile starts, and when the AirPods connect
+during that time. You can still change it by hand; your choice stays until the next
+profile starts or the AirPods reconnect.
+
 ## Automatic connection
 
 In **Connection**, choose when this phone takes the AirPods: when the case opens

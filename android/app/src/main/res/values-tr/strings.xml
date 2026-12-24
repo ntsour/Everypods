@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
     <string name="app_description">AirPods\'unuz, tüm cihazlarınızda.</string>
-    <string name="app_widget_description">Ana ekranınızdan doğrudan AirPods pil durumunuzu görün!</string>
     <string name="accessibility">Erişilebilirlik</string>
     <string name="tone_volume">Ton Seviyesi</string>
     <string name="tone_volume_description">AirPods tarafından çalınan ses efektlerinin ton seviyesini ayarlayın.</string>
@@ -112,9 +111,6 @@
     <string name="slowest">En Yavaş</string>
     <string name="longer">Daha Uzun</string>
     <string name="longest">En Uzun</string>
-    <string name="widget">Widget</string>
-    <string name="show_phone_battery_in_widget">Widget\'ta telefon pilini göster</string>
-    <string name="show_phone_battery_in_widget_description">Widget\'ta AirPods piliyle birlikte telefonunuzun pil seviyesini göster</string>
     <string name="conversational_awareness_volume">Konuşma Farkındalığı Sesi</string>
     <string name="quick_settings_tile">Hızlı Ayarlar Döşemesi</string>
     <string name="open_dialog_for_controlling">Kontrol için iletişim kutusunu aç</string>
@@ -324,7 +320,6 @@
     <string name="ui_auto_anc_profiles">Otomatik ANC profilleri</string>
     <string name="ui_automatic_detection_stays_on_c">Otomatik algılama açık kalır. İspanyolca ve İngilizce için tutarlı bir yüklü ses seçin veya Android\'in varsayılan sesini koruyun.</string>
     <string name="ui_automation">Otomasyon</string>
-    <string name="ui_battery_in_widget">Widget\'taki Pil</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Bluetooth Kontrolü</string>
     <string name="ui_call_controls">Çağrı Kontrolleri</string>
@@ -456,7 +451,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">Kronometrede geçen zaman işareti</string>
     <string name="ui_suppress_announcements_unless">Kulağınızda en az bir AirPod algılanmadığı sürece duyuruları bastırın.</string>
     <string name="ui_suppress_during_quiet_hours">Sessiz saatlerde bastır</string>
-    <string name="ui_switch_noise_control_mode_auto">Gürültü kontrolü modunu günün saatine göre otomatik olarak değiştirin. İlk eşleşen profil kazanır; beyan sırasını kontrol edin.</string>
+    <string name="ui_switch_noise_control_mode_auto">Gürültü kontrolü modunu günün saatine göre otomatik olarak değiştirir. Profiller çakışırsa başlangıç saati en erken olan uygulanır.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sessiz durumunu Teams/Viber ile senkronize edin; bildirimleri yüksek sesle duyur</string>
     <string name="ui_system_tts">Sistem TTS\'si</string>
     <string name="ui_system_voices">Sistem sesleri</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Cihaz adı</string>
     <string name="ui_version_info">Sürüm bilgisi</string>
     <string name="ui_troubleshooting">Yardım</string>
-    <string name="phone">Telefon</string>
     <string name="ui_close">Kapat</string>
     <string name="support_no_email_app">E-posta uygulaması bulunamadı.</string>
     <string name="viewmodel_minimum_modes">En az 2 mod seçilmelidir.</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">Arama sonlandırıldı</string>
     <string name="toast_call_declined">Arama reddedildi</string>
     <string name="toast_socket_connection_error">Sokete bağlanılamadı: %1$s</string>
-<string name="hrm_title">Kalp atış hızı · Deneysel</string>
+<string name="hrm_title">Kalp atış hızı</string>
 
 <string name="hrm_stopped">Durduruldu</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">AirPods Pro 3’ü takıp Başlat’a dokunun. Bu ekrandan ayrıldığınızda izleme durur.</string>
 
 
-<string name="hrm_share_title">Kalp hızı paylaşımı · Deneysel</string>
+<string name="hrm_share_title">Kalp hızı paylaşımı</string>
 
 <string name="hrm_share_start">Wahoo ile paylaş</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">Alıcı: %1$d · Abone: %2$d · Gönderilen: %3$d</string>
 <string name="hrm_wahoo_broadcast_count">Yayın komutları: %1$d · Wahoo alımı doğrulanmadı</string>
 
-<string name="hrm_share_explanation">Gerçek ölçümleri Wi-Fi üzerinden uyumlu uygulamalarla paylaşır. Paylaşım açıkken bu ağdaki diğer cihazlar da bağlanabilir. Wahoo uyumluluğu deneyseldir.</string>
+<string name="hrm_share_explanation">Gerçek ölçümleri Wi-Fi üzerinden uyumlu uygulamalarla paylaşır. Paylaşım açıkken bu ağdaki diğer cihazlar da bağlanabilir.</string>
 
 <string name="hrm_share_hint">Bu ekrandan çıkınca paylaşım devam eder. Buradan veya bildirimden durdurun.</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">Kalp atış hızını paylaş</string>
     <string name="hrs_tickr">Bu telefonda Wahoo · TICKR</string>
     <string name="hrs_bluetooth">Bluetooth sensörü · Başka cihaz</string>
-    <string name="hrs_tickr_hint">Deneysel Wahoo entegrasyonu. TICKR olarak görünür. Durdurulduğunda sıfır gönderilir ve sensör kayıtlı kalır.</string>
+    <string name="hrs_tickr_hint">Wahoo uygulamasıyla çalışır. TICKR olarak görünür. Durdurulduğunda sıfır gönderilir ve sensör kayıtlı kalır.</string>
     <string name="hrs_bluetooth_hint">Başka bir cihazdaki alıcı için. Bu telefonun Bluetooth adını arayın. Paylaşım açıkken yakındaki cihazlar bağlanabilir.</string>
     <string name="hrs_start_sharing">Paylaşımı başlat</string>
     <string name="hrs_start_monitoring">Başlat</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">Otomatik bağlantı</string>
     <string name="design_smart_tools">Araçlar</string>
     <string name="design_battery_alerts">Pil uyarıları</string>
-    <string name="design_widget">Widget</string>
     <string name="design_background_activity">Arka plan etkinliği</string>
     <string name="design_listening_controls">Dinleme kontrolleri</string>
     <string name="design_diagnostics">Gelişmiş ve tanılama</string>

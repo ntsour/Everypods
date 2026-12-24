@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
     <string name="app_description">AirPods của bạn, trên mọi thiết bị.</string>
-    <string name="app_widget_description">Xem trạng thái pin AirPods trên màn hình chính!</string>
     <string name="accessibility">Trợ năng</string>
     <string name="tone_volume">Âm lượng âm báo</string>
     <string name="tone_volume_description">Điều chỉnh âm lượng của hiệu ứng âm thanh do AirPods phát ra.</string>
@@ -112,9 +111,6 @@
     <string name="slowest">Chậm nhất</string>
     <string name="longer">Lâu hơn</string>
     <string name="longest">Lâu nhất</string>
-    <string name="widget">Widget</string>
-    <string name="show_phone_battery_in_widget">Hiển thị pin điện thoại trong widget</string>
-    <string name="show_phone_battery_in_widget_description">Hiển thị pin điện thoại trong widget cùng với pin AirPods</string>
     <string name="conversational_awareness_volume">Âm lượng nhận biết hội thoại</string>
     <string name="quick_settings_tile">Ô cài đặt nhanh</string>
     <string name="open_dialog_for_controlling">Mở hộp thoại để điều khiển</string>
@@ -324,7 +320,6 @@
     <string name="ui_auto_anc_profiles">Hồ sơ ANC tự động</string>
     <string name="ui_automatic_detection_stays_on_c">Phát hiện tự động vẫn tiếp tục. Chọn giọng nói được cài đặt nhất quán cho tiếng Tây Ban Nha và tiếng Anh hoặc giữ cài đặt mặc định của Android.</string>
     <string name="ui_automation">Tự động hóa</string>
-    <string name="ui_battery_in_widget">Pin trong Widget</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Điều khiển Bluetooth</string>
     <string name="ui_call_controls">Kiểm soát cuộc gọi</string>
@@ -456,7 +451,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">Tín hiệu thời gian đã trôi qua của đồng hồ bấm giờ</string>
     <string name="ui_suppress_announcements_unless">Chặn thông báo trừ khi phát hiện thấy ít nhất một AirPod trong tai bạn.</string>
     <string name="ui_suppress_during_quiet_hours">Ức chế trong những giờ yên tĩnh</string>
-    <string name="ui_switch_noise_control_mode_auto">Tự động chuyển chế độ kiểm soát tiếng ồn dựa trên thời gian trong ngày. Hồ sơ phù hợp đầu tiên sẽ thắng; kiểm tra thứ tự khai báo.</string>
+    <string name="ui_switch_noise_control_mode_auto">Tự động chuyển chế độ kiểm soát tiếng ồn theo thời gian trong ngày. Nếu các hồ sơ trùng giờ, hồ sơ có giờ bắt đầu sớm nhất được áp dụng.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Đồng bộ trạng thái tắt tiếng với Teams/Viber; thông báo lớn tiếng các thông báo</string>
     <string name="ui_system_tts">TTS hệ thống</string>
     <string name="ui_system_voices">Giọng nói hệ thống</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Tên thiết bị</string>
     <string name="ui_version_info">Thông tin phiên bản</string>
     <string name="ui_troubleshooting">Trợ giúp</string>
-    <string name="phone">Điện thoại</string>
     <string name="ui_close">Đóng</string>
     <string name="support_no_email_app">Không tìm thấy ứng dụng email.</string>
     <string name="viewmodel_minimum_modes">Cần chọn ít nhất 2 chế độ.</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">Đã kết thúc cuộc gọi</string>
     <string name="toast_call_declined">Đã từ chối cuộc gọi</string>
     <string name="toast_socket_connection_error">Không thể kết nối socket: %1$s</string>
-<string name="hrm_title">Nhịp tim · Thử nghiệm</string>
+<string name="hrm_title">Nhịp tim</string>
 
 <string name="hrm_stopped">Đã dừng</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">Đeo AirPods Pro 3 rồi nhấn Bắt đầu. Theo dõi sẽ dừng khi bạn rời màn hình này.</string>
 
 
-<string name="hrm_share_title">Chia sẻ nhịp tim · Thử nghiệm</string>
+<string name="hrm_share_title">Chia sẻ nhịp tim</string>
 
 <string name="hrm_share_start">Chia sẻ với Wahoo</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">Thiết bị nhận: %1$d · Đăng ký: %2$d · Đã gửi: %3$d</string>
 <string name="hrm_wahoo_broadcast_count">Lệnh phát: %1$d · chưa xác nhận Wahoo đã nhận</string>
 
-<string name="hrm_share_explanation">Chia sẻ số đo thực qua Wi-Fi với ứng dụng tương thích. Thiết bị khác trên mạng này cũng có thể kết nối khi chia sẻ bật. Tương thích Wahoo đang thử nghiệm.</string>
+<string name="hrm_share_explanation">Chia sẻ số đo thực qua Wi-Fi với ứng dụng tương thích. Thiết bị khác trên mạng này cũng có thể kết nối khi chia sẻ bật.</string>
 
 <string name="hrm_share_hint">Chia sẻ tiếp tục khi rời màn hình. Dừng tại đây hoặc từ thông báo.</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">Chia sẻ nhịp tim</string>
     <string name="hrs_tickr">Wahoo trên điện thoại này · TICKR</string>
     <string name="hrs_bluetooth">Cảm biến Bluetooth · Thiết bị khác</string>
-    <string name="hrs_tickr_hint">Tích hợp Wahoo thử nghiệm. Hiển thị dưới tên TICKR. Khi dừng, gửi số không và giữ cảm biến đã lưu.</string>
+    <string name="hrs_tickr_hint">Hoạt động với ứng dụng Wahoo. Hiển thị dưới tên TICKR. Khi dừng, gửi số không và giữ cảm biến đã lưu.</string>
     <string name="hrs_bluetooth_hint">Dành cho bộ nhận trên thiết bị khác. Tìm tên Bluetooth của điện thoại này. Các thiết bị gần đó có thể kết nối khi đang chia sẻ.</string>
     <string name="hrs_start_sharing">Bắt đầu chia sẻ</string>
     <string name="hrs_start_monitoring">Bắt đầu</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">Kết nối tự động</string>
     <string name="design_smart_tools">Công cụ</string>
     <string name="design_battery_alerts">Cảnh báo pin</string>
-    <string name="design_widget">Tiện ích</string>
     <string name="design_background_activity">Hoạt động nền</string>
     <string name="design_listening_controls">Điều khiển nghe</string>
     <string name="design_diagnostics">Nâng cao và chẩn đoán</string>
