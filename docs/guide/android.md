@@ -1,7 +1,24 @@
 # EveryPods for Android
 
 The Android app controls the AirPods and coordinates handover with your other
-devices. It needs Android 13 or newer, and no root.
+devices. It needs Android 13 or newer. It never needs root.
+
+## What your phone supports
+
+| Your phone | What works |
+| --- | --- |
+| Android 17 or newer, any maker | **Full control:** everything your AirPods support |
+| Google Pixel, OnePlus or OPPO with Android 16 | **Full control.** On a Pixel, install the latest updates first |
+| Other phones with Android 13 to 16 | **Basic mode** |
+
+Basic mode has battery levels and alerts, handover, automatic connection, spoken
+notifications and callers, Wi-Fi playback, Find my Case and the sleep timer. Stem
+and head controls, listening modes, the equalizer, ear detection, heart rate and
+Gym Mode controls need full control. The app marks settings your phone can't use.
+
+The limit comes from a Bluetooth bug in older Android versions, not from
+EveryPods. The [full feature table](../../README.md#all-features) also shows what
+each AirPods model offers.
 
 ## Get started
 
@@ -25,7 +42,7 @@ open one of six sections:
 | Section | What's in it |
 | --- | --- |
 | **Controls** | Stem presses, listening mode cycle, head gestures, call controls |
-| **Audio** | Volume, conversation awareness, adaptive audio, microphone |
+| **Audio** | Equalizer, volume, conversation awareness, adaptive audio, microphone |
 | **Connection** | Handover, your other devices, automatic connection, ear detection |
 | **Smart features** | Gym Mode, heart rate, spoken notifications, Find my Case, sleep timer |
 | **App settings** | Widget, pop-ups, permissions |
@@ -54,10 +71,26 @@ phone first.
 
 <img src="../../imgs/screenshots/android-head-gestures.png" width="280" alt="Head gestures" />
 
-Turn on **Head gestures** in **Controls**. They are off at first. You can then
-nod to answer a call or shake to decline it, and give nod, shake and tilt their
-own actions for music. You can adjust speed and direction and test the gestures
-in the app.
+Nod, shake or tilt your head to control music, calls and workouts. Head gestures
+need AirPods 4, 5, Pro 2 or Pro 3. New installs start with them on; if you updated
+from an older version, check the switch in **Controls**.
+
+| | Nod | Shake | Tilt |
+| --- | --- | --- | --- |
+| Music | Next track | Play or pause | Nothing |
+| Call ringing | Answer | Decline | Nothing |
+| During a call | Mute or unmute | Nothing | Nothing |
+| Gym Mode | Start or stop the timer | Play or pause | Nothing |
+
+These are the settings on a new install. You can change all of them, and add a
+gesture to hang up. For each gesture you can also set:
+
+- how far you need to move, and how many times
+- how fast the movement must be, and how straight
+- the pause before the next gesture
+- separate values for Gym Mode, so exercise doesn't set them off
+
+Use the test in the app to try your settings. Actions are paused while you test.
 
 **Shake to stop spoken announcements** stops speech while it's playing. Calls
 always take priority.
@@ -67,9 +100,23 @@ always take priority.
 - Answer, mute and hang up with a stem press, or answer and decline with your
   head.
 - **Announce callers** says who is calling, also for apps such as WhatsApp.
-- Mute stays in sync with Teams when notification access is allowed.
+- Mute and unmute works in phone calls and in Teams, WhatsApp and Viber. It stays
+  in sync with Teams when notification access is allowed.
+- While you're muted, a beep every 15 seconds reminds you.
 - **Connection** decides whether the AirPods connect when a phone call rings, or
   when you answer a call in Teams, WhatsApp, Viber or a similar app.
+
+## Sound
+
+Open **Audio → Equalizer** and choose **Custom** to set bass, mid and treble. It
+needs AirPods Pro 2 (USB-C) or Pro 3. **Audio** also has Personalized Volume,
+adaptive audio and conversation awareness, on models that support them.
+
+## Automatic connection
+
+In **Connection**, choose when this phone takes the AirPods: when the case opens
+if it was the last device to use them, when you start playing something, when a
+call rings, or when you answer a call in an app.
 
 ## Gym Mode
 
@@ -83,7 +130,7 @@ announcements.
 AirPods connected, and can turn it off when you leave. It needs precise location
 set to **Allow all the time**. Your gym locations stay on the phone.
 
-## Heart rate (experimental)
+## Heart rate
 
 <img src="../../imgs/screenshots/android-heart-rate.png" width="280" alt="Heart rate on the home screen" />
 
@@ -92,7 +139,11 @@ features → Heart rate** and press **Start**. To share it, choose one of:
 
 - **Bluetooth sensor · Another device:** a watch, bike computer or app on
   another device finds the phone as a heart rate sensor.
-- **Wahoo on this phone · TICKR:** sends it to the Wahoo app on the same phone.
+- **Wahoo on this phone · TICKR:** sends it to the Wahoo app on the same phone,
+  where it appears as a TICKR sensor.
+
+Turn on **Automatically share with Gym mode** to start sharing with each workout,
+or give a stem press or head gesture the action that reads your heart rate aloud.
 
 This is a fitness feature, not a medical device.
 

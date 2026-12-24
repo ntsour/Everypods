@@ -4,8 +4,33 @@
 Yes, on all three platforms. Tips in the Android app are optional and unlock
 nothing.
 
-**Do I need root, or an account?**
+**Do I need root?**
+No. No feature needs root, on any Android version.
+
+**Do I need an account?**
 No.
+
+**Which Android phones get every feature?**
+Any phone with Android 17 or newer, and Google Pixel, OnePlus and OPPO phones with
+Android 16. Other phones with Android 13 to 16 get
+[basic mode](android.md#what-your-phone-supports), which includes handover, battery
+and spoken notifications.
+
+**Why does my phone only get basic mode?**
+Older Android versions have a Bluetooth bug that blocks commands to the AirPods.
+Android 17 fixes it. Rooting the phone isn't needed, and EveryPods doesn't use it.
+
+**Can I mute Teams, WhatsApp or Viber from the AirPods?**
+Yes, with a stem press or a head gesture, if your phone has full control. See
+[Calls](android.md#calls).
+
+**What can head gestures do?**
+Nod, shake and tilt can control music, calls and gym timers, and you choose the
+action and sensitivity of each. See [Head gestures](android.md#head-gestures).
+
+**How can I share my heart rate?**
+As a standard Bluetooth heart rate sensor for another device, or with the Wahoo app
+on the same phone. It needs AirPods Pro 3.
 
 **Do I need an iPhone or another Apple device?**
 No.
@@ -37,7 +62,7 @@ It has no ads or analytics. See the
 [privacy policy](https://ntsour.github.io/Everypods/privacy/).
 
 **Is heart rate a medical feature?**
-No. It's experimental and meant for fitness.
+No. It's meant for fitness.
 
 **Is EveryPods made by Apple?**
 No. It's an independent project, not affiliated with or endorsed by Apple.
