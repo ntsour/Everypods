@@ -89,6 +89,16 @@ digest is SHA-256 over UTF-8 canonical UUIDs joined by one newline, with a final
 newline. snapshotRevisions has exactly one entry per membership participant
 whose current snapshot was used; missing/unknown revision denies the request.
 
+A requester may ignore a peer that is out of reach when a fresh advert from the
+AirPods reports no connected device, or once the peer has been unreachable for
+ten minutes. At least one other peer must be reachable, and every reachable peer
+must still report released and idle. The ignored peer stays in membership with
+the reserved revision 9007199254740991 (2^53 - 1) and is not asked for a grant.
+A participant leaves peers it cannot see unchecked. If it does see the ignored
+peer, it grants only when that peer reports released and idle, and otherwise
+denies with STALE_SNAPSHOT. Participants without this rule always deny when they
+see the peer, and older Android builds also deny when they cannot.
+
 ### ACQUIRE_GRANT (6)
 
 Same request identity and membership fields, plus grantorId, grantorSessionId,

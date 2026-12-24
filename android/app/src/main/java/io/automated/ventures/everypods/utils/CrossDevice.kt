@@ -46,6 +46,9 @@ import io.automated.ventures.everypods.utils.peer.PeerHeartbeatAction
 import io.automated.ventures.everypods.utils.peer.ElapsedClock
 import io.automated.ventures.everypods.utils.peer.PeerAudioUse
 import io.automated.ventures.everypods.utils.peer.PeerObservation
+import io.automated.ventures.everypods.utils.peer.PeerReachability
+import io.automated.ventures.everypods.utils.peer.PassivePeerQuorum
+import io.automated.ventures.everypods.utils.peer.UnreachablePeerRule
 import io.automated.ventures.everypods.utils.peer.PeerOwnership
 import io.automated.ventures.everypods.utils.peer.PeerOwnershipStore
 import io.automated.ventures.everypods.utils.peer.PeerConnectionKey
@@ -198,10 +201,9 @@ object CrossDevice {
         val targetAddress = ServiceManager.getService()?.macAddress?.takeIf { it.isNotBlank() } ?: return false
         val targetId = runCatching { PeerIdentityStore.headsetIdFromAddress(targetAddress) }.getOrNull() ?: return false
         // Legacy status has no headset/session/revision; unknown and media/call use are not permission.
-        if (!peerOwnershipStore.allPeersRelease(targetId)) return false
-        return configuredPeers.all { v2AcquisitionCapable.contains(it.uppercase()) } && peerOwnershipStore.observations().all { (peer, observation) ->
-            v2ReadySessions[peer] == observation.sessionId
-        } && configuredPeers.all { peer -> v2ReadySessions.containsKey(peer.uppercase()) }
+        if (configuredPeers.isEmpty()) return true
+        return passivePeerQuorum.evaluate(targetId, configuredPeers.associateWith { it }, ::mayIgnoreUnreachablePeer)
+            ?.allReleased == true
     }
 
     fun observeV2PeerSnapshot(
@@ -260,6 +262,7 @@ object CrossDevice {
     }
 
     internal fun removeV2Socket(mac: String, socket: BluetoothSocket) {
+        peerReachability.linkEnded(mac)
         v2ClientSockets.remove(socket)
         v2ConnectionKeys.remove(socket)
         v2InboundQueues.remove(socket)?.close()
@@ -339,8 +342,9 @@ object CrossDevice {
 
     /** Start a short-lived, all-peer grant round for one current lid-open intent. */
     fun beginPassiveAcquisition(lastOwnerEligible: Boolean, enabled: Boolean, lidOpen: Boolean): Boolean {
-        fun blocked(reason: String): Boolean {
-            LidAutoconnectDiagnostics.logEvent("passive_blocked", mapOf("reason" to reason))
+        fun blocked(reason: String, detail: String? = null): Boolean {
+            LidAutoconnectDiagnostics.logEvent("passive_blocked",
+                mapOf("reason" to reason) + if (detail != null) mapOf("peers" to detail) else emptyMap())
             Log.d(TAG, "passive acquisition blocked reason=$reason")
             return false
         }
@@ -362,11 +366,12 @@ object CrossDevice {
         val localId = installationId ?: return false
         val membership = membersByMac.values.toSet() + localId
         if (membership.size != configuredPeers.size + 1) return false
-        val peers = passivePeerStatuses(headsetId, membersByMac) ?: return blocked("peer_snapshot_or_session_missing")
+        val quorum = passivePeerQuorum.evaluate(headsetId, membersByMac, ::mayIgnoreUnreachablePeer)
+            ?: return blocked("peer_snapshot_or_session_missing", passivePeerProblems(headsetId, membersByMac.keys))
         val localOwnership = snapshot["ownership"] as? String
-        Log.d(TAG, "passive acquisition local=$localOwnership peers=${peers.values}")
+        Log.d(TAG, "passive acquisition local=$localOwnership peers=${quorum.statuses.values} unreachable=${quorum.unreachable.size}")
         val frames = passiveAcquisitionProtocol?.begin(
-            allPeersSupportIntent = allSupportIntent(membersByMac.keys),
+            allPeersSupportIntent = allSupportIntent(membersByMac.filterValues { it in quorum.statuses }.keys),
             headsetId = headsetId,
             membership = membership,
             localUnowned = localOwnership == "released",
@@ -374,8 +379,13 @@ object CrossDevice {
             lidOpen = lidOpen,
             enabled = enabled,
             localSnapshotRevision = snapshot["revision"] as? Long ?: return false,
-            peers = peers,
+            peers = quorum.statuses,
+            unreachable = quorum.unreachable,
         ).orEmpty()
+        if (quorum.unreachable.isNotEmpty()) LidAutoconnectDiagnostics.logEvent("passive_unreachable_ignored", mapOf(
+            "count" to quorum.unreachable.size,
+            "advertisedFree" to service.airPodsAdvertiseDisconnected(),
+        ))
         if (frames.isEmpty()) return blocked("coordinator_rejected_or_unavailable")
         sendV2ToConfiguredPeers(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, localSnapshot()))
         dispatchAcquisitionFrames(frames)
@@ -466,7 +476,10 @@ object CrossDevice {
         val localId = installationId ?: return invalidate("local_identity_unavailable")
         val membership = membershipByMac.values.toSet() + localId
         if (membership.size != configuredPeers.size + 1) return invalidate("membership_changed")
-        val peers = passivePeerStatuses(headsetId, membershipByMac) ?: return invalidate("peer_snapshot_unavailable")
+        // Our own connection changes what the AirPods advertise, so an ignored peer stays ignored once it is issued.
+        val issued = passiveAcquisitionCoordinator?.commandIsCurrent(event.requestId, event.generation) == true
+        val quorum = passivePeerQuorum.evaluate(headsetId, membershipByMac) { issued || mayIgnoreUnreachablePeer(it) }
+            ?: return invalidate("peer_snapshot_unavailable")
         val authorized = passiveAcquisitionCoordinator?.authorizeConnect(
             requestId = event.requestId,
             generationAtCall = event.generation,
@@ -474,7 +487,8 @@ object CrossDevice {
             enabled = enabled,
             headsetId = headsetId,
             membership = membership,
-            peers = peers,
+            peers = quorum.statuses,
+            unreachable = quorum.unreachable,
             localSnapshotRevision = current["revision"] as? Long ?: return invalidate("local_revision_unavailable"),
             issueCommand = issueCommand,
         ) == true
@@ -500,13 +514,15 @@ object CrossDevice {
         val target = ServiceManager.getService()?.macAddress?.takeIf { it.isNotBlank() }
             ?.let { runCatching { PeerIdentityStore.headsetIdFromAddress(it) }.getOrNull() }
         val localStatus = target?.let { localPeerStatus(it) }
-        val peerStatuses = if (target != null) passivePeerStatuses(target, membersByMac) else null
-        val currentRevisions = if (localStatus != null && peerStatuses != null) {
-            peerStatuses.mapValues { it.value.revision } + (localStatus.installationId to localStatus.revision)
+        // A participant vouches for itself and the peers it can see. Whether one out of reach may be ignored is the
+        // requester's decision, so it is only left out here.
+        val quorum = if (target != null) passivePeerQuorum.evaluate(target, membersByMac) { true } else null
+        val currentRevisions = if (localStatus != null && quorum != null) {
+            quorum.statuses.mapValues { it.value.revision } + (localStatus.installationId to localStatus.revision)
         } else null
         val frame = PeerV2Message.encode(type, fields)
         val result = passiveAcquisitionProtocol?.receive(remoteId, remoteSessionId, frame,
-            localStatus, membership, currentRevisions, peerSupportsIntent(mac)) ?: return
+            localStatus, membership, currentRevisions, peerSupportsIntent(mac), quorum?.idlePeers.orEmpty()) ?: return
         Log.d(TAG, "passive acquisition received=$type replies=${result.replies.map { PeerV2Message.decode(it).let { message -> message.type to message.fields["reason"] } }} ready=${result.readyToConnect != null}")
         LidAutoconnectDiagnostics.logEvent("passive_receive", mapOf("type" to type,
             "ready" to (result.readyToConnect != null),
@@ -548,32 +564,16 @@ object CrossDevice {
             snapshot["revision"] as? Long ?: return null, 2, true, headsetId, ownership, audioUse)
     }
 
-    private fun passivePeerStatuses(
-        headsetId: String,
-        membersByMac: Map<String, String>,
-    ): Map<String, PassiveAcquisitionCoordinator.PeerStatus>? {
-        // Reservations and the final command authorization must never reuse a
-        // cached RELEASED snapshot after its freshness window has elapsed.
-        val observations = peerOwnershipStore.freshObservations(headsetId) ?: return null
-        val result = linkedMapOf<String, PassiveAcquisitionCoordinator.PeerStatus>()
-        membersByMac.forEach { (mac, id) ->
-            if (!v2AcquisitionCapable.contains(mac.uppercase())) return null
-            val observation = observations[mac.uppercase()] ?: run {
-                Log.d(TAG, "passive acquisition missing snapshot peer=$mac")
-                return null
-            }
-            if (v2ReadySessions[mac] != observation.sessionId) {
-                Log.d(TAG, "passive acquisition session not ready peer=$mac")
-                return null
-            }
-            result[id] = PassiveAcquisitionCoordinator.PeerStatus(
-                id, observation.sessionId, observation.revision, 2, true, observation.headsetId,
-                observation.ownership, observation.audioUse,
-            )
-        }
-        if (result.size != membersByMac.size || result.values.any { it.headsetId != headsetId }) return null
-        return result
-    }
+    /** The rule for a peer that is out of reach; the caller checks that it is. */
+    private fun mayIgnoreUnreachablePeer(mac: String): Boolean = UnreachablePeerRule.mayIgnore(
+        airPodsAdvertiseDisconnected = ServiceManager.getService()?.airPodsAdvertiseDisconnected() == true,
+        unreachableForMs = peerReachability.unreachableForMs(mac),
+    )
+
+    private fun passivePeerProblems(headsetId: String, macs: Set<String>): String =
+        passivePeerQuorum.problems(headsetId, macs, ::mayIgnoreUnreachablePeer).entries
+            .joinToString(",") { (mac, problem) -> "${LidAutoconnectDiagnostics.fingerprint(mac)}:$problem" }
+            .ifEmpty { "resolved_since" }
 
     private fun dispatchAcquisitionFrames(frames: List<PeerV2Frame.Frame>) {
         val localId = installationId ?: return
@@ -645,6 +645,7 @@ object CrossDevice {
 
     /** A lost last link invalidates its status, while a remaining link keeps it observable. */
     fun onPeerTransportDisconnected(mac: String) {
+        peerReachability.linkEnded(mac)
         if (!isConnectedTo(mac)) {
             ownershipObservations.remove(mac.uppercase())
             ownershipObservations.remove(mac.lowercase())
@@ -821,6 +822,9 @@ object CrossDevice {
     private data class OwnershipObservation(val holding: Boolean, val atElapsedMs: Long)
     private val ownershipObservations = ConcurrentHashMap<String, OwnershipObservation>()
     private val peerOwnershipStore = PeerOwnershipStore(ElapsedClock { SystemClock.elapsedRealtime() })
+    private val peerReachability = PeerReachability(ElapsedClock { SystemClock.elapsedRealtime() })
+    private val passivePeerQuorum = PassivePeerQuorum(peerOwnershipStore, ::isConnectedTo,
+        { v2ReadySessions[it.uppercase()] }, { v2AcquisitionCapable.contains(it.uppercase()) })
     @Volatile private var passiveAcquisitionCoordinator: PassiveAcquisitionCoordinator? = null
     @Volatile private var passiveAcquisitionProtocol: PeerAcquisitionProtocol? = null
     @Volatile private var passiveAcquisitionReady: ((PassiveAcquisitionCoordinator.Event.ReadyToConnect) -> Unit)? = null
@@ -1233,6 +1237,7 @@ object CrossDevice {
         removedPeers.forEach(::removePeerTransport)
         configuredPeers = nextPeers
         peerOwnershipStore.configure(configuredPeers)
+        peerReachability.configure(configuredPeers)
         // Newly configured peers must start as UNKNOWN even if a stale transport
         // happened to leave an observation under a differently-cased address.
         addedPeers.forEach(peerOwnershipStore::invalidate)
@@ -1643,6 +1648,7 @@ object CrossDevice {
     @SuppressLint("MissingPermission")
     fun onBluetoothStateChanged(context: Context, enabled: Boolean) {
         if (enabled) {
+            peerReachability.restart()
             init(context.applicationContext)
             return
         }
@@ -2110,6 +2116,7 @@ object CrossDevice {
 
     @SuppressLint("MissingPermission")
     fun setEnabled(context: Context, enabled: Boolean) {
+        if (enabled && !isEnabled) peerReachability.restart()
         context.getSharedPreferences("settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("cross_device_enabled", enabled)

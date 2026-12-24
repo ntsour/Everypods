@@ -186,4 +186,14 @@ class LidAutoconnectPolicyTest {
         assertEquals(60_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(50))
         assertEquals(10_000L, LidAutoconnectPolicy.batchFlusherIntervalMs(-1))
     }
+
+    @Test
+    fun `only a fresh Disconnected advert means no device has the AirPods`() {
+        val max = LidAutoconnectPolicy.BLE_EVIDENCE_MAX_AGE_MS
+        assertTrue(LidAutoconnectPolicy.advertisesNoConnection("Disconnected", 1_000L, 1_000L + max))
+        assertFalse(LidAutoconnectPolicy.advertisesNoConnection("Disconnected", 1_000L, 1_001L + max))
+        listOf("Idle", "Music", "Call", "Ringing", "Hanging Up", "Unknown").forEach {
+            assertFalse(it, LidAutoconnectPolicy.advertisesNoConnection(it, 1_000L, 1_000L))
+        }
+    }
 }

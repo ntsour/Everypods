@@ -19,10 +19,11 @@ class PeerAcquisitionProtocol(
         peers: Map<String, PassiveAcquisitionCoordinator.PeerStatus>,
         intent: HandoverIntent = HandoverIntent.PASSIVE,
         allPeersSupportIntent: Boolean = false,
+        unreachable: Set<String> = emptySet(),
     ): List<PeerV2Frame.Frame> {
         coordinator.cancelExpiredPreparation()
         val event = coordinator.begin(headsetId, localSessionId(), membership,
-            localUnowned, lastOwnerEligible, lidOpen, enabled, localSnapshotRevision, peers, intent)
+            localUnowned, lastOwnerEligible, lidOpen, enabled, localSnapshotRevision, peers, intent, unreachable)
         return frames(coordinator.pendingCancellations()) +
             if (event is PassiveAcquisitionCoordinator.Event.Request) frames(listOf(event), allPeersSupportIntent) else emptyList()
     }
@@ -35,6 +36,7 @@ class PeerAcquisitionProtocol(
         configuredMembership: Set<String>,
         currentSnapshotRevisions: Map<String, Long>? = null,
         peerSupportsIntent: Boolean = false,
+        idlePeers: Set<String> = emptySet(),
     ): Result {
         val message = PeerV2Message.decode(frame)
         val f = message.fields
@@ -55,6 +57,7 @@ class PeerAcquisitionProtocol(
                     snapshotRevisions = longMap(f.getValue("snapshotRevisions")),
                     currentSnapshotRevisions = currentSnapshotRevisions,
                     requestIntent = PeerV2Message.intentOf(f),
+                    idlePeers = idlePeers,
                 )
                 return Result(frames(coordinator.pendingCancellations()) + participantReply(decision, f, peerSupportsIntent))
             }
@@ -69,6 +72,7 @@ class PeerAcquisitionProtocol(
                     currentSnapshotRevisions,
                     (f.getValue("membership") as List<*>).filterIsInstance<String>(),
                     configuredMembership,
+                    idlePeers,
                 )
                 return Result(listOf(participantReply(decision, f, peerSupportsIntent)))
             }

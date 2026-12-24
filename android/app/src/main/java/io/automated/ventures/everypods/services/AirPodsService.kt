@@ -8301,6 +8301,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
     }
 
+    /**
+     * True when the AirPods themselves say no device is connected to them. They advertise Idle, Music or Call while
+     * any device is, also one that EveryPods can't reach. Only a fresh advert from the user's own AirPods counts.
+     */
+    fun airPodsAdvertiseDisconnected(): Boolean {
+        val status = (if (::bleManager.isInitialized) bleManager.getMostRecentStatus() else null) ?: return false
+        return LidAutoconnectPolicy.advertisesNoConnection(status.connectionState, status.observedAtElapsedMs,
+            SystemClock.elapsedRealtime()) && bleManager.isIdentityVerified(status.address)
+    }
+
     /** Re-check ownership before every delayed passive retry. */
     private fun mayRecoverOfflineLastHolder(): Boolean =
         CrossDeviceReconnectPolicy.mayRecoverOfflineLastHolder(
