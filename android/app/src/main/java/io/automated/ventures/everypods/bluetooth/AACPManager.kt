@@ -186,9 +186,12 @@ class AACPManager {
     private val controlCommandStatuses =
         ConcurrentHashMap<ControlCommandIdentifiers, ControlCommandStatus>()
 
-    /** A copy of the current values, one per identifier. */
+    /**
+     * A copy of the current values, one per identifier. Not toList(): with a single value it reads the
+     * size and then the element, and throws when a disconnect clears the map in between.
+     */
     val controlCommandStatusList: List<ControlCommandStatus>
-        get() = controlCommandStatuses.values.toList()
+        get() = ArrayList(controlCommandStatuses.values)
 
     var controlCommandListeners: MutableMap<ControlCommandIdentifiers, MutableList<ControlCommandListener>> =
         mutableMapOf()

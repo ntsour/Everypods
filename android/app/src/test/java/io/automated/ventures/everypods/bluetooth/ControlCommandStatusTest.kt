@@ -121,4 +121,19 @@ class ControlCommandStatusTest {
         val stored = manager.controlCommandStatusList.map { it.identifier }
         assertEquals(stored.distinct(), stored)
     }
+
+    @Test fun `copying the values while the only one is cleared is safe`() {
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val writer = thread {
+            repeat(50_000) {
+                airPodsReport(LISTENING_MODE, 2)
+                manager.disconnected()
+            }
+        }
+        while (writer.isAlive) {
+            try { manager.controlCommandStatusList } catch (e: NoSuchElementException) { failures += e }
+        }
+        writer.join()
+        assertEquals(0, failures.size)
+    }
 }
