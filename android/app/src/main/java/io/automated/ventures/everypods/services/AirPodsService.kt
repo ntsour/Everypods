@@ -1958,7 +1958,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         val currentMode = ancNotification.status
                         val configByte = sharedPreferences.getInt("long_press_byte", 0b0111)
                         val allowOffModeValue =
-                            aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
+                            aacpManager.getControlCommandStatus(AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION)
                         val allowOffMode =
                             allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() || sharedPreferences.getBoolean("off_listening_mode", true)
                         val nextMode = getNextMode(currentMode = currentMode, configByte = configByte, allowOffMode)
@@ -4880,7 +4880,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val remoteViews = RemoteViews(packageName, R.layout.noise_control_widget).also { it ->
             val ancStatus = ancNotification.status
             val allowOffModeValue =
-                aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
+                aacpManager.getControlCommandStatus(AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION)
             val allowOffMode =
                 allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() || sharedPreferences.getBoolean("off_listening_mode", true)
             it.setInt(
