@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
-    <string name="app_description">Sử dụng AirPods của bạn mà không cần hệ sinh thái của Apple.</string>
+    <string name="app_description">AirPods của bạn, trên mọi thiết bị.</string>
     <string name="app_widget_description">Xem trạng thái pin AirPods trên màn hình chính!</string>
     <string name="accessibility">Trợ năng</string>
     <string name="tone_volume">Âm lượng âm báo</string>

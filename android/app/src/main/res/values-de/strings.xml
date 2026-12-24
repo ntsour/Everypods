@@ -38,7 +38,7 @@
     <string name="airpods_not_connected">Warte auf die Verbindung</string>
     <string name="airpods_not_connected_description">Tippen Sie auf „Erneut verbinden“, wenn Sie zuvor eine Kopplung durchgeführt haben, um die Verbindung zu erzwingen.</string>
     <string name="answer_call">Anruf entgegennehmen</string>
-    <string name="app_description">Befreien Sie Ihre AirPods vom Apple-Ökosystem.</string>
+    <string name="app_description">Ihre AirPods, auf all Ihren Geräten.</string>
     <string name="app_listener_service_description">Listener-Dienst für EveryPods, um zu erkennen, wann die Kamera aktiv ist, um die Kamerasteuerung auf AirPods zu aktivieren.</string>
     <string name="app_listener_service_label">Kamera-Hörer</string>
     <string name="app_settings">App-Einstellungen</string>

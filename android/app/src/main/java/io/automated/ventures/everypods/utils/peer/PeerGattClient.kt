@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 /**
  * Peer link over Bluetooth LE, central side: dials the [PeerGattServer] of another phone
- * (docs/peer-ble-transport.md). Connects directly by bonded address (no scan), one GATT
+ * (docs/dev/peer-ble-transport.md). Connects directly by bonded address (no scan), one GATT
  * operation in flight per link, and follows the Nordic BLE library / bitchat patterns:
  * link ids against stale callbacks, disconnect-then-close teardown, backoff redial.
  *

@@ -6449,7 +6449,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                 // Playback hold: pause the user's media via transient audio focus while the
                 // peer releases and the AirPods connect; released once media is verified on
-                // the AirPods (docs/playback-hold.md). Started before any computer-release
+                // the AirPods (docs/dev/playback-hold.md). Started before any computer-release
                 // wait so the speaker stays quiet for that phase too. On retry a hold is
                 // already active and is kept.
                 val worn = airPodsLikelyWorn()
@@ -7215,7 +7215,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         Log.d(TAG, "Peer confirmed ownership via AIRPODS_CONNECTED — cooldown armed proactively")
     }
 
-    /** Holder-side grant decision for a legacy peer request (docs/peer-mesh-spec.md §4.3). */
+    /** Holder-side grant decision for a legacy peer request (docs/dev/peer-mesh-spec.md §4.3). */
     fun peerHandoverDecision(intent: HandoverIntent): GrantDecision {
         val now = System.currentTimeMillis()
         val takeoverMs = lastTakeoverIntentMs

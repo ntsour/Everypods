@@ -1,24 +1,25 @@
 ---
 name: Bug report
-about: Report a reproducible EveryPods problem
+about: Report a problem with EveryPods for Android, Mac or Windows
 title: ""
 labels: bug
 ---
 
-## Summary
+<!-- Try the troubleshooting guide first:
+https://github.com/ntsour/Everypods/blob/main/docs/guide/troubleshooting.md
+Remove Bluetooth addresses, account information, API keys and private logs before posting. -->
 
-## Environment
+## What happened
 
-- EveryPods version:
-- Android version:
-- Device:
-- AirPods model and firmware:
+## What you expected
 
 ## Steps to reproduce
 
-## Expected behavior
+## Your setup
 
-## Actual behavior
-
-Remove Bluetooth addresses, account information, API keys, and private logs
-before posting.
+- App: Android / Mac / Windows
+- EveryPods version:
+- Phone or computer model:
+- System version (Android, macOS or Windows):
+- AirPods model and firmware:
+- Other devices linked with EveryPods:

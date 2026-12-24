@@ -6,7 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 /**
- * Records carried over the peer GATT link (docs/peer-ble-transport.md §4.2):
+ * Records carried over the peer GATT link (docs/dev/peer-ble-transport.md §4.2):
  * `type (u8) ‖ length (u16, big-endian) ‖ payload`. Both characteristics carry a byte
  * stream of these; a record may be split across writes or notifications.
  */
@@ -16,7 +16,7 @@ object PeerGattRecords {
     const val PING: Int = 0x03
     const val PONG: Int = 0x04
     const val V2: Int = 0x05
-    /** Setup exchange (`docs/bt-handover-sync.md` JSON), central → phone; accepted before the central is authorized. */
+    /** Setup exchange (`docs/dev/bt-handover-sync.md` JSON), central → phone; accepted before the central is authorized. */
     const val SETUP_REQ: Int = 0x06
     /** The phone's winning setup state, phone → central. */
     const val SETUP_ACK: Int = 0x07

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
-    <string name="app_description">Libere seus AirPods do ecossistema da Apple.</string>
+    <string name="app_description">Seus AirPods, em todos os seus dispositivos.</string>
     <string name="app_widget_description">Veja o status da bateria dos seus AirPods diretamente na tela inicial!</string>
     <string name="accessibility">Acessibilidade</string>
     <string name="tone_volume">Volume do Tom</string>
