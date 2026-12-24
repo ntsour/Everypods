@@ -1,6 +1,6 @@
 package io.automated.ventures.everypods.utils
 
-/** What happened that may deserve a pop-up. See docs/popups.md. */
+/** What happened that may deserve a pop-up. See docs/dev/popups.md. */
 enum class PopupEvent {
     /** The case was opened near the phone. */
     CASE_OPENED,
