@@ -27,9 +27,7 @@ class ControlCommandRepository(
     fun getValue(
         identifier: ControlCommandIdentifiers
     ): ByteArray? {
-        return aacpManager.controlCommandStatusList
-            .find { it.identifier == identifier }
-            ?.value
+        return aacpManager.getControlCommandStatus(identifier)?.value
     }
 
     fun setValue(
