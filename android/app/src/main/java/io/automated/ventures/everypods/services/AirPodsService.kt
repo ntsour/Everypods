@@ -1805,7 +1805,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         CallNotifListener.onCallStateChanged = { ringing, active ->
             setupStemActions()
-            if (!ringing && !active) handleIncomingCallOnceConnected = false
+            if (!ringing && !active) {
+                handleIncomingCallOnceConnected = false
+                releaseOwnMicMuteAfterCall()
+            }
             onVoipSignalsChanged()
             // The one controller owns incoming, active, announcement and ordinary contexts.
             reconcileHeadGestures()
@@ -2079,6 +2082,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         onVoipSignalsChanged()
                         reconcileHeadGestures()
                         stopMutedReminder()
+                        releaseOwnMicMuteAfterCall()
                         setupStemActions()
                         reconcileHeadGestures()
                     }
@@ -2110,6 +2114,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     Log.d(TAG, "VoIP call ended (audio mode changed to $mode)")
                     reconcileHeadGestures()
                     stopMutedReminder()
+                    releaseOwnMicMuteAfterCall()
                     setupStemActions()
                     if (CallNotifListener.isVoipNotifRinging) handleIncomingCall()
                 }
@@ -3252,6 +3257,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private val muteToggleSeq = java.util.concurrent.atomic.AtomicLong()
     private val RESYNC_CHECK_MS = 1500L
+    private val MIC_MUTE_RELEASE_CHECK_MS = 500L
+    private val MIC_MUTE_RELEASE_CHECKS = 20
     private val RESYNC_MAX_ATTEMPTS = 2
 
     // Teams sometimes settles its mute UI on the opposite state, or ignores our
@@ -3316,6 +3323,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // Hardware-level system mic mute. Cuts mic input at the audio HAL so the
         // other party hears silence even if the VoIP app's own UI shows "unmuted".
         // (Teams maintains its own UI state but the actual audio is silenced.)
+        ownMicMute.onSet(nowMuted, alreadyMuted = audioManager.isMicrophoneMute)
         audioManager.setMicrophoneMute(nowMuted)
         val actualAfter = audioManager.isMicrophoneMute
         Log.d(TAG, "toggleMicMute: setMicrophoneMute($nowMuted) -> isMicrophoneMute=$actualAfter (was=$wasMuted)")
@@ -3360,11 +3368,41 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Log.d(TAG, "applyMuteStateFromAppNotif: OS already in sync ($muted), skipping")
             return
         }
+        ownMicMute.onSet(muted, alreadyMuted = !muted)
         audioManager.setMicrophoneMute(muted)
         Log.d(TAG, "applyMuteStateFromAppNotif: OS mic muted=$muted (synced from in-app button)")
         initGestureDetector()
         gestureAudio.playConfirmation(!muted)
         if (muted) startMutedReminder() else stopMutedReminder()
+    }
+
+    private val ownMicMute = io.automated.ventures.everypods.utils.OwnMicMute()
+    private var micMuteReleaseJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Unmutes the microphone after a call that EveryPods muted. The call signals (audio mode, Telecom, the
+     * app's notification) end at different times, so this waits until none of them shows a call. If one
+     * lingers past the last check, its own end calls this again.
+     */
+    private fun releaseOwnMicMuteAfterCall() {
+        if (!ownMicMute.isOwned()) return
+        micMuteReleaseJob?.cancel()
+        micMuteReleaseJob = CoroutineScope(Dispatchers.Default).launch {
+            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+            repeat(MIC_MUTE_RELEASE_CHECKS) {
+                delay(MIC_MUTE_RELEASE_CHECK_MS)
+                when (ownMicMute.onCallEnded(isInAnyCall(), audioManager.isMicrophoneMute)) {
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.WAIT -> Unit
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.NOTHING -> return@launch
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.UNMUTE -> {
+                        audioManager.setMicrophoneMute(false)
+                        Log.d(TAG, "Call ended muted: microphone unmuted -> isMicrophoneMute=${audioManager.isMicrophoneMute}")
+                        return@launch
+                    }
+                }
+            }
+            Log.d(TAG, "Call ended muted: a call still shows, microphone left muted")
+        }
     }
 
     private val wearReportBaseline = io.automated.ventures.everypods.utils.WearReportBaseline()
