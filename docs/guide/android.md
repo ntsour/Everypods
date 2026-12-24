@@ -45,7 +45,7 @@ open one of six sections:
 | **Audio** | Equalizer, volume, conversation awareness, adaptive audio, microphone |
 | **Connection** | Handover, your other devices, automatic connection, ear detection |
 | **Smart features** | Gym Mode, heart rate, spoken notifications, Find my Case, sleep timer |
-| **App settings** | Widget, pop-ups, permissions |
+| **App settings** | Language, pop-ups, permissions |
 | **Help** | Email support, privacy policy, app and AirPods versions |
 
 The search button finds any setting by name. Settings your AirPods don't support
@@ -175,9 +175,9 @@ add your own ElevenLabs API key.
 AirPods, based on their Bluetooth signal. Open the case briefly if it isn't
 found. It gives a rough distance, not a direction or a location on a map.
 
-## Widgets and Quick Settings
+## Widget and Quick Settings
 
-- Two home screen widgets: battery and listening mode.
+- A home screen widget for the listening mode.
 - Two Quick Settings tiles: listening mode and Gym Mode.
 
 ## Permissions
