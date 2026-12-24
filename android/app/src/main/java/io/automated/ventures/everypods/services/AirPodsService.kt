@@ -1825,7 +1825,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         ServiceManager.setService(this)
-        // Experiment: keep Automatic Connection firmware pref OFF (easy revert in ViewModel flag).
+        // Experiment: keep Automatic Connection firmware pref OFF (easy revert: AutomaticConnection.FORCE_OFF).
         sharedPreferences.edit {
             putBoolean("automatic_connection_ctrl_cmd", false)
         }
@@ -2209,6 +2209,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     }
                     device = null
                     popupShown = false
+                    sharedPreferences.edit { putBoolean("connection_successful", false) }
                     updateNotificationContent(false)
                     // Clear only the connection whose generation was captured when the
                     // disconnect source observed it; a queued old event cannot close a new socket.
@@ -6953,6 +6954,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     (AACPManager.Companion.ProximityKeyType.IRK.value
                         + AACPManager.Companion.ProximityKeyType.ENC_KEY.value).toByte()
                 )
+                // Here rather than in a screen's ViewModel: it has to happen with the UI closed too.
+                io.automated.ventures.everypods.bluetooth.AutomaticConnection.enforceOff(sharedPreferences, aacpManager)
                 // If we just took the AirPods over — either a CrossDevice receive
                 // (REQUEST_HANDOVER from a peer like Xiaomi) OR a cold music takeover
                 // here (user pressed play after pulling the pods from the case) —

@@ -185,6 +185,7 @@ import io.automated.ventures.everypods.presentation.theme.EveryPodsTheme
 import io.automated.ventures.everypods.presentation.viewmodel.AirPodsViewModel
 import io.automated.ventures.everypods.presentation.viewmodel.AppSettingsViewModel
 import io.automated.ventures.everypods.presentation.viewmodel.PurchaseViewModel
+import io.automated.ventures.everypods.presentation.viewmodel.rememberViewModelFor
 import io.automated.ventures.everypods.services.AirPodsService
 import io.automated.ventures.everypods.services.CallNotifListener
 import io.automated.ventures.everypods.startup.StartupGate
@@ -296,15 +297,14 @@ fun Main(gymTimerNavigationRequest: Int = 0, heartRateNavigationRequest: Int = 0
 
     val airPodsService = remember { mutableStateOf<AirPodsService?>(null) }
 
-    val airPodsViewModel = remember(airPodsService.value) {
-        airPodsService.value?.let { service ->
-            AirPodsViewModel(
-                service = service,
-                sharedPreferences = context.getSharedPreferences("settings", MODE_PRIVATE),
-                controlRepo = ControlCommandRepository(service.aacpManager),
-                appContext = context.applicationContext
-            )
-        }
+    // Cleared when the activity closes or the service is rebound.
+    val airPodsViewModel = rememberViewModelFor(airPodsService.value) { service ->
+        AirPodsViewModel(
+            service = service,
+            sharedPreferences = context.getSharedPreferences("settings", MODE_PRIVATE),
+            controlRepo = ControlCommandRepository(service.aacpManager),
+            appContext = context.applicationContext
+        )
     }
 
     DisposableEffect(airPodsViewModel) {
