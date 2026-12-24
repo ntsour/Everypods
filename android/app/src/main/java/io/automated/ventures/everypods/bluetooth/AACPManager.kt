@@ -27,6 +27,8 @@ import io.automated.ventures.everypods.bluetooth.hrm.HeartRateProtocol
 import io.automated.ventures.everypods.data.CustomEq
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
@@ -182,8 +184,9 @@ class AACPManager {
 
     var controlCommandStatusList: MutableList<ControlCommandStatus> =
         mutableListOf<ControlCommandStatus>()
-    var controlCommandListeners: MutableMap<ControlCommandIdentifiers, MutableList<ControlCommandListener>> =
-        mutableMapOf()
+    // Screens register on the main thread while packets are read on another one.
+    private val controlCommandListeners =
+        ConcurrentHashMap<ControlCommandIdentifiers, CopyOnWriteArrayList<ControlCommandListener>>()
 
     var owns: Boolean = false
         private set
@@ -303,7 +306,7 @@ class AACPManager {
     fun registerControlCommandListener(
         identifier: ControlCommandIdentifiers, callback: ControlCommandListener
     ) {
-        controlCommandListeners.getOrPut(identifier) { mutableListOf() }.add(callback)
+        controlCommandListeners.getOrPut(identifier) { CopyOnWriteArrayList() }.add(callback)
     }
 
     fun unregisterControlCommandListener(
@@ -1367,8 +1370,9 @@ class AACPManager {
         resetHeartRateConnection()
         callback?.onSensorDisconnected()
         Log.d(TAG, "Disconnected, clearing state")
+        // Keep controlCommandListeners: an open screen registers once and unregisters when it closes.
+        // Clearing them here left it showing old values after the AirPods reconnected.
         controlCommandStatusList.clear()
-        controlCommandListeners.clear()
         owns = false
         oldConnectedDevices = listOf()
         connectedDevices = listOf()

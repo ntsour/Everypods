@@ -220,9 +220,7 @@ class AirPodsViewModel(
 
     override fun onCleared() {
         reconnectPolicySubscription.close()
-        listeners.forEach { (id, listener) ->
-            controlRepo.remove(id, listener)
-        }
+        stopObservingControls()
 
         appContext.unregisterReceiver(broadcastReceiver)
 
@@ -401,6 +399,15 @@ class AirPodsViewModel(
         }
 
         listeners[identifier] = listener
+    }
+
+    /**
+     * Called when the screen closes. MainActivity creates this ViewModel itself, not through a
+     * ViewModelStore, so onCleared() never runs there.
+     */
+    fun stopObservingControls() {
+        listeners.forEach { (id, listener) -> controlRepo.remove(id, listener) }
+        listeners.clear()
     }
 
     // I'm lazy, sorry.
