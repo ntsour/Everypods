@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Drives the overlay (island, bottom sheet or notification) for [PlaybackHold].
- * Started and stopped by AirPodsService. See docs/playback-hold.md.
+ * Started and stopped by AirPodsService. See docs/dev/playback-hold.md.
  * All state is touched on the main thread.
  */
 object HoldOverlayController {

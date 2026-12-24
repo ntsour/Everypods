@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
-    <string name="app_description">AirPods\'unuzu Apple\'ın ekosisteminden kurtarın</string>
+    <string name="app_description">AirPods\'unuz, tüm cihazlarınızda.</string>
     <string name="app_widget_description">Ana ekranınızdan doğrudan AirPods pil durumunuzu görün!</string>
     <string name="accessibility">Erişilebilirlik</string>
     <string name="tone_volume">Ton Seviyesi</string>

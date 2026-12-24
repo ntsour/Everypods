@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
-    <string name="app_description">Звільніть ваші AirPods від екосистеми Apple</string>
+    <string name="app_description">Ваші AirPods — на всіх ваших пристроях.</string>
     <string name="app_widget_description">Перегляньте статус батареї ваших AirPods прямо з головного екрана!</string>
     <string name="accessibility">Доступність</string>
     <string name="tone_volume">Гучність Тону</string>

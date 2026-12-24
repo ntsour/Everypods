@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_description">Απελευθερώστε τα AirPods σας από το οικοσύστημα της Apple.</string>
+    <string name="app_description">Τα AirPods σας, σε όλες τις συσκευές σας.</string>
     <string name="app_widget_description">Δείτε την μπαταρία των AirPods απευθείας στην αρχική οθόνη!</string>
     <string name="accessibility">Προσβασιμότητα</string>
     <string name="tone_volume">Ένταση ηχητικών εφέ</string>

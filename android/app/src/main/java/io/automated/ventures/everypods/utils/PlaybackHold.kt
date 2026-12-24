@@ -34,12 +34,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Phases of a playback hold. See docs/playback-hold.md. */
+/** Phases of a playback hold. See docs/dev/playback-hold.md. */
 enum class HoldPhase { REQUESTING_RELEASE, CONNECTING, ROUTING, CONNECTED, FAILED }
 
 /**
  * MEDIA holds the user's playback while the AirPods connect. CALL only reports the
- * handover for a call: no focus, no mute, nothing paused (docs/playback-hold.md).
+ * handover for a call: no focus, no mute, nothing paused (docs/dev/playback-hold.md).
  */
 enum class HoldKind { MEDIA, CALL }
 

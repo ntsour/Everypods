@@ -1,30 +1,38 @@
-# Security Policy
+# Security policy
 
-Please do not disclose a suspected vulnerability in a public issue.
+This covers EveryPods for Android, Mac and Windows.
 
-Send a private report to `automated.ventures.apps@gmail.com` with:
+## Report a vulnerability
 
-- the affected app version and Android version;
-- the AirPods model and relevant feature;
-- reproduction steps and expected behavior;
-- logs or proof of concept only after removing Bluetooth addresses, tokens,
-  contact data, and other personal information.
+Please don't disclose a suspected vulnerability in a public issue. Email
+[automated.ventures.apps@gmail.com](mailto:automated.ventures.apps@gmail.com)
+with:
 
-We will acknowledge reports when practical, investigate reproducible issues,
-and coordinate a fix or mitigation before public disclosure when appropriate.
+- the app (Android, Mac or Windows), its version and the system version;
+- the AirPods model and the feature involved;
+- steps to reproduce and what you expected;
+- logs or a proof of concept, with Bluetooth addresses, tokens, contacts and
+  other personal information removed.
 
-Do not include signing keys, passwords, API keys, or private device data in
-issues, pull requests, or support emails.
+We acknowledge reports when practical, investigate what we can reproduce, and
+coordinate a fix before public disclosure when appropriate.
 
-## Repository protection
+Never send signing keys, passwords, API keys or private device data.
 
-The repository is private. On the current GitHub plan, branch protection,
-private-repository CodeQL scanning, and the dependency review action are
-unavailable; review changes and run the Android checks before merging. Do not assume GitHub enforces those checks.
+## Supported versions
 
-The manual Play bundle workflow names the `play-release` environment. On GitHub
-Free, private-repository environment secrets and deployment protections are
-ignored; do not use the workflow until the account supports those features and
-its `main`-only environment policy and secrets have been verified. Build release
-bundles locally with the configured release signing key in the meantime. Signing
-keys and passwords must never be committed to this repository.
+Fixes go into the newest version of each app. Update before reporting, if you
+can. The desktop apps don't update themselves: see [downloads](downloads).
+
+## Download safely
+
+Get the Android app from
+[Google Play](https://play.google.com/store/apps/details?id=io.automated.ventures.everypods)
+and the desktop apps from [downloads](downloads), where you can
+[check the file's SHA-256](downloads/README.md#check-your-download).
+
+## For maintainers
+
+Signing keys and passwords must never be committed. Build Play bundles locally
+with the release key unless the `play-release` environment's secrets and its
+`main`-only rule have been verified.

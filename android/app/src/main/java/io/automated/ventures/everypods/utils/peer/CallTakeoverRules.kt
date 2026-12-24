@@ -19,7 +19,7 @@ data class LocalCallSignals(
 /**
  * Which calls move the AirPods. A phone call takes and keeps them from the moment it rings. A VoIP call rings on
  * every device at once, so it takes and keeps them only where it is answered or started.
- * See docs/peer-mesh-spec.md §4.2 and §4.3.
+ * See docs/dev/peer-mesh-spec.md §4.2 and §4.3.
  */
 object CallTakeoverRules {
     /** A phone call is ringing here. */

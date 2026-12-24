@@ -23,7 +23,7 @@ object HandoverGrantPolicy {
      * 5. MEDIA within [PING_PONG_GUARD_MS] of our own takeover is denied (BUSY).
      * 6. Otherwise grant.
      *
-     * See docs/peer-mesh-spec.md §4.3.
+     * See docs/dev/peer-mesh-spec.md §4.3.
      */
     fun decide(intent: HandoverIntent, holder: HolderState): GrantDecision {
         if (!holder.holds) return GrantDecision.Grant

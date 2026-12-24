@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help and troubleshooting
+    url: https://github.com/ntsour/Everypods/tree/main/docs/guide
+    about: Setup, everyday use and fixes for Android, Mac and Windows.
+  - name: Security or private logs
+    url: https://github.com/ntsour/Everypods/blob/main/SECURITY.md
+    about: Email us instead of posting in public.
