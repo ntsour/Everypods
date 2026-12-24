@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Peer link over Bluetooth LE, peripheral side (docs/peer-ble-transport.md).
+ * Peer link over Bluetooth LE, peripheral side (docs/dev/peer-ble-transport.md).
  *
  * Hosts the EveryPods peer GATT service and advertises it, so computers (the Mac
  * today) can reach this phone without RFCOMM channel numbers. Characteristics require

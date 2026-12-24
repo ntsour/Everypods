@@ -2,7 +2,7 @@
 package io.automated.ventures.everypods.utils.peer
 
 /**
- * Which phone is the Bluetooth LE central for a phone-to-phone link (docs/rfcomm-removal-plan.md, D1).
+ * Which phone is the Bluetooth LE central for a phone-to-phone link (docs/dev/rfcomm-removal-plan.md, D1).
  *
  * The phone with the smaller installation ID is the central. A phone only learns the other's ID from its
  * HELLO, so on first contact both phones may dial: each then keeps its central link only if its own ID is

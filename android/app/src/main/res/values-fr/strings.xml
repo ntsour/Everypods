@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
-    <string name="app_description">Libérez vos AirPods de l\'écosystème Apple.</string>
+    <string name="app_description">Vos AirPods, sur tous vos appareils.</string>
     <string name="app_widget_description">Voyez l\'état de la batterie de vos AirPods directement depuis votre écran d\'accueil !</string>
     <string name="accessibility">Accessibilité</string>
     <string name="tone_volume">Volume de la tonalité</string>

@@ -1,9 +1,10 @@
 # EveryPods Privacy Policy
 
-**Last updated: November 3, 2026**
+**Last updated: December 24, 2026**
 
-EveryPods is an Android app for compatible AirPods controls. It is designed to
-keep its settings and connection state on your device. This policy explains the
+EveryPods is an Android app for compatible AirPods controls, with companion apps
+for Mac and Windows. It is designed to keep its settings and connection state on
+your device. This policy explains the
 data the app handles and the limited circumstances in which data leaves your
 device.
 
@@ -54,6 +55,23 @@ privacy policy.
 If you do not enable ElevenLabs, announcements use Android system
 text-to-speech and are not sent to ElevenLabs. You can remove an API key at any
 time in the app settings.
+
+## EveryPods for Mac and Windows
+
+The Mac and Windows apps store your AirPods and linked devices (names and
+Bluetooth identifiers), your settings, the names of apps that have used sound or
+the microphone, and diagnostic logs on your computer. They exchange connection,
+playback and call status, and battery levels, with the devices you link, over
+Bluetooth. They notice that an app is playing or using the microphone, but do not
+record sound.
+
+The apps do not send this information to the developer or to any online service.
+On Windows, "Send traces to peers" sends diagnostic logs to your own linked
+devices when you choose it. Help and support links open in your browser or email
+app.
+
+You can delete this data by removing the app and its files, as described in the
+Mac and Windows guides.
 
 ## Permissions
 

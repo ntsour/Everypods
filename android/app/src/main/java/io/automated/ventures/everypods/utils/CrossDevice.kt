@@ -683,7 +683,7 @@ object CrossDevice {
     private val v2InboundQueues = ConcurrentHashMap<BluetoothSocket, Channel<ByteArray>>()
     private val v2ReadySessions = ConcurrentHashMap<String, String>()
 
-    /** V2 sessions carried over the phone to phone Bluetooth LE links (docs/peer-ble-transport.md). */
+    /** V2 sessions carried over the phone to phone Bluetooth LE links (docs/dev/peer-ble-transport.md). */
     private val leV2Links: PeerLeV2Links by lazy {
         PeerLeV2Links(
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
@@ -1486,7 +1486,7 @@ object CrossDevice {
 
     @Volatile private var gattContext: Context? = null
 
-    /** Bluetooth LE peer links (computers dial this phone over GATT; docs/peer-ble-transport.md). */
+    /** Bluetooth LE peer links (computers dial this phone over GATT; docs/dev/peer-ble-transport.md). */
     private val gattListener = object : PeerGattServer.Listener {
         override fun isAllowedPeer(address: String): Boolean {
             val ctx = gattContext ?: return false

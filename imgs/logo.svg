@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824" role="img" aria-label="EveryPods">
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#fff"/>
+  <g fill="none" stroke-width="37" stroke-linecap="round">
+    <path d="M409 797H646A153 153 0 0 0 799 644V381A153 153 0 0 0 646 228H619" stroke="#02DBA8"/>
+    <path d="M600 228H380A153 153 0 0 0 227 381V644A153 153 0 0 0 380 797H408" stroke="#0B0B0B"/>
+    <path d="M619 228H646" stroke="#02DBA8"/>
+  </g>
+  <clipPath id="c"><rect x="320" y="323" width="385" height="379" rx="78"/></clipPath>
+  <g clip-path="url(#c)">
+    <path d="M320 323H512V702H320Z" fill="#0B0B0B"/>
+    <path d="M511 323H705V702H511Z" fill="#02DBA8"/>
+    <rect x="458" y="355" width="108" height="310" rx="54" fill="#fff"/>
+    <path d="M376 521C425 500 451 462 451 409C451 369 478 339 513 339" fill="none" stroke="#02DBA8" stroke-width="33" stroke-linecap="round"/>
+    <path d="M651 500C602 521 577 560 577 612C577 653 548 684 511 684" fill="none" stroke="#0B0B0B" stroke-width="35" stroke-linecap="round"/>
+  </g>
+  <path d="M485 500C485 471 503 454 530 453C543 453 551 461 551 475V494C551 508 542 516 530 516C523 516 518 515 515 512V560A15 15 0 0 1 485 560Z" fill="#0B0B0B"/>
+</svg>

@@ -2,7 +2,7 @@ package io.automated.ventures.everypods.utils.peer
 
 /**
  * Legacy (pre acquire-v2) handover requests, mapped onto the grant policy.
- * See docs/peer-mesh-spec.md §4.3. A legacy request carries no intent on the wire, so it is
+ * See docs/dev/peer-mesh-spec.md §4.3. A legacy request carries no intent on the wire, so it is
  * inferred from the packet: REQUEST_HANDOVER is the ring/call takeover, REQUEST_DISCONNECT the
  * media takeover.
  */

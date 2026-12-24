@@ -5,8 +5,12 @@ title: ""
 labels: enhancement
 ---
 
+## App
+
+Android / Mac / Windows
+
 ## Problem
 
-## Proposed behavior
+## What you would like
 
 ## Alternatives considered

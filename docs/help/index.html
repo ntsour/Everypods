@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="How to set up and use EveryPods for Mac and Windows with the EveryPods Android app.">
-<title>EveryPods for Mac and Windows: Help</title>
+<meta name="description" content="How to set up and use EveryPods on Android, Mac and Windows.">
+<title>EveryPods Help: Android, Mac and Windows</title>
 <!--
-  One page for both desktop apps. The Mac app bundles it (Help tab); the same file is published at
+  One page for all three apps. The Mac app bundles it (Help tab); the same file is published at
   https://ntsour.github.io/Everypods/help/ for Windows and the web. Source: desktop-help/index.html in the
   private repo. Keep it self-contained (no external files, no scripts needed).
 -->
@@ -26,6 +26,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--ground); color: var(--text); font-size: 14px; line-height: 1.55; }
   main { max-width: 780px; margin: 0 auto; padding: 28px 24px 56px; }
+  .logo { width: 64px; height: 64px; border-radius: 15px; display: block; margin-bottom: 12px; }
   header h1 { font-size: 26px; margin: 0 0 4px; }
   header p { margin: 0; color: var(--muted); }
   section { background: var(--card); border-radius: 18px; padding: 18px 22px; margin-top: 16px; scroll-margin-top: 16px; }
@@ -65,14 +66,16 @@
 <main>
 
 <header>
-  <h1>EveryPods for Mac and Windows</h1>
-  <p>Your AirPods follow you between your Android phone and your computer.</p>
+  <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824" role="img" aria-label="EveryPods"><rect x="100" y="100" width="824" height="824" rx="186" fill="#fff"/><g fill="none" stroke-width="37" stroke-linecap="round"><path d="M409 797H646A153 153 0 0 0 799 644V381A153 153 0 0 0 646 228H619" stroke="#02DBA8"/><path d="M600 228H380A153 153 0 0 0 227 381V644A153 153 0 0 0 380 797H408" stroke="#0B0B0B"/><path d="M619 228H646" stroke="#02DBA8"/></g><clipPath id="lc"><rect x="320" y="323" width="385" height="379" rx="78"/></clipPath><g clip-path="url(#lc)"><path d="M320 323H512V702H320Z" fill="#0B0B0B"/><path d="M511 323H705V702H511Z" fill="#02DBA8"/><rect x="458" y="355" width="108" height="310" rx="54" fill="#fff"/><path d="M376 521C425 500 451 462 451 409C451 369 478 339 513 339" fill="none" stroke="#02DBA8" stroke-width="33" stroke-linecap="round"/><path d="M651 500C602 521 577 560 577 612C577 653 548 684 511 684" fill="none" stroke="#0B0B0B" stroke-width="35" stroke-linecap="round"/></g><path d="M485 500C485 471 503 454 530 453C543 453 551 461 551 475V494C551 508 542 516 530 516C523 516 518 515 515 512V560A15 15 0 0 1 485 560Z" fill="#0B0B0B"/></svg>
+  <h1>EveryPods Help</h1>
+  <p>Your AirPods, on every device: Android, Mac and Windows.</p>
   <nav class="toc">
     <a href="#what">What it's for</a>
     <a href="#compare">What it can and can't do</a>
     <a href="#download">Download</a>
+    <a href="#android">On your phone</a>
     <a href="#setup">Set up links</a>
-    <a href="#use">Using the app</a>
+    <a href="#use">Using the Mac and Windows apps</a>
     <a href="#options">Options</a>
     <a href="#apps">Customize apps</a>
     <a href="#trouble">Troubleshooting</a>
@@ -131,6 +134,31 @@
   stays empty, install the <a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 Runtime</a>.</p>
 </section>
 
+<section id="android">
+  <h2>EveryPods on your phone</h2>
+  <p>The Android app needs Android 13 or newer, and no root. Pair the AirPods in Android's Bluetooth settings, open
+  EveryPods and allow the permissions it asks for. The home screen shows the battery and the listening modes, and these
+  sections:</p>
+  <table>
+    <tr><th>Section</th><th>What's in it</th></tr>
+    <tr><td class="opt">Controls</td><td>What each stem press does on each bud, head gestures and call controls</td></tr>
+    <tr><td class="opt">Audio</td><td>Volume, conversation awareness, adaptive audio and microphone</td></tr>
+    <tr><td class="opt">Connection</td><td>Handover, your other devices, automatic connection and ear detection</td></tr>
+    <tr><td class="opt">Smart features</td><td>Gym Mode, heart rate, spoken notifications, Find my Case and sleep timer</td></tr>
+    <tr><td class="opt">App settings</td><td>Widget, pop-ups and permissions</td></tr>
+  </table>
+  <p>What you can control depends on the AirPods model and firmware, the Android version and the phone maker. Heart rate
+  is experimental and needs AirPods Pro 3.</p>
+  <h3>Two Android phones or tablets</h3>
+  <p>Pair them with each other in Android's Bluetooth settings and connect the AirPods to each one once. In EveryPods on
+  both, turn on <b>Handover to other devices</b> under <b>Connection</b>, then choose <b>Add connection → BT
+  handover</b>.</p>
+  <h3>If controls or handover stop when the app is closed</h3>
+  <p>Some phones stop background apps. In Android's settings, let EveryPods run in the background without battery
+  restrictions, then open it once.</p>
+  <p><a href="https://github.com/ntsour/Everypods/blob/main/docs/guide/android.md">Read the full Android guide</a></p>
+</section>
+
 <section id="setup">
   <h2>Set up links</h2>
   <p>A <b>link</b> is the Bluetooth connection EveryPods keeps between two of your devices so they can agree who
@@ -155,7 +183,7 @@
 </section>
 
 <section id="use">
-  <h2>Using the app</h2>
+  <h2>Using the Mac and Windows apps</h2>
   <p>The Mac and Windows apps have the same window.</p>
   <h3>Mac</h3>
   <p>EveryPods lives in the menu bar. <b>Click</b> its icon to open the window; it shows in the Dock while it's
@@ -277,9 +305,9 @@
       between devices.</li>
   </ul>
   <h3>Something else</h3>
-  <p>Logs help: <b>Rules → Show Log</b> on a Mac, <b>Rules → Open traces folder</b> on Windows, and <b>Full handover
-  trace → Share trace</b> in the Android app. Logs contain Bluetooth addresses: send them by email rather than
-  posting them in public.</p>
+  <p>Logs help: <b>Rules → Show Log</b> on a Mac and <b>Rules → Open traces folder</b> on Windows. They contain
+  Bluetooth addresses: send them by email rather than posting them in public. In the Android app, use <b>Help → Email
+  Support</b> and describe the problem.</p>
 </section>
 
 <section id="support">
