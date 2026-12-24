@@ -114,6 +114,17 @@ class PassiveAcquisitionCoordinator(
     private var mismatchHold: Pair<String, Long>? = null
 
     @Synchronized fun currentIntent(): Intent? = intent
+
+    /** Asked peers whose answer is too late to count. Not empty means the current round can no longer succeed. */
+    @Synchronized fun overduePeers(): Set<String> {
+        val current = intent ?: return emptySet()
+        val waited = clock.nowMs() - current.sentAtElapsedMs
+        return when {
+            current.phase == Phase.PREPARING && waited > GRANT_RECEIVE_MS -> current.askedPeers() - current.grants.keys
+            current.phase == Phase.STARTING && waited > START_ACK_MS -> current.askedPeers() - current.startAcks
+            else -> emptySet()
+        }
+    }
     @Synchronized fun currentReservation(): ParticipantReservation? = reservation
 
     /** The peers that must grant and acknowledge: everyone but this device and the ones it could not reach. */

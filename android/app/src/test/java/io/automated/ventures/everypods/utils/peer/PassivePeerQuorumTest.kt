@@ -20,7 +20,8 @@ class PassivePeerQuorumTest {
         val connected = mutableSetOf<String>()
         val sessions = mutableMapOf<String, String>()
         val capable = mutableSetOf<String>()
-        val quorum = PassivePeerQuorum(store, { it in connected }, { sessions[it] }, { it in capable })
+        val silence = SilentPeers(clock)
+        val quorum = PassivePeerQuorum(store, { it in connected }, { sessions[it] }, { it in capable }, { silence.isSilent(it) })
         fun report(mac: String, session: String, revision: Long, ownership: PeerOwnership = PeerOwnership.RELEASED,
                    use: PeerAudioUse = PeerAudioUse.IDLE) {
             connected += mac; sessions[mac] = session; capable += mac
@@ -165,5 +166,41 @@ class PassivePeerQuorumTest {
         assertEquals(1, requester.cancelIntent().size)
         requester.observePeerAcquisition(b, null)
         assertTrue(requester.pendingCancellations().isEmpty())
+    }
+
+    @Test fun `a peer that stops answering is left out of the next round when the AirPods say free`() {
+        viewA.report("BB", sessionB, 9); viewA.report("CC", sessionC, 3)
+        val asked = now
+        val request = begin(viewA.evaluate(ignore = true)!!).single()
+        now += 1_000
+        assertTrue("C has not answered", atA(atB(request)).replies.isEmpty())
+        now = asked + PassiveAcquisitionCoordinator.GRANT_RECEIVE_MS
+        assertTrue("still in time", requester.overduePeers().isEmpty())
+        now += 1
+        assertEquals(setOf(c), requester.overduePeers())
+        assertTrue(viewA.silence.unanswered("CC", asked))
+        assertTrue("not ignored unless the rule allows it", viewA.evaluate(ignore = false)!!.unreachable.isEmpty())
+
+        participant.participantCancel(requester.currentIntent()!!.requestId, a, sessionA)
+        requester.cancelIntent()
+        val second = viewA.evaluate(ignore = true)!!
+        assertEquals(setOf(c), second.unreachable)
+        val next = begin(second).single { it.type == PeerV2Frame.Type.ACQUIRE_REQUEST }
+        assertNotNull(atA(atB(atA(atB(next)).replies.single())).readyToConnect)
+        assertTrue(authorize(viewA.evaluate(ignore = true)!!))
+    }
+
+    @Test fun `a silent peer that speaks again counts at once, and a slow one is never silent`() {
+        viewA.report("BB", sessionB, 9); viewA.report("CC", sessionC, 3)
+        val asked = now
+        now += 5_000; viewA.silence.heard("cc")
+        assertFalse("it said something after the request", viewA.silence.unanswered("CC", asked))
+        now += 1
+        assertTrue(viewA.silence.unanswered("CC", now))
+        assertEquals(setOf(c), viewA.evaluate(ignore = true)!!.unreachable)
+        viewA.silence.heard("cc")
+        assertTrue(viewA.evaluate(ignore = true)!!.unreachable.isEmpty())
+        viewA.silence.unanswered("CC", now + 1); viewA.silence.linkEnded("cc")
+        assertFalse(viewA.silence.isSilent("CC"))
     }
 }

@@ -38,12 +38,38 @@ class PeerReachability(private val clock: ElapsedClock) {
         unreachableSince[peer.uppercase()]?.let { clock.nowMs() - it } ?: 0L
 }
 
+/**
+ * Peers whose link still looks up but that left a request unanswered: a link that died is only noticed after 45 s or
+ * more (24 Dec: a computer silent since 13:07:11 blocked every round until 13:08:02). Such a peer counts as out of
+ * reach until anything is heard from it. By MAC address, any case.
+ */
+class SilentPeers(private val clock: ElapsedClock) {
+    private val lastHeard = mutableMapOf<String, Long>()
+    private val silent = mutableSetOf<String>()
+
+    @Synchronized fun heard(peer: String) {
+        lastHeard[peer.uppercase()] = clock.nowMs()
+        silent.remove(peer.uppercase())
+    }
+
+    /** This peer did not answer a request sent at [askedAtMs]; it is only silent if it said nothing else since. */
+    @Synchronized fun unanswered(peer: String, askedAtMs: Long): Boolean {
+        if ((lastHeard[peer.uppercase()] ?: Long.MIN_VALUE) >= askedAtMs) return false
+        silent += peer.uppercase()
+        return true
+    }
+
+    @Synchronized fun isSilent(peer: String): Boolean = peer.uppercase() in silent
+    @Synchronized fun linkEnded(peer: String) { silent.remove(peer.uppercase()) }
+}
+
 /** Collects what every configured peer last reported, as one all-or-nothing answer for a passive acquisition. */
 class PassivePeerQuorum(
     private val store: PeerOwnershipStore,
     private val connected: (String) -> Boolean,
     private val readySession: (String) -> String?,
     private val acquisitionCapable: (String) -> Boolean,
+    private val silent: (String) -> Boolean = { false },
 ) {
     /** [statuses] of the reachable peers and the [unreachable] ones that were ignored, by installation ID. */
     data class Result(val statuses: Map<String, PassiveAcquisitionCoordinator.PeerStatus>, val unreachable: Set<String>) {
@@ -56,10 +82,10 @@ class PassivePeerQuorum(
 
     /**
      * Null unless every peer in [membersByMac] (address to installation ID) either has a fresh snapshot from its
-     * ready session, or is out of reach and [mayIgnore] accepts it.
+     * ready session, or is out of reach (or silent) and [mayIgnore] accepts it.
      */
     fun evaluate(headsetId: String, membersByMac: Map<String, String>, mayIgnore: (String) -> Boolean): Result? {
-        val ignored = membersByMac.keys.filterTo(mutableSetOf()) { !connected(it) && mayIgnore(it) }
+        val ignored = membersByMac.keys.filterTo(mutableSetOf()) { (!connected(it) || silent(it)) && mayIgnore(it) }
         // Reservations and the final command authorization must never reuse a
         // cached RELEASED snapshot after its freshness window has elapsed.
         val observations = store.freshObservations(headsetId, ignored) ?: return null

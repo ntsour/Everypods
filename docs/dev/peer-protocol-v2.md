@@ -139,6 +139,9 @@ The requester counts from its own REQUEST: it ignores a GRANT after 4.5 seconds
 and a START_ACK after 8 seconds, and abandons the request after 10. The first
 limit stays below the five-second grant, so START still finds it valid; a START
 that arrives too late is denied. Links were measured taking up to 3.2 seconds.
+Once an answer is overdue the requester cancels and starts over at once. A peer
+that said nothing at all since the request then counts as unreachable, but only
+while the AirPods advertise that nothing is connected and until it speaks again.
 
 ## Migration and connection arbitration
 

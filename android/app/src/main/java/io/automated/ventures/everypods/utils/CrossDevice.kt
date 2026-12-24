@@ -48,6 +48,7 @@ import io.automated.ventures.everypods.utils.peer.PeerAudioUse
 import io.automated.ventures.everypods.utils.peer.PeerObservation
 import io.automated.ventures.everypods.utils.peer.PeerReachability
 import io.automated.ventures.everypods.utils.peer.PassivePeerQuorum
+import io.automated.ventures.everypods.utils.peer.SilentPeers
 import io.automated.ventures.everypods.utils.peer.UnreachablePeerRule
 import io.automated.ventures.everypods.utils.peer.PeerOwnership
 import io.automated.ventures.everypods.utils.peer.PeerOwnershipStore
@@ -263,6 +264,7 @@ object CrossDevice {
 
     internal fun removeV2Socket(mac: String, socket: BluetoothSocket) {
         peerReachability.linkEnded(mac)
+        silentPeers.linkEnded(mac)
         v2ClientSockets.remove(socket)
         v2ConnectionKeys.remove(socket)
         v2InboundQueues.remove(socket)?.close()
@@ -355,8 +357,15 @@ object CrossDevice {
         val existing = passiveAcquisitionCoordinator?.currentIntent()
         if (existing != null && existing.phase in setOf(PassiveAcquisitionCoordinator.Phase.PREPARING,
                 PassiveAcquisitionCoordinator.Phase.STARTING, PassiveAcquisitionCoordinator.Phase.IN_PROGRESS)) {
-            if (existing.headsetId == headsetId &&
+            val overdue = passiveAcquisitionCoordinator?.overduePeers().orEmpty()
+            if (overdue.isEmpty() && existing.headsetId == headsetId &&
                 SystemClock.elapsedRealtime() < existing.expiresAtElapsedMs) return true
+            // Start over at once instead of waiting for the request to expire, without a peer that has gone silent.
+            val silent = configuredInstallationIds().orEmpty().filterValues { it in overdue }.keys
+                .filter { silentPeers.unanswered(it, existing.sentAtElapsedMs) }
+            if (overdue.isNotEmpty()) LidAutoconnectDiagnostics.logEvent("passive_unanswered", mapOf(
+                "overdue" to overdue.size,
+                "silent" to silent.joinToString(",") { LidAutoconnectDiagnostics.fingerprint(it) }))
             // Cancel/release only a pre-command round. If the headset command was
             // already issued, the coordinator keeps it BUSY until real ownership
             // evidence resolves the asynchronous OS attempt.
@@ -508,6 +517,7 @@ object CrossDevice {
     ) {
         val context = ServiceManager.getService()?.applicationContext ?: return
         val remoteId = PeerIdentityStore.peerInstallationId(context, mac) ?: return
+        silentPeers.heard(mac)
         val localId = installationId ?: return
         val membersByMac = configuredInstallationIds() ?: return
         val membership = membersByMac.values.toSet() + localId
@@ -516,7 +526,7 @@ object CrossDevice {
         val localStatus = target?.let { localPeerStatus(it) }
         // A participant vouches for itself and the peers it can see. Whether one out of reach may be ignored is the
         // requester's decision, so it is only left out here.
-        val quorum = if (target != null) passivePeerQuorum.evaluate(target, membersByMac) { true } else null
+        val quorum = if (target != null) passivePeerQuorum.evaluate(target, membersByMac) { !isConnectedTo(it) } else null
         val currentRevisions = if (localStatus != null && quorum != null) {
             quorum.statuses.mapValues { it.value.revision } + (localStatus.installationId to localStatus.revision)
         } else null
@@ -564,10 +574,11 @@ object CrossDevice {
             snapshot["revision"] as? Long ?: return null, 2, true, headsetId, ownership, audioUse)
     }
 
-    /** The rule for a peer that is out of reach; the caller checks that it is. */
+    /** The rule for a peer that is out of reach or silent; the caller checks that it is. */
     private fun mayIgnoreUnreachablePeer(mac: String): Boolean = UnreachablePeerRule.mayIgnore(
         airPodsAdvertiseDisconnected = ServiceManager.getService()?.airPodsAdvertiseDisconnected() == true,
-        unreachableForMs = peerReachability.unreachableForMs(mac),
+        // A silent peer still has a link, so only the AirPods themselves can vouch for it.
+        unreachableForMs = if (isConnectedTo(mac)) 0L else peerReachability.unreachableForMs(mac),
     )
 
     private fun passivePeerProblems(headsetId: String, macs: Set<String>): String =
@@ -646,6 +657,7 @@ object CrossDevice {
     /** A lost last link invalidates its status, while a remaining link keeps it observable. */
     fun onPeerTransportDisconnected(mac: String) {
         peerReachability.linkEnded(mac)
+        silentPeers.linkEnded(mac)
         if (!isConnectedTo(mac)) {
             ownershipObservations.remove(mac.uppercase())
             ownershipObservations.remove(mac.lowercase())
@@ -823,8 +835,9 @@ object CrossDevice {
     private val ownershipObservations = ConcurrentHashMap<String, OwnershipObservation>()
     private val peerOwnershipStore = PeerOwnershipStore(ElapsedClock { SystemClock.elapsedRealtime() })
     private val peerReachability = PeerReachability(ElapsedClock { SystemClock.elapsedRealtime() })
+    private val silentPeers = SilentPeers(ElapsedClock { SystemClock.elapsedRealtime() })
     private val passivePeerQuorum = PassivePeerQuorum(peerOwnershipStore, ::isConnectedTo,
-        { v2ReadySessions[it.uppercase()] }, { v2AcquisitionCapable.contains(it.uppercase()) })
+        { v2ReadySessions[it.uppercase()] }, { v2AcquisitionCapable.contains(it.uppercase()) }, { silentPeers.isSilent(it) })
     @Volatile private var passiveAcquisitionCoordinator: PassiveAcquisitionCoordinator? = null
     @Volatile private var passiveAcquisitionProtocol: PeerAcquisitionProtocol? = null
     @Volatile private var passiveAcquisitionReady: ((PassiveAcquisitionCoordinator.Event.ReadyToConnect) -> Unit)? = null
@@ -1159,6 +1172,7 @@ object CrossDevice {
         ) ?: return false
         val remoteSession = snapshot["sessionId"] as? String ?: return false
         if (helloSessionId == null || remoteSession != helloSessionId || expectedInstallId.isBlank()) return false
+        silentPeers.heard(address)
         val ownership = when (snapshot["ownership"]) {
             "held" -> PeerOwnership.HELD
             "released" -> PeerOwnership.RELEASED
