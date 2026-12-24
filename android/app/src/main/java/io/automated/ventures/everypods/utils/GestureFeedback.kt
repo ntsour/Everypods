@@ -32,6 +32,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class GestureFeedback(context: Context) {
 
+    companion object {
+        /**
+         * Never add FLAG_AUDIBILITY_ENFORCED here: phones that force the camera shutter sound
+         * (Xiaomi EEA builds, for one) then also play the tones on the phone's speaker.
+         */
+        internal fun toneAttributes(): AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+    }
+
     fun release() { soundPool.release() }
 
     private val TAG = "GestureFeedback"
@@ -42,13 +53,7 @@ class GestureFeedback(context: Context) {
         // Increased to 6 so we can stack confirmation chimes 4-deep while
         // still leaving headroom for directional + mute-reminder sounds.
         .setMaxStreams(6)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setFlags(AudioAttributes.FLAG_AUDIBILITY_ENFORCED)
-                .build()
-        )
+        .setAudioAttributes(toneAttributes())
         .build()
 
 
