@@ -3,6 +3,7 @@ package io.automated.ventures.everypods.relay.security
 
 import android.util.Log
 import io.automated.ventures.everypods.utils.CrossDevice
+import io.automated.ventures.everypods.utils.concurrentCopy
 import io.automated.ventures.everypods.utils.peer.PeerGattRecords
 import io.automated.ventures.everypods.utils.peer.PeerLeChannel
 import java.util.concurrent.ConcurrentHashMap
@@ -153,7 +154,7 @@ class RelayBluetoothSignalHub(
         pendingOpens.values.forEach { it.timeout.cancel(false) }
         pendingOpens.clear()
         runCatching { timer.shutdownNow() }
-        links.values.toList().forEach { it.close(notify = false) }
+        links.values.concurrentCopy().forEach { it.close(notify = false) }
         links.clear()
     }
 
