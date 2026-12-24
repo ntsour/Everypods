@@ -4,10 +4,14 @@
 
 ### The AirPods connect, but controls are missing
 
-Check the AirPods model first: [some models offer fewer controls](../../README.md#which-airpods-work).
+Check the AirPods model first: [some models offer fewer controls](../../README.md#all-features).
 If yours should have them, close the case for a few seconds, open it and
-reconnect. On some phones Android's Bluetooth allows only sound and handover;
-EveryPods says so when that happens.
+reconnect.
+
+Then check your phone. Before Android 17, only Google Pixel, OnePlus and OPPO phones
+with Android 16 have full control. Others run in
+[basic mode](android.md#what-your-phone-supports) until they get Android 17. Root
+isn't needed and doesn't change this.
 
 ### The battery or case level is missing
 
