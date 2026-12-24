@@ -382,12 +382,13 @@ clock. Keep acquisition separate from the transport supervisor.
    observation, and has no grant outstanding to a different requester. Reserve
    atomically before enqueueing GRANT. Requests do not release any AirPods.
 5. Preparation grant lifetime is five seconds on the grantor's clock. Requester
-   must receive every grant within two seconds of its local request send time,
+   must receive every grant within 4.5 seconds of its local request send time,
    then send ACQUIRE_START to every participant. Each validates its unexpired
    matching grant and atomically changes it to IN_PROGRESS before acknowledging.
    Requester may issue a headset command only after every START_ACK arrives within
-   three seconds of the original request send time. These conservative bounds
-   avoid comparing clocks. A stale/late/mismatched reply is ignored.
+   eight seconds of the original request send time. These conservative bounds
+   avoid comparing clocks. (They were two and three seconds until December 2026,
+   which discarded complete quorums on slow links.) A stale/late/mismatched reply is ignored.
 6. Immediately before the headset command, recheck lid, setting, membership,
    generations, target, remote ownership and deadline. Losing any required peer
    or receiving an ownership update cancels the reservation. Snapshot HELD always

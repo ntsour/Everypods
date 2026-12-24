@@ -135,6 +135,11 @@ only for an unexpired matching grant; the grantor atomically moves it to
 IN_PROGRESS before sending ACK. ACK echoes the complete identity tuple.
 Requester issues no headset command until every participant has acknowledged.
 
+The requester counts from its own REQUEST: it ignores a GRANT after 4.5 seconds
+and a START_ACK after 8 seconds, and abandons the request after 10. The first
+limit stays below the five-second grant, so START still finds it valid; a START
+that arrives too late is denied. Links were measured taking up to 3.2 seconds.
+
 ## Migration and connection arbitration
 
 Both updated Android peers listen on the v2 UUID and keep the legacy listener.

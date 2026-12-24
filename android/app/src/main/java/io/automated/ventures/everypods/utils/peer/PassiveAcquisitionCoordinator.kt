@@ -456,8 +456,13 @@ class PassiveAcquisitionCoordinator(
     companion object {
         const val INTENT_TTL_MS = 10_000L
         const val PREPARATION_TTL_MS = 5_000L
-        const val GRANT_RECEIVE_MS = 2_000L
-        const val START_ACK_MS = 3_000L
+        /**
+         * How long after REQUEST a grant still counts. Busy links took 2.0 to 3.2 s (Pixel, 23 and 24 Dec), so 2 s threw
+         * complete quorums away. Stay below [PREPARATION_TTL_MS], or START reaches a grantor after its hold ended.
+         */
+        const val GRANT_RECEIVE_MS = 4_500L
+        /** How long after REQUEST a START_ACK still counts. Stay below [INTENT_TTL_MS], so there is time to connect. */
+        const val START_ACK_MS = 8_000L
         const val MEMBERSHIP_MISMATCH_HOLD_MS = 60_000L
         /**
          * Stands in for the revision of a peer the requester can't reach. No real revision gets this high, so a
