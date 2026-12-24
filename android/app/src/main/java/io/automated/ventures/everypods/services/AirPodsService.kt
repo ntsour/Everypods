@@ -24,6 +24,7 @@ import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
 import io.automated.ventures.everypods.utils.CallMuteResync
 import io.automated.ventures.everypods.utils.CallMuteToggle
+import io.automated.ventures.everypods.utils.concurrentCopy
 import io.automated.ventures.everypods.utils.peer.PeerAudioUse
 import io.automated.ventures.everypods.utils.peer.GrantDecision
 import io.automated.ventures.everypods.utils.peer.HandoverGrantPolicy
@@ -4126,7 +4127,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         // A peer in a connected call keeps the AirPods.
         if (CrossDevice.peerAudioActive) {
-            skipTakeoverForComputerCall(CrossDevice.holders.toSet(), "call", "$stage, peer reports a call")
+            skipTakeoverForComputerCall(CrossDevice.holders.concurrentCopy().toSet(), "call", "$stage, peer reports a call")
         } else {
             takeOver("call")
         }
@@ -4696,7 +4697,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             if (memory == null || ble.atElapsedMs > memory.atElapsedMs) inCaseMemory = ble
         }
         return io.automated.ventures.everypods.utils.peer.EarStateResolver.resolve(
-            aacp, ble, peers, CrossDevice.holders.toList(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS,
+            aacp, ble, peers, CrossDevice.holders.concurrentCopy(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS,
             inCaseMemory)
     }
 
@@ -8031,7 +8032,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             TAG,
             "<LogCollector:LidLease> owner_context reason=$reason kind=${hint.kind} " +
                 "ownerMac=${hint.ownerMac ?: "-"} displayName=${hint.displayName ?: "-"} " +
-                "holders=${CrossDevice.holders.toList()}"
+                "holders=${CrossDevice.holders.concurrentCopy()}"
         )
     }
 

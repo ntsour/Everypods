@@ -921,7 +921,7 @@ object CrossDevice {
         endpoint.job?.cancel()
         endpoint.scope?.cancel()
         endpoint.socket?.runCatching { close() }
-        endpoint.acceptedSockets.toList().forEach { it.runCatching { close() } }
+        endpoint.acceptedSockets.concurrentCopy().forEach { it.runCatching { close() } }
         endpoint.acceptedSockets.clear()
         endpoint.job = null
         endpoint.scope = null
@@ -930,7 +930,7 @@ object CrossDevice {
     }
 
     private fun closeV2ClientSockets() {
-        v2ClientSockets.toList().forEach { socket ->
+        v2ClientSockets.concurrentCopy().forEach { socket ->
             val address = runCatching { socket.remoteDevice.address }.getOrNull()
             socket.runCatching { close() }
             if (address != null) removeV2Socket(address, socket) else {

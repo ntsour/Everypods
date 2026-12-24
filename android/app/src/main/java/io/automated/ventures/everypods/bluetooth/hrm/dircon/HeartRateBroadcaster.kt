@@ -11,6 +11,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Log
+import io.automated.ventures.everypods.utils.concurrentCopy
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.selects.select
@@ -76,7 +77,7 @@ class HeartRateBroadcaster(
     override fun snapshot(): HeartRateSharingState = state.value
 
     /** Disconnect receivers on sensor gaps so no client can mistake old BPM for live data. */
-    override fun clearReading() { clients.values.toList().forEach { it.close("sensor_stale") } }
+    override fun clearReading() { clients.values.concurrentCopy().forEach { it.close("sensor_stale") } }
 
     @Synchronized override fun start() {
         if (started || stopped) return
@@ -216,7 +217,7 @@ class HeartRateBroadcaster(
         networkMonitor.close()
         runCatching { server?.close() }
         server = null
-        clients.values.toList().forEach { it.close("session_stop") }
+        clients.values.concurrentCopy().forEach { it.close("session_stop") }
         clients.clear()
         update { it.copy(active = false, advertised = false, clients = 0, subscriptions = 0, error = error) }
         scope.cancel()

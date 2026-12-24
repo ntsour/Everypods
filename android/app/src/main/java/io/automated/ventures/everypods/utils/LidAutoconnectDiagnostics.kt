@@ -254,7 +254,7 @@ object LidAutoconnectDiagnostics {
     }
 
     fun truncatedHolders(): String {
-        val list = CrossDevice.holders.toList()
+        val list = CrossDevice.holders.concurrentCopy()
         if (list.isEmpty()) return ""
         val joined = list.joinToString(",")
         return if (joined.length <= 64) joined else joined.take(61) + "..."
