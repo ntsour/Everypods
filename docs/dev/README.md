@@ -14,6 +14,7 @@ How the app works, and how to build and release it.
 - [Peer links over Bluetooth LE (GATT)](peer-ble-transport.md)
 - [BT handover setup synchronization](bt-handover-sync.md)
 - [Playback Hold (Android)](playback-hold.md)
+- [Pop-ups (Android)](popups.md)
 - [Teams mute synchronization](teams-mute-sync.md)
 - [Case opening and last-holder recovery](case-connection-history.md)
 - [Wi-Fi relay network recovery and permissions](relay-network-options-and-permissions.md)
