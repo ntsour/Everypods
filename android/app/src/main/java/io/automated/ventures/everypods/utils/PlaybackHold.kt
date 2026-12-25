@@ -147,6 +147,8 @@ object PlaybackHold {
     private val handler = Handler(Looper.getMainLooper())
     private var audioManager: AudioManager? = null
     private var prefs: SharedPreferences? = null
+    @android.annotation.SuppressLint("StaticFieldLeak") // the application context
+    private var appContext: Context? = null
 
     // All of the below is touched on the main thread only, except the @Volatile ones.
     @Volatile private var active = false
@@ -238,6 +240,7 @@ object PlaybackHold {
     fun init(context: Context, audioManager: AudioManager, prefs: SharedPreferences) = onMain {
         this.audioManager = audioManager
         this.prefs = prefs
+        appContext = context.applicationContext
         if (prefs.getBoolean(PREF_MUTED, false)) {
             Log.w(TAG, "init: found stale ${PREF_MUTED}=true (crash while muted), unmuting")
             runCatching { audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
@@ -384,8 +387,19 @@ object PlaybackHold {
         armAttemptTimeout()
     }
 
+    /**
+     * takeOver("call") is about to connect, also when the ear state is unknown and no progress shows (the first
+     * WhatsApp call after an update, 25 Dec 2026).
+     */
+    fun expectCallSound(deviceMac: String, deviceName: String) = onMain {
+        val am = audioManager ?: return@onMain
+        val ctx = appContext ?: return@onMain
+        CallAudioRoute.expect(ctx, am, deviceMac, deviceName)
+    }
+
     /** Headset (HFP) profile state for our MAC: drives call status phases. */
     fun onHeadsetState(deviceMac: String, state: Int) = onMain {
+        if (state == android.bluetooth.BluetoothProfile.STATE_CONNECTED) CallAudioRoute.onHeadsetConnected(deviceMac)
         if (!active || kind != HoldKind.CALL || !deviceMac.equals(mac, true)) return@onMain
         when (state) {
             android.bluetooth.BluetoothProfile.STATE_CONNECTING ->
@@ -405,15 +419,20 @@ object PlaybackHold {
 
     /** The call ended (cellular IDLE or VoIP left IN_COMMUNICATION): drop call status. */
     fun onCallEnded() = onMain {
+        CallAudioRoute.stop()
         if (active && kind == HoldKind.CALL) endCall("call ended")
     }
 
     /** AirPods were taken by a peer: end the hold and stay paused. */
-    fun onOwnershipLost() = onMain { endStayPaused("ownership lost") }
+    fun onOwnershipLost() = onMain {
+        CallAudioRoute.stop()
+        endStayPaused("ownership lost")
+    }
 
     /** Service destroyed: abandon focus and unmute. Nothing else. */
     fun shutdown() = onMain {
         Log.d(TAG, "shutdown (active=$active)")
+        CallAudioRoute.stop()
         cancelAllTimers()
         unmute("shutdown")
         abandonFocus()
@@ -531,7 +550,8 @@ object PlaybackHold {
     private fun isMediaOnOurDevice(): Boolean {
         val am = audioManager ?: return false
         if (kind == HoldKind.CALL) {
-            // Call audio: HFP up (in-band ring) or the AirPods are the communication device.
+            // The AirPods can take the call: HFP up (in-band ring) or they are the communication device.
+            // Whether an answered VoIP call's sound really goes there is CallAudioRoute's check.
             if (headsetConnected) return true
             return runCatching { am.communicationDevice?.address.equals(mac, true) }.getOrDefault(false)
         }
@@ -553,7 +573,7 @@ object PlaybackHold {
         setPhase(HoldPhase.CONNECTED)
         if (kind == HoldKind.CALL) {
             active = false
-            Log.d(TAG, "call: audio on AirPods")
+            Log.d(TAG, "call: AirPods connected")
         } else if (wornProvider?.invoke() == false) {
             // Both buds out of the ear: resuming would only play into unworn AirPods (and the
             // ear detection would pause it again). Stay paused as if EveryPods paused it, so

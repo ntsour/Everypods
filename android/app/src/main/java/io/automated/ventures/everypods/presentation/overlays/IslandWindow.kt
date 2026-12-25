@@ -80,6 +80,8 @@ enum class IslandType {
     CONNECTING,
     /** Playback hold failed: Retry / Play on phone buttons, no auto-close. */
     FAILED,
+    /** The call's sound is not on the AirPods: says where to pick them, no auto-close (see CallAudioRoute). */
+    CALL_SOUND_ELSEWHERE,
 }
 
 class IslandWindow(private val context: Context) {
@@ -184,7 +186,7 @@ class IslandWindow(private val context: Context) {
         if (ServiceManager.getService()?.islandOpen == true) return
         else ServiceManager.getService()?.islandOpen = true
 
-        holdMode = type == IslandType.CONNECTING || type == IslandType.FAILED
+        holdMode = type == IslandType.CONNECTING || type == IslandType.FAILED || type == IslandType.CALL_SOUND_ELSEWHERE
         holdMorphed = false
 
         val displayMetrics = Resources.getSystem().displayMetrics
@@ -254,10 +256,11 @@ class IslandWindow(private val context: Context) {
 
         val batteryIntentFilter = IntentFilter(AirPodsNotifications.BATTERY_DATA)
         batteryIntentFilter.addAction(AirPodsNotifications.DISCONNECT_RECEIVERS)
+        // On the context that close() unregisters it from; the caller's left the receiver behind.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(batteryReceiver, batteryIntentFilter, Context.RECEIVER_NOT_EXPORTED)
+            this.context.registerReceiver(batteryReceiver, batteryIntentFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            context.registerReceiver(batteryReceiver, batteryIntentFilter)
+            this.context.registerReceiver(batteryReceiver, batteryIntentFilter)
         }
 
         ServiceManager.getService()?.sendBatteryBroadcast()
@@ -398,6 +401,15 @@ class IslandWindow(private val context: Context) {
                 islandView.findViewById<TextView>(R.id.island_connected_text).text = context.getString(R.string.hold_failed, name)
                 batteryProgressBar.visibility = View.GONE
                 batteryBg.visibility = View.GONE
+            }
+            IslandType.CALL_SOUND_ELSEWHERE -> {
+                islandView.findViewById<TextView>(R.id.island_connected_text).text =
+                    context.getString(R.string.call_sound_elsewhere_title, name)
+                islandView.findViewById<TextView>(R.id.island_device_name).apply {
+                    text = context.getString(R.string.call_sound_elsewhere_text, name)
+                    textSize = 17f
+                }
+                islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
             }
             IslandType.MOVED_TO_OTHER_DEVICE -> {
                 if (otherDeviceName == null || otherDeviceName.isEmpty()) {

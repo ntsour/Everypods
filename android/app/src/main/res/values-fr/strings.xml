@@ -1058,6 +1058,8 @@ Requêtes du protocole : %4$d</string>
     <string name="hold_call_switching">Changement de l\'audio de l\'appel…</string>
     <string name="hold_use_phone">Utiliser le téléphone</string>
     <string name="hold_call_notification_text">L\'appel reste sur le téléphone. Appuyez sur Réessayer pour le passer sur vos AirPods.</string>
+    <string name="call_sound_elsewhere_title">Le son de l\'appel n\'est pas sur %1$s</string>
+    <string name="call_sound_elsewhere_text">Pour y entendre l\'appel, choisissez %1$s dans le menu audio de l\'application d\'appel.</string>
     <string name="hold_notification_channel_name">Pause de lecture</string>
     <string name="hold_notification_channel_description">Affiche la progression de la connexion des AirPods quand le téléphone est verrouillé et en cas d\'échec</string>
     <string name="hold_notification_title">Impossible de se connecter à %1$s</string>

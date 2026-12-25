@@ -1023,6 +1023,8 @@
     <string name="hold_call_switching">Εναλλαγή ήχου κλήσης…</string>
     <string name="hold_use_phone">Χρήση τηλεφώνου</string>
     <string name="hold_call_notification_text">Η κλήση σας μένει στο τηλέφωνο. Πατήστε Ξανά για μεταφορά στα AirPods.</string>
+    <string name="call_sound_elsewhere_title">Ο ήχος της κλήσης δεν είναι στα %1$s</string>
+    <string name="call_sound_elsewhere_text">Για να ακούτε την κλήση εκεί, επιλέξτε %1$s στο μενού ήχου της εφαρμογής κλήσεων.</string>
     <string name="hold_notification_channel_name">Παύση αναπαραγωγής</string>
     <string name="hold_notification_channel_description">Δείχνει την πρόοδο σύνδεσης των AirPods όταν το τηλέφωνο είναι κλειδωμένο και όταν η σύνδεση αποτυγχάνει</string>
     <string name="hold_notification_title">Δεν ήταν δυνατή η σύνδεση με %1$s</string>

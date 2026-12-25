@@ -1058,6 +1058,8 @@
     <string name="hold_call_switching">Перемикання звуку дзвінка…</string>
     <string name="hold_use_phone">Телефон</string>
     <string name="hold_call_notification_text">Дзвінок залишається на телефоні. Натисніть «Повторити», щоб перенести його на AirPods.</string>
+    <string name="call_sound_elsewhere_title">Звук дзвінка не на %1$s</string>
+    <string name="call_sound_elsewhere_text">Щоб чути дзвінок там, виберіть %1$s в аудіоменю програми для дзвінків.</string>
     <string name="hold_notification_channel_name">Затримка відтворення</string>
     <string name="hold_notification_channel_description">Показує хід підключення AirPods, коли телефон заблоковано, і коли підключення не вдається</string>
     <string name="hold_notification_title">Не вдалося підключитися до %1$s</string>
