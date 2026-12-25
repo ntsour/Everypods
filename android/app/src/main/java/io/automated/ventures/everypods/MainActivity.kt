@@ -219,6 +219,9 @@ class MainActivity : ComponentActivity() {
 
         if (intent?.getBooleanExtra(EXTRA_OPEN_HEART_RATE, false) == true) heartRateNavigationRequest++
         if (intent?.getBooleanExtra(EXTRA_OPEN_PERMISSIONS, false) == true) permissionsNavigationRequest++
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_AUTOSTART, false) == true) {
+            io.automated.ventures.everypods.utils.Autostart.openSettings(this)
+        }
         setContent {
             EveryPodsTheme {
                 Main(gymTimerNavigationRequest, heartRateNavigationRequest, permissionsNavigationRequest)
@@ -231,6 +234,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_HEART_RATE, false)) heartRateNavigationRequest++
         if (intent.getBooleanExtra(EXTRA_OPEN_PERMISSIONS, false)) permissionsNavigationRequest++
+        if (intent.getBooleanExtra(EXTRA_OPEN_AUTOSTART, false)) io.automated.ventures.everypods.utils.Autostart.openSettings(this)
         if (intent.getBooleanExtra(EXTRA_OPEN_GYM_TIMER, false)) {
             gymTimerNavigationRequest++
         }
@@ -256,6 +260,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+const val EXTRA_OPEN_AUTOSTART = "io.automated.ventures.everypods.OPEN_AUTOSTART"
 const val EXTRA_OPEN_PERMISSIONS = "io.automated.ventures.everypods.OPEN_PERMISSIONS"
 const val EXTRA_OPEN_HEART_RATE = "io.automated.ventures.everypods.OPEN_HEART_RATE"
 

@@ -79,6 +79,7 @@ object Autostart {
     fun openSettings(context: Context) {
         // We can't see whether it gets turned on, so stop warning until a start is missed again.
         missed(context)?.let { prefs(context).edit().putString(KEY_REVIEWED, it).apply() }
+        BackgroundAccessNotifier.clearIfFixed(context)
         runCatching { context.startActivity(settingsIntent()) }.onFailure {
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -87,7 +88,7 @@ object Autostart {
         }
     }
 
-    fun settingsIntent(): Intent = Intent("miui.intent.action.OP_AUTO_START")
+    private fun settingsIntent(): Intent = Intent("miui.intent.action.OP_AUTO_START")
         .addCategory(Intent.CATEGORY_DEFAULT)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

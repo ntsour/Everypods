@@ -7,6 +7,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import io.automated.ventures.everypods.EXTRA_OPEN_AUTOSTART
 import io.automated.ventures.everypods.EXTRA_OPEN_PERMISSIONS
 import io.automated.ventures.everypods.R
 import io.automated.ventures.everypods.utils.BackgroundAccessNotifier.Problem
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -41,6 +43,14 @@ class BackgroundAccessNotifierTest {
         assertEquals(app.getString(R.string.autostart_blocked_title), shown.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(app.getString(R.string.autostart_blocked_text), shown.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
         assertTrue(shadowOf(shown.contentIntent).savedIntent.getBooleanExtra(EXTRA_OPEN_PERMISSIONS, false))
+    }
+
+    @Test fun `on a Xiaomi the button opens the setting through the app`() {
+        ShadowBuild.setManufacturer("Xiaomi")
+        BackgroundAccessNotifier.update(app, Problem.AUTOSTART_BLOCKED)
+        val action = shown()!!.actions.single()
+        assertEquals(app.getString(R.string.autostart_open_settings), action.title.toString())
+        assertTrue(shadowOf(action.actionIntent).savedIntent.getBooleanExtra(EXTRA_OPEN_AUTOSTART, false))
     }
 
     @Test fun `a dismissed warning returns only after a restart or when it happens again`() {

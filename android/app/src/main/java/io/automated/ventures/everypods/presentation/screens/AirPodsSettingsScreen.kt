@@ -160,6 +160,8 @@ import io.automated.ventures.everypods.presentation.components.StyledSlider
 import io.automated.ventures.everypods.presentation.components.StyledToggle
 import io.automated.ventures.everypods.presentation.viewmodel.AirPodsViewModel
 import io.automated.ventures.everypods.presentation.viewmodel.AppSettingsViewModel
+import io.automated.ventures.everypods.utils.Autostart
+import io.automated.ventures.everypods.utils.BackgroundAccessNotifier
 import io.automated.ventures.everypods.utils.SleepTimer
 import io.automated.ventures.everypods.utils.SmartFeaturesPrefs
 import io.automated.ventures.everypods.utils.openEveryPodsSupportEmail
@@ -501,12 +503,16 @@ fun AirPodsSettingsScreen(
     var liveCrossDevicePeers by remember(viewModel) {
         mutableStateOf(viewModel.currentCrossDevicePeers())
     }
+    val warningContext = LocalContext.current.applicationContext
+    var backgroundProblem by remember { mutableStateOf<BackgroundAccessNotifier.Problem?>(null) }
     LaunchedEffect(viewModel) {
         while (true) {
             liveCrossDevicePeers = viewModel.currentCrossDevicePeers()
+            backgroundProblem = BackgroundAccessNotifier.currentProblem(warningContext)
             delay(1_000)
         }
     }
+    LaunchedEffect(backgroundProblem) { BackgroundAccessNotifier.clearIfFixed(warningContext) }
     val screenState = remember(state, liveCrossDevicePeers) {
         state.copy(crossDevicePeers = liveCrossDevicePeers)
     }
@@ -679,6 +685,7 @@ fun AirPodsSettingsScreen(
             // A2DP is enough to classify the device as connected. Keep limited-mode
             // devices on this screen too; AACP-only controls explain their own availability.
             ConnectedScreen(
+                backgroundProblem = backgroundProblem,
                 state = screenState, appState = appState,
                 viewModel = viewModel, appSettingsViewModel = appSettingsViewModel,
                 navController = navController, sharedPrefs = sharedPreferences,
@@ -688,6 +695,7 @@ fun AirPodsSettingsScreen(
             )
         } else {
             DisconnectedScreen(
+                backgroundProblem = backgroundProblem,
                 state = screenState, viewModel = viewModel,
                 appSettingsViewModel = appSettingsViewModel,
                 navController = navController,
@@ -765,34 +773,78 @@ private fun PeerConnectionWarning(
     val offlinePeers = state.crossDevicePeers.filter { !it.connected }
     if (offlinePeers.isEmpty()) return
 
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val warningBackground = if (dark) Color(0xFF4A3514) else Color(0xFFFFF1CD)
-    val warningTitle = if (dark) Color(0xFFFFC85A) else Color(0xFF5B3B00)
-    val warningBody = if (dark) Color(0xFFFFF3D6) else Color(0xFF5B430B)
     val message = if (offlinePeers.size == 1) {
         stringResource(R.string.peer_connection_warning_one, offlinePeers.single().name)
     } else {
         stringResource(R.string.peer_connection_warning_many, offlinePeers.size)
     }
 
+    HomeWarningCard(
+        title = if (offlinePeers.size == 1) stringResource(R.string.peer_connection_warning_title)
+        else stringResource(R.string.peer_connection_warning_title_many, offlinePeers.size),
+        message = message,
+        actionLabel = stringResource(R.string.peer_connection_warning_retry),
+        onAction = onRetry,
+        dark = dark,
+        tag = "peer_connection_warning",
+    )
+}
+
+/** The phone keeps EveryPods from working in the background; the same problem and texts as the notification. */
+@Composable
+private fun BackgroundAccessWarning(
+    problem: BackgroundAccessNotifier.Problem?,
+    dark: Boolean,
+    onOpenPermissions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (problem == null) return
+    val context = LocalContext.current
+    val autostart = problem == BackgroundAccessNotifier.Problem.AUTOSTART_BLOCKED
+    HomeWarningCard(
+        title = stringResource(problem.title),
+        message = stringResource(problem.text),
+        actionLabel = stringResource(if (autostart) R.string.autostart_open_settings else R.string.ui_permissions_d06d5),
+        onAction = { if (autostart) Autostart.openSettings(context) else onOpenPermissions() },
+        dark = dark,
+        tag = "background_access_warning",
+        modifier = modifier,
+    )
+}
+
+/** A collapsed warning on Home; tapping it shows the explanation and one action. */
+@Composable
+private fun HomeWarningCard(
+    title: String,
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    dark: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val warningBackground = if (dark) Color(0xFF4A3514) else Color(0xFFFFF1CD)
+    val warningTitle = if (dark) Color(0xFFFFC85A) else Color(0xFF5B3B00)
+    val warningBody = if (dark) Color(0xFFFFF3D6) else Color(0xFF5B430B)
+
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .testTag("peer_connection_warning")
+            .testTag(tag)
             .background(warningBackground, RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("peer_connection_warning_toggle")
+                .testTag("${tag}_toggle")
                 .clickable { expanded = !expanded },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (offlinePeers.size == 1) stringResource(R.string.peer_connection_warning_title)
-                else stringResource(R.string.peer_connection_warning_title_many, offlinePeers.size),
+                title,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = warningTitle, fontFamily = SfPro),
             )
@@ -812,11 +864,11 @@ private fun PeerConnectionWarning(
                     style = TextStyle(fontSize = 13.sp, color = warningBody, fontFamily = SfPro),
                 )
                 TextButton(
-                    onClick = onRetry,
-                    modifier = Modifier.testTag("peer_connection_warning_retry"),
+                    onClick = onAction,
+                    modifier = Modifier.testTag("${tag}_action"),
                 ) {
                     Text(
-                        stringResource(R.string.peer_connection_warning_retry),
+                        actionLabel,
                         style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = warningTitle, fontFamily = SfPro),
                     )
                 }
@@ -828,6 +880,7 @@ private fun PeerConnectionWarning(
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun ConnectedScreen(
+    backgroundProblem: BackgroundAccessNotifier.Problem?,
     state: io.automated.ventures.everypods.presentation.viewmodel.AirPodsUiState,
     appState: io.automated.ventures.everypods.presentation.viewmodel.AppSettingsUiState,
     viewModel: AirPodsViewModel,
@@ -857,7 +910,7 @@ private fun ConnectedScreen(
     // Warnings and relay status are additive content. Keep the category tiles at
     // their normal height and let the Home column scroll instead of giving the
     // tile grid less space when these cards appear.
-    val scrollHome = isShortViewport || hasOfflineConnectionWarning || relayCardVisible
+    val scrollHome = isShortViewport || hasOfflineConnectionWarning || backgroundProblem != null || relayCardVisible
     val scrollGridHeight = if (isShortViewport) 240.dp else
         (configuration.screenHeightDp * 0.42f).coerceIn(300f, 420f).dp
     Column(
@@ -897,6 +950,13 @@ private fun ConnectedScreen(
                 )
             }
         }
+
+        BackgroundAccessWarning(
+            problem = backgroundProblem,
+            dark = dark,
+            onOpenPermissions = { navController.navigate("permissions") { launchSingleTop = true } },
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
 
         PeerConnectionWarning(
             state = state,
@@ -1096,6 +1156,7 @@ private fun CategoryTileGrid(
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun DisconnectedScreen(
+    backgroundProblem: BackgroundAccessNotifier.Problem?,
     state: io.automated.ventures.everypods.presentation.viewmodel.AirPodsUiState,
     viewModel: AirPodsViewModel,
     appSettingsViewModel: AppSettingsViewModel,
@@ -1237,6 +1298,14 @@ private fun DisconnectedScreen(
                     }
                 }
             }
+        }
+
+        item(key = "background_access_warning") {
+            BackgroundAccessWarning(
+                problem = backgroundProblem,
+                dark = dark,
+                onOpenPermissions = { navController.navigate("permissions") { launchSingleTop = true } },
+            )
         }
 
         item(key = "peer_connection_warning") {

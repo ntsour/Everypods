@@ -10,8 +10,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.core.app.NotificationCompat
+import io.automated.ventures.everypods.EXTRA_OPEN_AUTOSTART
 import io.automated.ventures.everypods.EXTRA_OPEN_PERMISSIONS
 import io.automated.ventures.everypods.MainActivity
 import io.automated.ventures.everypods.R
@@ -21,7 +23,10 @@ import io.automated.ventures.everypods.R
  * this the only sign is that call gestures and announcements silently stop.
  */
 object BackgroundAccessNotifier {
-    enum class Problem { NOTIFICATIONS_STUCK, AUTOSTART_BLOCKED }
+    enum class Problem(@param:StringRes val title: Int, @param:StringRes val text: Int) {
+        NOTIFICATIONS_STUCK(R.string.notification_access_stuck_title, R.string.notification_access_stuck),
+        AUTOSTART_BLOCKED(R.string.autostart_blocked_title, R.string.autostart_blocked_text),
+    }
 
     const val CHANNEL_ID = "background_access"
     internal const val NOTIFICATION_ID = 0x0BAC60
@@ -37,14 +42,15 @@ object BackgroundAccessNotifier {
     }
 
     /** Shows the current problem, or removes the notification once it is fixed. */
-    fun update(context: Context) = update(context, current(context))
+    fun update(context: Context) = update(context, currentProblem(context))
 
     /** Removes the notification if everything works again; never shows one. */
     fun clearIfFixed(context: Context) {
-        if (current(context) == null) update(context, null)
+        if (currentProblem(context) == null) update(context, null)
     }
 
-    private fun current(context: Context) = problem(NotificationListenerReconnect.isStuck(context), Autostart.isBlocked(context))
+    /** What the user has to fix now, or null. */
+    fun currentProblem(context: Context): Problem? = problem(NotificationListenerReconnect.isStuck(context), Autostart.isBlocked(context))
 
     internal fun update(context: Context, problem: Problem?) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,30 +80,24 @@ object BackgroundAccessNotifier {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(R.string.background_access_channel), NotificationManager.IMPORTANCE_DEFAULT)
         )
-        val (title, text) = when (problem) {
-            Problem.NOTIFICATIONS_STUCK -> R.string.notification_access_stuck_title to R.string.notification_access_stuck
-            Problem.AUTOSTART_BLOCKED -> R.string.autostart_blocked_title to R.string.autostart_blocked_text
-        }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val permissions = PendingIntent.getActivity(
-            context, NOTIFICATION_ID,
+        fun open(extra: String, requestCode: Int) = PendingIntent.getActivity(
+            context, requestCode,
             Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_OPEN_PERMISSIONS, true)
+                .putExtra(extra, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             flags,
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.airpods)
-            .setContentTitle(context.getString(title))
-            .setContentText(context.getString(text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(text)))
-            .setContentIntent(permissions)
+            .setContentTitle(context.getString(problem.title))
+            .setContentText(context.getString(problem.text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(problem.text)))
+            .setContentIntent(open(EXTRA_OPEN_PERMISSIONS, NOTIFICATION_ID))
             .setAutoCancel(true)
         if (Autostart.applies()) {
-            builder.addAction(
-                0, context.getString(R.string.autostart_open_settings),
-                PendingIntent.getActivity(context, NOTIFICATION_ID + 1, Autostart.settingsIntent(), flags),
-            )
+            // Through the app, so it knows the user has looked at the setting.
+            builder.addAction(0, context.getString(R.string.autostart_open_settings), open(EXTRA_OPEN_AUTOSTART, NOTIFICATION_ID + 1))
         }
         manager.notify(NOTIFICATION_ID, builder.build())
     }
