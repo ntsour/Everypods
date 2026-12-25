@@ -48,6 +48,7 @@ import io.automated.ventures.everypods.utils.AudioLeasePrefs
 import io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics
 import io.automated.ventures.everypods.utils.LidAutoconnectPolicy
 import io.automated.ventures.everypods.utils.ListenerReconnectSchedule
+import io.automated.ventures.everypods.utils.BackgroundAccessNotifier
 import io.automated.ventures.everypods.utils.NotificationListenerReconnect
 import android.Manifest
 import android.annotation.SuppressLint
@@ -5139,6 +5140,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun startNotifListenerWatchdog() {
         notifListenerWatchdogJob?.cancel()
         notifListenerWatchdogJob = CoroutineScope(Dispatchers.Default).launch {
+            // A missed start after an update is certain only a minute later, before the next regular check.
+            launch {
+                delay(70_000L)
+                runCatching { BackgroundAccessNotifier.update(applicationContext) }
+            }
             val schedule = ListenerReconnectSchedule()
             while (isActive) {
                 delay(schedule.nextCheckDelayMs())
@@ -5148,7 +5154,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     runCatching { NotificationListenerReconnect.reconnect(applicationContext, missing) }
                         .onFailure { Log.w(TAG, "Watchdog: reconnect failed: ${it.message}") }
                 }
-                NotificationListenerReconnect.isStuck = schedule.isStuck
+                NotificationListenerReconnect.attemptsFailed = schedule.isStuck
+                runCatching { BackgroundAccessNotifier.update(applicationContext) }
             }
         }
     }

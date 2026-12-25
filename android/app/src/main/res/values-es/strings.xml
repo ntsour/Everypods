@@ -453,7 +453,14 @@
     <string name="ui_suppress_during_quiet_hours">Silenciar durante el horario de silencio</string>
     <string name="ui_switch_noise_control_mode_auto">Cambia automáticamente el modo de control de ruido según la hora. Si varios perfiles coinciden, se aplica el que empieza antes.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sincronizar el estado de silencio con Teams/Viber; anunciar notificaciones en voz alta</string>
-    <string name="notification_access_stuck">El acceso está activado, pero Android no envía notificaciones a EveryPods. En móviles Xiaomi, activa el inicio automático para EveryPods. Después, desactiva este acceso y vuelve a activarlo.</string>
+    <string name="notification_access_stuck_title">EveryPods no recibe tus notificaciones</string>
+    <string name="notification_access_stuck">El acceso está activado, pero Android no envía notificaciones a EveryPods, así que los gestos no pueden responder llamadas de WhatsApp o Viber. En móviles Xiaomi, activa el inicio automático para EveryPods. Después, desactiva el acceso a las notificaciones y vuelve a activarlo.</string>
+    <string name="background_access_channel">Problemas de acceso en segundo plano</string>
+    <string name="autostart_title">Inicio automático</string>
+    <string name="autostart_description">Permite que EveryPods se inicie solo tras una actualización o un reinicio.</string>
+    <string name="autostart_blocked_title">EveryPods no pudo iniciarse solo</string>
+    <string name="autostart_blocked_text">Tu móvil no dejó que EveryPods se iniciara tras la última actualización o el último reinicio, así que los gestos y los anuncios no funcionaron hasta que se abrió la app. Para evitarlo, activa el inicio automático para EveryPods.</string>
+    <string name="autostart_open_settings">Abrir inicio automático</string>
     <string name="ui_system_tts">Sistema TTS</string>
     <string name="ui_system_voices">Voces del sistema</string>
     <string name="ui_test_connection">Probar conexión</string>

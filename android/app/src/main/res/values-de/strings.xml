@@ -444,7 +444,14 @@
     <string name="ui_suppress_during_quiet_hours">In ruhigen Stunden unterdrücken</string>
     <string name="ui_switch_noise_control_mode_auto">Schaltet den Geräuschkontrollmodus automatisch nach Tageszeit um. Überschneiden sich Profile, gilt das mit der frühesten Startzeit.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Stummschaltungsstatus mit Teams/Viber synchronisieren; kündigen Sie Benachrichtigungen laut an</string>
-    <string name="notification_access_stuck">Der Zugriff ist aktiviert, aber Android sendet keine Benachrichtigungen an EveryPods. Aktiviere auf Xiaomi-Handys den Autostart für EveryPods. Schalte diesen Zugriff dann aus und wieder ein.</string>
+    <string name="notification_access_stuck_title">EveryPods erhält deine Benachrichtigungen nicht</string>
+    <string name="notification_access_stuck">Der Zugriff ist aktiviert, aber Android sendet keine Benachrichtigungen an EveryPods. Gesten können daher keine WhatsApp- oder Viber-Anrufe annehmen. Aktiviere auf Xiaomi-Handys den Autostart für EveryPods. Schalte dann den Benachrichtigungszugriff aus und wieder ein.</string>
+    <string name="background_access_channel">Probleme mit dem Hintergrundzugriff</string>
+    <string name="autostart_title">Autostart</string>
+    <string name="autostart_description">Damit startet EveryPods nach einem Update oder Neustart von selbst.</string>
+    <string name="autostart_blocked_title">EveryPods konnte nicht von selbst starten</string>
+    <string name="autostart_blocked_text">Dein Handy hat EveryPods nach dem letzten Update oder Neustart nicht starten lassen. Gesten und Ansagen funktionierten daher erst, als die App geöffnet wurde. Aktiviere den Autostart für EveryPods, um das zu verhindern.</string>
+    <string name="autostart_open_settings">Autostart öffnen</string>
     <string name="ui_system_tts">System-TTS</string>
     <string name="ui_system_voices">Systemstimmen</string>
     <string name="ui_test_connection">Testverbindung</string>

@@ -655,6 +655,7 @@ class CallNotifListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         isListenerConnected = true
+        io.automated.ventures.everypods.utils.BackgroundAccessNotifier.clearIfFixed(this)
         notificationListenerContext = applicationContext
         io.automated.ventures.everypods.utils.MediaController.refreshMediaSessionMonitoring(this, force = true)
         Log.d(TAG, "Listener connected")

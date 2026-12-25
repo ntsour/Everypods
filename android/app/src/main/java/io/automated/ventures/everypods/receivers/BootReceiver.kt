@@ -30,6 +30,7 @@ class BootReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         android.util.Log.i(io.automated.ventures.everypods.startup.StartupGate.TAG, "boot receiver action=${intent?.action}")
         if (context != null && (intent?.action == Intent.ACTION_BOOT_COMPLETED || intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            runCatching { io.automated.ventures.everypods.utils.Autostart.recordStart(context, intent.action) }
             val pending = goAsync()
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
             val finished = java.util.concurrent.atomic.AtomicBoolean()

@@ -16,8 +16,11 @@ import io.automated.ventures.everypods.services.NotificationAnnouncementService
  * WhatsApp and Viber calls couldn't be answered.
  */
 object NotificationListenerReconnect {
-    /** True once several attempts failed, so the Permissions screen can say what to do. */
-    @Volatile var isStuck: Boolean = false
+    /** Set once several attempts failed. */
+    @Volatile var attemptsFailed: Boolean = false
+
+    /** True while notifications don't arrive although several attempts were made; the user has to act. */
+    fun isStuck(context: Context): Boolean = attemptsFailed && missing(context).isNotEmpty()
 
     /** Listeners the user granted access to that Android has not connected. */
     fun missing(context: Context): List<ComponentName> = buildList {

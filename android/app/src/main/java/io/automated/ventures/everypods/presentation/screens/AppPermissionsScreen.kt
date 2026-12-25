@@ -70,6 +70,8 @@ import io.automated.ventures.everypods.R
 import io.automated.ventures.everypods.presentation.components.StyledScaffold
 import io.automated.ventures.everypods.automation.GymLocationPermission
 import io.automated.ventures.everypods.services.CallNotifListener
+import io.automated.ventures.everypods.utils.Autostart
+import io.automated.ventures.everypods.utils.BackgroundAccessNotifier
 import io.automated.ventures.everypods.utils.NotificationListenerReconnect
 
 private val PermSfPro get() = FontFamily(Font(R.font.sf_pro))
@@ -105,6 +107,7 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
     var overlayGranted      by remember { mutableStateOf(false) }
     var notifAccessGranted  by remember { mutableStateOf(false) }
     var notifAccessStuck    by remember { mutableStateOf(false) }
+    var autostartBlocked    by remember { mutableStateOf(false) }
     var gymLocationStep     by remember { mutableStateOf(GymLocationPermission.step(context)) }
 
     fun refreshAll() {
@@ -120,7 +123,8 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
         phoneGranted        = isGranted(Manifest.permission.READ_PHONE_STATE) && isGranted(Manifest.permission.ANSWER_PHONE_CALLS)
         overlayGranted      = Settings.canDrawOverlays(context)
         notifAccessGranted  = CallNotifListener.isAccessGranted(context)
-        notifAccessStuck    = notifAccessGranted && NotificationListenerReconnect.isStuck
+        notifAccessStuck    = notifAccessGranted && NotificationListenerReconnect.isStuck(context)
+        autostartBlocked    = Autostart.isBlocked(context)
         gymLocationStep     = GymLocationPermission.step(context)
     }
 
@@ -131,6 +135,9 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
             refreshAll()
         }
     }
+
+    // Take the warning away as soon as the user has fixed it here.
+    LaunchedEffect(notifAccessStuck, autostartBlocked) { BackgroundAccessNotifier.clearIfFixed(context) }
 
     // ── Launchers ────────────────────────────────────────────────────────
     val multiLauncher  = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshAll() }
@@ -331,6 +338,17 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
                     granted = notifAccessGranted && !notifAccessStuck, dark = dark, accent = accent, green = green
                 ) { CallNotifListener.openAccessSettings(context) }
                 RowDivider()
+                if (Autostart.applies()) {
+                    PermissionRow(
+                        title = stringResource(R.string.autostart_title),
+                        description = stringResource(
+                            if (autostartBlocked) R.string.autostart_blocked_text else R.string.autostart_description
+                        ),
+                        granted = false, dark = dark, accent = accent, green = green,
+                        modifier = Modifier.testTag("perm_autostart"),
+                    ) { Autostart.openSettings(context) }
+                    RowDivider()
+                }
                 PermissionRow(
                     title = stringResource(R.string.gym_perm_bg_title),
                     description = stringResource(R.string.gym_perm_bg_desc) + when (gymLocationStep) {

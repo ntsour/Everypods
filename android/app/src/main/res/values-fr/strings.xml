@@ -453,7 +453,14 @@
     <string name="ui_suppress_during_quiet_hours">Supprimer pendant les heures calmes</string>
     <string name="ui_switch_noise_control_mode_auto">Change automatiquement le mode de contrôle du bruit selon l’heure. Si des profils se chevauchent, celui qui commence le plus tôt est appliqué.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Synchroniser l\'état muet avec Teams/Viber ; annoncer les notifications à haute voix</string>
-    <string name="notification_access_stuck">L\'accès est activé, mais Android n\'envoie pas de notifications à EveryPods. Sur les téléphones Xiaomi, activez le démarrage automatique pour EveryPods. Désactivez ensuite cet accès, puis réactivez-le.</string>
+    <string name="notification_access_stuck_title">EveryPods ne reçoit pas vos notifications</string>
+    <string name="notification_access_stuck">L\'accès est activé, mais Android n\'envoie pas de notifications à EveryPods. Les gestes ne peuvent donc pas répondre aux appels WhatsApp ou Viber. Sur les téléphones Xiaomi, activez le démarrage automatique pour EveryPods. Désactivez ensuite l\'accès aux notifications, puis réactivez-le.</string>
+    <string name="background_access_channel">Problèmes d\'accès en arrière-plan</string>
+    <string name="autostart_title">Démarrage automatique</string>
+    <string name="autostart_description">Permet à EveryPods de démarrer seul après une mise à jour ou un redémarrage.</string>
+    <string name="autostart_blocked_title">EveryPods n\'a pas pu démarrer seul</string>
+    <string name="autostart_blocked_text">Votre téléphone n\'a pas laissé EveryPods démarrer après la dernière mise à jour ou le dernier redémarrage. Les gestes et les annonces n\'ont donc pas fonctionné avant l\'ouverture de l\'application. Pour éviter cela, activez le démarrage automatique pour EveryPods.</string>
+    <string name="autostart_open_settings">Ouvrir le démarrage automatique</string>
     <string name="ui_system_tts">Système TTS</string>
     <string name="ui_system_voices">Voix du système</string>
     <string name="ui_test_connection">Tester la connexion</string>

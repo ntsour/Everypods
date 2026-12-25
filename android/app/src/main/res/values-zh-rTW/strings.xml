@@ -456,7 +456,14 @@
     <string name="ui_suppress_during_quiet_hours">在安靜的時間抑制</string>
     <string name="ui_switch_noise_control_mode_auto">根據一天中的時間自動切換噪音控制模式。如果多個設定檔的時間重疊，則使用開始時間最早的那個。</string>
     <string name="ui_sync_mute_state_with_teams_vib">與 Teams/Viber 同步靜音狀態；大聲宣布通知</string>
-    <string name="notification_access_stuck">存取權已開啟，但 Android 沒有將通知傳送給 EveryPods。在小米手機上，請為 EveryPods 開啟「自動啟動」，然後關閉並重新開啟此存取權。</string>
+    <string name="notification_access_stuck_title">EveryPods 收不到您的通知</string>
+    <string name="notification_access_stuck">存取權已開啟，但 Android 沒有將通知傳送給 EveryPods，因此無法用手勢接聽 WhatsApp 或 Viber 來電。在小米手機上，請為 EveryPods 開啟「自動啟動」，然後關閉並重新開啟通知存取權。</string>
+    <string name="background_access_channel">背景存取問題</string>
+    <string name="autostart_title">自動啟動</string>
+    <string name="autostart_description">允許 EveryPods 在更新或重新啟動後自動啟動。</string>
+    <string name="autostart_blocked_title">EveryPods 未能自動啟動</string>
+    <string name="autostart_blocked_text">上次更新或重新啟動後，手機沒有允許 EveryPods 啟動，因此在開啟應用程式之前，手勢和語音播報無法使用。為避免這種情況，請為 EveryPods 開啟「自動啟動」。</string>
+    <string name="autostart_open_settings">開啟自動啟動設定</string>
     <string name="ui_system_tts">系統語音合成</string>
     <string name="ui_system_voices">系統聲音</string>
     <string name="ui_test_connection">測試連接</string>
