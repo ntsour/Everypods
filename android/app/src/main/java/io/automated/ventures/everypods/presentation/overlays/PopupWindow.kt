@@ -202,10 +202,10 @@ class PopupWindow(
         }
     }
 
-    private fun startAutoCloseTimer() {
+    private fun startAutoCloseTimer(delayMs: Long = 12000) {
         autoCloseRunnable?.let { autoCloseHandler.removeCallbacks(it) }
         autoCloseRunnable = Runnable { close() }
-        autoCloseHandler.postDelayed(autoCloseRunnable!!, 12000)
+        autoCloseHandler.postDelayed(autoCloseRunnable!!, delayMs)
     }
 
     private fun applyHoldVisibility(hold: Boolean) {
@@ -232,7 +232,8 @@ class PopupWindow(
                 holdMorphed = true
                 holdMode = false
                 applyHoldVisibility(false)
-                startAutoCloseTimer()
+                // Answering is reported about a second late, so in a call the sheet doesn't wait for it.
+                startAutoCloseTimer(if (status.kind == HoldKind.CALL) 2000 else 12000)
             }
             HoldPhase.FAILED -> {
                 holdMode = true
