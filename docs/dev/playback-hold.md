@@ -241,13 +241,13 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
   A2DP events only move the phase to CONNECTING. The headset (HFP) profile connecting moves
   it to ROUTING. `CONNECTED` comes when HFP is connected (in-band ring) or the AirPods are
   `AudioManager.communicationDevice`.
-- **Sound left on the speaker** (`CallAudioRoute`): a VoIP app may choose the output at the answer and not look
-  again when the AirPods connect (WhatsApp on a tablet, 25 Dec 2026: `setSpeakerphoneOn(true)`). 2 s
-  after connecting in `MODE_IN_COMMUNICATION`, EveryPods asks once with `setCommunicationDevice`. Android follows
-  the app that owns the call, so WhatsApp's own speaker request wins. If the sound is still elsewhere 2 s later,
-  EveryPods drops its request and the island says for up to 15 s to pick the AirPods in the call app (a
-  notification when the phone is locked or pop-ups are off). It also runs when the
-  ear state is unknown and no progress shows, but not when the AirPods are known to be out of the ears.
+- **Sound left on the phone** (`CallAudioRoute`): a VoIP app may keep the speaker or earpiece when the AirPods
+  connect after the answer. On 25 Dec 2026, WhatsApp on a tablet never looked again, and Teams on the Pixel went
+  back to the earpiece 0.7 s after Android had moved the call. EveryPods can't move it: Android accepts
+  `setCommunicationDevice` but follows the app that owns the call. If the sound isn't on the AirPods 4 s after they
+  connect in `MODE_IN_COMMUNICATION`, the island says for up to 15 s to pick them in the call app (a notification
+  when the phone is locked or pop-ups are off). The check ends once the sound has stayed there for 2 s. It also
+  runs when the ear state is unknown, but not when the AirPods are known to be out of the ears.
 - **Failure (10 s):** "Couldn't connect to {name}" with **Retry** (`takeOver("call")` again)
   and **Use phone** (close the popup; the call stays on the phone). With no choice in 12 s,
   the popup just closes.
