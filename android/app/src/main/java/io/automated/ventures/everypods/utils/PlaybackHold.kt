@@ -387,8 +387,19 @@ object PlaybackHold {
         armAttemptTimeout()
     }
 
+    /**
+     * takeOver("call") is about to connect, also when the ear state is unknown and no progress shows (the first
+     * WhatsApp call after an update, 25 Dec 2026).
+     */
+    fun expectCallSound(deviceMac: String, deviceName: String) = onMain {
+        val am = audioManager ?: return@onMain
+        val ctx = appContext ?: return@onMain
+        CallAudioRoute.expect(ctx, am, deviceMac, deviceName)
+    }
+
     /** Headset (HFP) profile state for our MAC: drives call status phases. */
     fun onHeadsetState(deviceMac: String, state: Int) = onMain {
+        if (state == android.bluetooth.BluetoothProfile.STATE_CONNECTED) CallAudioRoute.onHeadsetConnected(deviceMac)
         if (!active || kind != HoldKind.CALL || !deviceMac.equals(mac, true)) return@onMain
         when (state) {
             android.bluetooth.BluetoothProfile.STATE_CONNECTING ->
@@ -563,9 +574,6 @@ object PlaybackHold {
         if (kind == HoldKind.CALL) {
             active = false
             Log.d(TAG, "call: AirPods connected")
-            val am = audioManager
-            val ctx = appContext
-            if (am != null && ctx != null) CallAudioRoute.onConnected(ctx, am, mac, current?.deviceName.orEmpty())
         } else if (wornProvider?.invoke() == false) {
             // Both buds out of the ear: resuming would only play into unworn AirPods (and the
             // ear detection would pause it again). Stay paused as if EveryPods paused it, so

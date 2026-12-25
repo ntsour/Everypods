@@ -36,9 +36,9 @@ enum class CallRouteStep { WAIT, ASK, TELL, DONE }
 
 object CallRoutePolicy {
     /** A calling app that follows new devices has moved the sound by then. */
-    const val ASK_AFTER_MS = 2_000L
+    const val ASK_AFTER_MS = 1_500L
     /** Opening the Bluetooth call link took 0.7 s on the Xiaomi (25 Dec 2026). */
-    const val TELL_AFTER_ASK_MS = 2_000L
+    const val TELL_AFTER_ASK_MS = 1_000L
 
     /**
      * [askedAgoMs]: time since EveryPods asked Android for the AirPods, null = not asked.
@@ -65,33 +65,49 @@ object CallAudioRoute {
     private const val NOTIFICATION_ID = 7422
     private const val POLL_MS = 250L
     private const val NOTICE_MS = 15_000L
+    /** A handover that has not connected by then is not this call's any more. */
+    private const val EXPECT_MS = 30_000L
+    /** The call mode can follow the connection; without it by then, there is no answered VoIP call. */
+    private const val MODE_WAIT_MS = 10_000L
 
     private val handler = Handler(Looper.getMainLooper())
     private var context: Context? = null
     private var audioManager: AudioManager? = null
     private var mac = ""
     private var deviceName = ""
+    private var expectedAt = 0L
+    /** When the AirPods and the answered call were both there; 0 = not yet. */
     private var connectedAt = 0L
+    private var headsetAt = 0L
     private var askedAt = 0L
     private var ourRequest = false
     private var noticeShown = false
 
-    /** The handover for a call connected the AirPods (main thread). */
-    fun onConnected(context: Context, audioManager: AudioManager, mac: String, deviceName: String) {
+    /** A handover for a call is about to connect the AirPods (main thread). */
+    fun expect(context: Context, audioManager: AudioManager, mac: String, deviceName: String) {
         stop()
-        // Still ringing, or a phone call.
-        if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) return
         this.context = context.applicationContext
         this.audioManager = audioManager
         this.mac = mac
         this.deviceName = deviceName
-        connectedAt = SystemClock.uptimeMillis()
+        expectedAt = SystemClock.uptimeMillis()
+    }
+
+    /** The AirPods' headset profile connected (main thread). */
+    fun onHeadsetConnected(deviceMac: String) {
+        val now = SystemClock.uptimeMillis()
+        if (expectedAt == 0L || now - expectedAt > EXPECT_MS || !deviceMac.equals(mac, true)) return
+        expectedAt = 0L
+        headsetAt = now
+        connectedAt = 0L
         askedAt = 0L
+        handler.removeCallbacks(poll)
         handler.post(poll)
     }
 
     /** The call ended, or the AirPods left (main thread). */
     fun stop() {
+        expectedAt = 0L
         handler.removeCallbacks(poll)
         clearRequest()
         cancelNotice()
@@ -100,8 +116,15 @@ object CallAudioRoute {
     private val poll = object : Runnable {
         override fun run() {
             val am = audioManager ?: return
-            if (am.mode != AudioManager.MODE_IN_COMMUNICATION) return stop()
             val now = SystemClock.uptimeMillis()
+            if (am.mode != AudioManager.MODE_IN_COMMUNICATION) {
+                if (connectedAt > 0L || am.mode == AudioManager.MODE_IN_CALL || now - headsetAt > MODE_WAIT_MS) return stop()
+                handler.postDelayed(this, POLL_MS)
+                return
+            }
+            if (connectedAt == 0L) connectedAt = now
+            // On the table or in the case: the speaker is right. Unknown ear state still gets the check.
+            if (PlaybackHold.wornProvider?.invoke() == false) return stop()
             when (CallRoutePolicy.next(isOnAirPods(am), now - connectedAt, askedAt.takeIf { it > 0L }?.let { now - it })) {
                 CallRouteStep.DONE -> {
                     Log.d(TAG, "call sound on the AirPods after ${now - connectedAt}ms (asked=$ourRequest)")

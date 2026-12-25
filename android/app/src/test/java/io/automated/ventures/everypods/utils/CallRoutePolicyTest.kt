@@ -8,15 +8,15 @@ class CallRoutePolicyTest {
 
     @Test
     fun `the calling app gets time to move the sound itself`() {
-        assertEquals(CallRouteStep.WAIT, next(false, 1_900, null))
+        assertEquals(CallRouteStep.WAIT, next(false, 1_400, null))
         assertEquals(CallRouteStep.DONE, next(true, 700, null))
     }
 
     @Test
     fun `asks once, then tells the user`() {
-        assertEquals(CallRouteStep.ASK, next(false, 2_000, null))
-        assertEquals(CallRouteStep.WAIT, next(false, 3_000, 1_000))
-        assertEquals(CallRouteStep.TELL, next(false, 4_000, 2_000))
+        assertEquals(CallRouteStep.ASK, next(false, 1_500, null))
+        assertEquals(CallRouteStep.WAIT, next(false, 2_250, 750))
+        assertEquals(CallRouteStep.TELL, next(false, 2_500, 1_000))
     }
 
     @Test

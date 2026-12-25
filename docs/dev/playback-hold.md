@@ -242,9 +242,11 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
   it to ROUTING. `CONNECTED` comes when HFP is connected (in-band ring) or the AirPods are
   `AudioManager.communicationDevice`.
 - **Sound left on the speaker** (`CallAudioRoute`): a VoIP app may choose the output at the answer and not look
-  again when the AirPods connect (WhatsApp on a tablet, 25 Dec 2026: `setSpeakerphoneOn(true)`). 2 s after
-  connecting in `MODE_IN_COMMUNICATION`, EveryPods asks once with `setCommunicationDevice`. If the sound is still
-  elsewhere 2 s later, it drops the request and a notification says to pick the AirPods in the call app.
+  again when the AirPods connect (WhatsApp on a tablet, 25 Dec 2026: `setSpeakerphoneOn(true)`). 1.5 s
+  after connecting in `MODE_IN_COMMUNICATION`, EveryPods asks once with `setCommunicationDevice`. Android follows
+  the app that owns the call, so WhatsApp's own speaker request wins. If the sound is still elsewhere 1 s later,
+  EveryPods drops its request and a notification says to pick the AirPods in the call app. It also runs when the
+  ear state is unknown and no progress shows, but not when the AirPods are known to be out of the ears.
 - **Failure (10 s):** "Couldn't connect to {name}" with **Retry** (`takeOver("call")` again)
   and **Use phone** (close the popup; the call stays on the phone). With no choice in 12 s,
   the popup just closes.

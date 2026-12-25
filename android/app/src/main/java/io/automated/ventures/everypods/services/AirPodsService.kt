@@ -6399,11 +6399,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // Calls are never held: just show handover progress in the bottom popup.
                 if (takingOverFor == "music" && !holdable) Log.d(TAG, "takeOver: ear state unknown or pods in case — no playback hold")
                 if (takingOverFor == "call" && !worn) Log.d(TAG, "takeOver: no fresh evidence a bud is worn — no call progress")
-                if (takingOverFor == "call" && macAddress.isNotEmpty() && worn) {
-                    PlaybackHold.startCall(
-                        macAddress,
-                        config.deviceName.ifEmpty { sharedPreferences.getString("name", null) ?: "AirPods" }
-                    )
+                if (takingOverFor == "call" && macAddress.isNotEmpty()) {
+                    val name = config.deviceName.ifEmpty { sharedPreferences.getString("name", null) ?: "AirPods" }
+                    if (worn) PlaybackHold.startCall(macAddress, name)
+                    PlaybackHold.expectCallSound(macAddress, name)
                 }
 
                 val targetDevice = device
