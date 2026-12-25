@@ -40,10 +40,10 @@ import io.automated.ventures.everypods.services.ServiceManager
 enum class CallRouteStep { WAIT, ASK, TELL, DONE }
 
 object CallRoutePolicy {
-    /** A calling app that follows new devices has moved the sound by then. */
-    const val ASK_AFTER_MS = 1_500L
-    /** Opening the Bluetooth call link took 0.7 s on the Xiaomi (25 Dec 2026). */
-    const val TELL_AFTER_ASK_MS = 1_000L
+    /** A calling app that follows new devices has asked by then: Viber did after 1.6 s (Pixel, 25 Dec 2026). */
+    const val ASK_AFTER_MS = 2_000L
+    /** Viber's call was on the AirPods 3.0 s after they connected: telling the user sooner would be wrong. */
+    const val TELL_AFTER_ASK_MS = 2_000L
 
     /**
      * [askedAgoMs]: time since EveryPods asked Android for the AirPods, null = not asked.
