@@ -343,6 +343,9 @@ class CallNotifListener : NotificationListenerService() {
         private var pendingCallAction: PendingCallAction? = null
         @Volatile private var notificationListenerContext: Context? = null
 
+        @Volatile var isListenerConnected: Boolean = false
+            private set
+
         private fun CallSnapshot.intentFor(kind: CallActionKind): PendingIntent? = when (kind) {
             CallActionKind.ANSWER, CallActionKind.TELECOM_ANSWER -> answer?.actionIntent
             CallActionKind.DECLINE -> decline?.actionIntent
@@ -651,6 +654,8 @@ class CallNotifListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        isListenerConnected = true
+        io.automated.ventures.everypods.utils.BackgroundAccessNotifier.clearIfFixed(this)
         notificationListenerContext = applicationContext
         io.automated.ventures.everypods.utils.MediaController.refreshMediaSessionMonitoring(this, force = true)
         Log.d(TAG, "Listener connected")
@@ -757,6 +762,7 @@ class CallNotifListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        isListenerConnected = false
         clearSnapshots()
         notificationListenerContext = null
         super.onListenerDisconnected()

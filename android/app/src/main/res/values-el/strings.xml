@@ -467,6 +467,14 @@
     <string name="ui_suppress_during_quiet_hours">Σίγαση κατά τις ώρες σίγασης</string>
     <string name="ui_switch_noise_control_mode_auto">Αλλάζει αυτόματα τη λειτουργία ελέγχου θορύβου ανάλογα με την ώρα. Αν τα προφίλ επικαλύπτονται, εφαρμόζεται αυτό με την πιο πρώιμη ώρα έναρξης.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Συγχρονισμός σίγασης με Teams/Viber και εκφώνηση ειδοποιήσεων</string>
+    <string name="notification_access_stuck_title">Το EveryPods δεν λαμβάνει τις ειδοποιήσεις σας</string>
+    <string name="notification_access_stuck">Η πρόσβαση είναι ενεργή, αλλά το Android δεν στέλνει ειδοποιήσεις στο EveryPods, οπότε οι κινήσεις δεν μπορούν να απαντήσουν κλήσεις WhatsApp ή Viber. Σε τηλέφωνα Xiaomi, ενεργοποιήστε την Αυτόματη εκκίνηση για το EveryPods. Μετά απενεργοποιήστε και ενεργοποιήστε ξανά την πρόσβαση στις ειδοποιήσεις.</string>
+    <string name="background_access_channel">Προβλήματα λειτουργίας στο παρασκήνιο</string>
+    <string name="autostart_title">Αυτόματη εκκίνηση</string>
+    <string name="autostart_description">Επιτρέπει στο EveryPods να ξεκινά μόνο του μετά από ενημέρωση ή επανεκκίνηση.</string>
+    <string name="autostart_blocked_title">Το EveryPods δεν μπόρεσε να ξεκινήσει μόνο του</string>
+    <string name="autostart_blocked_text">Το τηλέφωνο δεν άφησε το EveryPods να ξεκινήσει μετά την τελευταία ενημέρωση ή επανεκκίνηση, οπότε οι κινήσεις και οι ανακοινώσεις δεν λειτουργούσαν μέχρι να ανοίξει η εφαρμογή. Για να μην ξανασυμβεί, ενεργοποιήστε την Αυτόματη εκκίνηση για το EveryPods.</string>
+    <string name="autostart_open_settings">Άνοιγμα Αυτόματης εκκίνησης</string>
     <string name="ui_system_tts">Σύνθεση ομιλίας συστήματος</string>
     <string name="ui_timer_announcements">Εκφωνήσεις χρονομέτρου</string>
     <string name="ui_title_and_body">Τίτλος και κείμενο</string>

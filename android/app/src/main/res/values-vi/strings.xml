@@ -453,6 +453,14 @@
     <string name="ui_suppress_during_quiet_hours">Ức chế trong những giờ yên tĩnh</string>
     <string name="ui_switch_noise_control_mode_auto">Tự động chuyển chế độ kiểm soát tiếng ồn theo thời gian trong ngày. Nếu các hồ sơ trùng giờ, hồ sơ có giờ bắt đầu sớm nhất được áp dụng.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Đồng bộ trạng thái tắt tiếng với Teams/Viber; thông báo lớn tiếng các thông báo</string>
+    <string name="notification_access_stuck_title">EveryPods không nhận được thông báo của bạn</string>
+    <string name="notification_access_stuck">Quyền truy cập đang bật nhưng Android không gửi thông báo đến EveryPods, nên cử chỉ không thể trả lời cuộc gọi WhatsApp hoặc Viber. Trên điện thoại Xiaomi, hãy bật Tự khởi chạy cho EveryPods. Sau đó tắt rồi bật lại quyền truy cập thông báo.</string>
+    <string name="background_access_channel">Sự cố truy cập trong nền</string>
+    <string name="autostart_title">Tự khởi chạy</string>
+    <string name="autostart_description">Cho phép EveryPods tự khởi động sau khi cập nhật hoặc khởi động lại máy.</string>
+    <string name="autostart_blocked_title">EveryPods đã không thể tự khởi động</string>
+    <string name="autostart_blocked_text">Điện thoại không cho EveryPods khởi động sau lần cập nhật hoặc khởi động lại gần nhất, nên cử chỉ và thông báo bằng giọng nói không hoạt động cho đến khi ứng dụng được mở. Để tránh điều này, hãy bật Tự khởi chạy cho EveryPods.</string>
+    <string name="autostart_open_settings">Mở Tự khởi chạy</string>
     <string name="ui_system_tts">TTS hệ thống</string>
     <string name="ui_system_voices">Giọng nói hệ thống</string>
     <string name="ui_test_connection">Kiểm tra kết nối</string>

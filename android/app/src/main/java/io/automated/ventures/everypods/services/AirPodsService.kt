@@ -47,6 +47,9 @@ import io.automated.ventures.everypods.utils.CrossDeviceReconnectPolicy
 import io.automated.ventures.everypods.utils.AudioLeasePrefs
 import io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics
 import io.automated.ventures.everypods.utils.LidAutoconnectPolicy
+import io.automated.ventures.everypods.utils.ListenerReconnectSchedule
+import io.automated.ventures.everypods.utils.BackgroundAccessNotifier
+import io.automated.ventures.everypods.utils.NotificationListenerReconnect
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -5137,26 +5140,22 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun startNotifListenerWatchdog() {
         notifListenerWatchdogJob?.cancel()
         notifListenerWatchdogJob = CoroutineScope(Dispatchers.Default).launch {
-            // Initial kick: on some OEMs (MIUI) the NLS is not yet bound when the
-            // foreground service starts. Requesting rebind immediately handles that.
-            if (NotificationAnnouncementService.isAccessGranted(applicationContext) &&
-                !NotificationAnnouncementService.isListenerConnected
-            ) {
-                android.service.notification.NotificationListenerService.requestRebind(
-                    ComponentName(applicationContext, NotificationAnnouncementService::class.java)
-                )
-                Log.d(TAG, "Watchdog: initial rebind requested for NotificationAnnouncementService")
+            // A missed start after an update is certain only a minute later, before the next regular check.
+            launch {
+                delay(70_000L)
+                runCatching { BackgroundAccessNotifier.update(applicationContext) }
             }
+            val schedule = ListenerReconnectSchedule()
             while (isActive) {
-                delay(5 * 60_000L)
-                if (NotificationAnnouncementService.isAccessGranted(applicationContext) &&
-                    !NotificationAnnouncementService.isListenerConnected
-                ) {
-                    android.service.notification.NotificationListenerService.requestRebind(
-                        ComponentName(applicationContext, NotificationAnnouncementService::class.java)
-                    )
-                    Log.d(TAG, "Watchdog: rebind requested for NotificationAnnouncementService")
+                delay(schedule.nextCheckDelayMs())
+                val missing = NotificationListenerReconnect.missing(applicationContext)
+                if (schedule.onCheck(missing.isNotEmpty())) {
+                    Log.w(TAG, "Watchdog: notification listeners not connected, reconnecting: ${missing.joinToString { it.shortClassName }}")
+                    runCatching { NotificationListenerReconnect.reconnect(applicationContext, missing) }
+                        .onFailure { Log.w(TAG, "Watchdog: reconnect failed: ${it.message}") }
                 }
+                NotificationListenerReconnect.attemptsFailed = schedule.isStuck
+                runCatching { BackgroundAccessNotifier.update(applicationContext) }
             }
         }
     }

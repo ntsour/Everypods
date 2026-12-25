@@ -453,6 +453,14 @@
     <string name="ui_suppress_during_quiet_hours">Sopprimere durante le ore tranquille</string>
     <string name="ui_switch_noise_control_mode_auto">Cambia automaticamente la modalità di controllo del rumore in base all’ora. Se più profili si sovrappongono, si applica quello che inizia prima.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sincronizza lo stato muto con Teams/Viber; annunciare le notifiche ad alta voce</string>
+    <string name="notification_access_stuck_title">EveryPods non riceve le tue notifiche</string>
+    <string name="notification_access_stuck">L\'accesso è attivo, ma Android non invia notifiche a EveryPods, quindi i gesti non possono rispondere alle chiamate WhatsApp o Viber. Sui telefoni Xiaomi, attiva l\'avvio automatico per EveryPods. Poi disattiva e riattiva l\'accesso alle notifiche.</string>
+    <string name="background_access_channel">Problemi di accesso in background</string>
+    <string name="autostart_title">Avvio automatico</string>
+    <string name="autostart_description">Consente a EveryPods di avviarsi da solo dopo un aggiornamento o un riavvio.</string>
+    <string name="autostart_blocked_title">EveryPods non è riuscito ad avviarsi da solo</string>
+    <string name="autostart_blocked_text">Il telefono non ha lasciato avviare EveryPods dopo l\'ultimo aggiornamento o riavvio, quindi i gesti e gli annunci non hanno funzionato finché l\'app non è stata aperta. Per evitarlo, attiva l\'avvio automatico per EveryPods.</string>
+    <string name="autostart_open_settings">Apri avvio automatico</string>
     <string name="ui_system_tts">Sistema TTS</string>
     <string name="ui_system_voices">Voci di sistema</string>
     <string name="ui_test_connection">Testare la connessione</string>
