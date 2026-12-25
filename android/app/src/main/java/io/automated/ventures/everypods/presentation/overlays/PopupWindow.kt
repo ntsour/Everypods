@@ -349,13 +349,12 @@ class PopupWindow(
             autoCloseRunnable?.let { autoCloseHandler.removeCallbacks(it) }
             unregisterBatteryUpdateReceiver()
 
-            // Stopping the player can block for a while; the sheet has to be off the screen first.
-            if (immediately && mView.parent != null) mWindowManager.removeViewImmediate(mView)
-
+            // Stopping the player can block the main thread for almost a second (25 Dec 2026), so in both
+            // paths the sheet leaves the screen first.
             val vid = mView.findViewById<VideoView>(R.id.video)
-            vid.stopPlayback()
-
             if (immediately) {
+                if (mView.parent != null) mWindowManager.removeViewImmediate(mView)
+                vid.stopPlayback()
                 isClosing = false
                 onCloseCallback()
                 return
@@ -369,8 +368,9 @@ class PopupWindow(
                         try {
                             mView.visibility = View.GONE
                             if (mView.parent != null) {
-                                mWindowManager.removeView(mView)
+                                mWindowManager.removeViewImmediate(mView)
                             }
+                            vid.stopPlayback()
                         } catch (e: Exception) {
                             Log.e("PopupWindow", "Error removing view: ${e.message}")
                         } finally {
