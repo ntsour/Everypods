@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.ParcelUuid
 import android.util.Log
+import io.automated.ventures.everypods.utils.concurrentCopy
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -267,7 +268,7 @@ class BluetoothHeartRatePeripheral(
     fun publish(bpm: Int) {
         if (stopped || bpm !in 1..255) return
         val payload = byteArrayOf(0, bpm.toByte()) // uint8 BPM, no optional fields.
-        subscriptions.toList().forEach { device ->
+        subscriptions.concurrentCopy().forEach { device ->
             val now = android.os.SystemClock.elapsedRealtime()
             // One in-flight notification per receiver; never build a stale sample queue.
             val previous = pendingNotifications.putIfAbsent(device, now)

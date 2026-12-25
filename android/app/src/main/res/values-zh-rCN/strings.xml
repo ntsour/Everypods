@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_description">你的 AirPods，畅享于每台设备。</string>
-    <string name="app_widget_description">在主屏幕上即可查看 AirPods 的电池状态！</string>
     <string name="accessibility">辅助功能</string>
     <string name="tone_volume">提示音音量</string>
     <string name="tone_volume_description">调整 AirPods 播放的提示音音量。</string>
@@ -111,9 +110,6 @@
     <string name="slowest">最慢</string>
     <string name="longer">较长</string>
     <string name="longest">最长</string>
-    <string name="widget">小组件</string>
-    <string name="show_phone_battery_in_widget">在小组件中显示手机电量</string>
-    <string name="show_phone_battery_in_widget_description">在小组件中与 AirPods 电量一同显示手机电量。</string>
     <string name="conversational_awareness_volume">对话感知音量</string>
     <string name="quick_settings_tile">快捷设置磁贴</string>
     <string name="open_dialog_for_controlling">打开控制对话框</string>
@@ -324,7 +320,6 @@
     <string name="ui_auto_anc_profiles">自动 ANC 配置文件</string>
     <string name="ui_automatic_detection_stays_on_c">自动检测保持开启状态。为西班牙语和英语选择一致的已安装语音，或保留 Android 的默认设置。</string>
     <string name="ui_automation">自动化</string>
-    <string name="ui_battery_in_widget">小部件中的电池</string>
     <string name="ui_bluetooth">蓝牙</string>
     <string name="ui_bluetooth_control">蓝牙控制</string>
     <string name="ui_call_controls">呼叫控制</string>
@@ -456,7 +451,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">秒表经过时间提示</string>
     <string name="ui_suppress_announcements_unless">除非在您的耳朵中检测到至少有一个 AirPod，否则禁止播放通知。</string>
     <string name="ui_suppress_during_quiet_hours">在安静的时间抑制</string>
-    <string name="ui_switch_noise_control_mode_auto">根据一天中的时间自动切换噪音控制模式。第一个匹配的配置文件获胜；检查报关单。</string>
+    <string name="ui_switch_noise_control_mode_auto">根据一天中的时间自动切换噪音控制模式。如果多个配置文件的时间重叠，则使用开始时间最早的那个。</string>
     <string name="ui_sync_mute_state_with_teams_vib">与 Teams/Viber 同步静音状态；大声宣布通知</string>
     <string name="ui_system_tts">系统语音合成</string>
     <string name="ui_system_voices">系统声音</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">设备名称</string>
     <string name="ui_version_info">版本信息</string>
     <string name="ui_troubleshooting">帮助</string>
-    <string name="phone">手机</string>
     <string name="ui_close">关闭</string>
     <string name="support_no_email_app">未找到邮件应用。</string>
     <string name="viewmodel_minimum_modes">至少选择两种模式。</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">通话已结束</string>
     <string name="toast_call_declined">通话已拒绝</string>
     <string name="toast_socket_connection_error">无法连接套接字：%1$s</string>
-<string name="hrm_title">心率 · 实验性</string>
+<string name="hrm_title">心率</string>
 
 <string name="hrm_stopped">已停止</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">戴上 AirPods Pro 3，然后点按开始。离开此屏幕时监测将停止。</string>
 
 
-<string name="hrm_share_title">心率共享 · 实验性</string>
+<string name="hrm_share_title">心率共享</string>
 
 <string name="hrm_share_start">共享至 Wahoo</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">接收端：%1$d · 已订阅：%2$d · 已发送：%3$d</string>
 <string name="hrm_wahoo_broadcast_count">广播命令：%1$d · 未确认 Wahoo 已接收</string>
 
-<string name="hrm_share_explanation">通过 Wi-Fi 向兼容应用共享真实读数。共享开启时，同一网络的其他设备也可连接。Wahoo 兼容性尚处于实验阶段。</string>
+<string name="hrm_share_explanation">通过 Wi-Fi 向兼容应用共享真实读数。共享开启时，同一网络的其他设备也可连接。</string>
 
 <string name="hrm_share_hint">离开此页面后仍会继续共享。请在此处或通知中停止。</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">共享心率</string>
     <string name="hrs_tickr">本机 Wahoo · TICKR</string>
     <string name="hrs_bluetooth">蓝牙传感器 · 其他设备</string>
-    <string name="hrs_tickr_hint">实验性 Wahoo 集成，显示为 TICKR。停止时发送零值并保留已保存的传感器。</string>
+    <string name="hrs_tickr_hint">可与 Wahoo 应用配合使用，显示为 TICKR。停止时发送零值并保留已保存的传感器。</string>
     <string name="hrs_bluetooth_hint">供其他设备上的接收端使用。请查找本机的蓝牙名称。共享期间附近设备可以连接。</string>
     <string name="hrs_start_sharing">开始共享</string>
     <string name="hrs_start_monitoring">开始</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">自动连接</string>
     <string name="design_smart_tools">工具</string>
     <string name="design_battery_alerts">电量提醒</string>
-    <string name="design_widget">小组件</string>
     <string name="design_background_activity">后台活动</string>
     <string name="design_listening_controls">聆听控制</string>
     <string name="design_diagnostics">高级与诊断</string>

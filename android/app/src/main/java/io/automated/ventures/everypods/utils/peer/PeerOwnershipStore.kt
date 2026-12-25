@@ -104,18 +104,32 @@ class PeerOwnershipStore(
     }
 
     @Synchronized
-    fun allConfiguredPeersFresh(headsetId: String? = null): Boolean {
+    fun allConfiguredPeersFresh(headsetId: String? = null, except: Set<String> = emptySet()): Boolean {
         val now = clock.nowMs()
+        val skipped = except.mapTo(mutableSetOf()) { it.uppercase() }
         return configuredPeers.all { peer ->
+            if (peer in skipped) return@all true
             val value = current[peer] ?: return@all false
             value.headsetId != null && (headsetId == null || value.headsetId == headsetId) && isFresh(peer, value, now)
         }
     }
 
+    /** Why this peer has no usable snapshot for [headsetId], or null when it has one. Diagnostics only. */
+    @Synchronized
+    fun snapshotProblem(peerId: String, headsetId: String): String? {
+        val peer = peerId.uppercase()
+        val value = current[peer] ?: return "no_snapshot"
+        return when {
+            value.headsetId != headsetId -> "other_headset"
+            !isFresh(peer, value, clock.nowMs()) -> "stale_snapshot"
+            else -> null
+        }
+    }
+
     /** Atomic authoritative lookup; raw observations may be stale and are diagnostics only. */
     @Synchronized
-    fun freshObservations(headsetId: String): Map<String, PeerObservation>? =
-        if (allConfiguredPeersFresh(headsetId)) current.toMap() else null
+    fun freshObservations(headsetId: String, except: Set<String> = emptySet()): Map<String, PeerObservation>? =
+        if (allConfiguredPeersFresh(headsetId, except)) current.toMap() else null
 
     /** True only when every configured peer reports this headset released and no active use. */
     @Synchronized

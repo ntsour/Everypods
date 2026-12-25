@@ -89,6 +89,16 @@ digest is SHA-256 over UTF-8 canonical UUIDs joined by one newline, with a final
 newline. snapshotRevisions has exactly one entry per membership participant
 whose current snapshot was used; missing/unknown revision denies the request.
 
+A requester may ignore a peer that is out of reach when a fresh advert from the
+AirPods reports no connected device, or once the peer has been unreachable for
+ten minutes. At least one other peer must be reachable, and every reachable peer
+must still report released and idle. The ignored peer stays in membership with
+the reserved revision 9007199254740991 (2^53 - 1) and is not asked for a grant.
+A participant leaves peers it cannot see unchecked. If it does see the ignored
+peer, it grants only when that peer reports released and idle, and otherwise
+denies with STALE_SNAPSHOT. Participants without this rule always deny when they
+see the peer, and older Android builds also deny when they cannot.
+
 ### ACQUIRE_GRANT (6)
 
 Same request identity and membership fields, plus grantorId, grantorSessionId,
@@ -124,6 +134,14 @@ membershipDigest, grantId, grantorId, and grantorSessionId. START is accepted
 only for an unexpired matching grant; the grantor atomically moves it to
 IN_PROGRESS before sending ACK. ACK echoes the complete identity tuple.
 Requester issues no headset command until every participant has acknowledged.
+
+The requester counts from its own REQUEST: it ignores a GRANT after 4.5 seconds
+and a START_ACK after 8 seconds, and abandons the request after 10. The first
+limit stays below the five-second grant, so START still finds it valid; a START
+that arrives too late is denied. Links were measured taking up to 3.2 seconds.
+Once an answer is overdue the requester cancels and starts over at once. A peer
+that said nothing at all since the request then counts as unreachable, but only
+while the AirPods advertise that nothing is connected and until it speaks again.
 
 ## Migration and connection arbitration
 

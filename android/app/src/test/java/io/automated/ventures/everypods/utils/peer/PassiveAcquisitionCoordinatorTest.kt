@@ -273,4 +273,48 @@ class PassiveAcquisitionCoordinatorTest {
         assertEquals(HandoverIntent.MANUAL, begin().intent)
         assertEquals(HandoverIntent.MANUAL, begin().intent)
     }
+
+    /** Two peers answer after the given delays from REQUEST; returns the event that allows the connect, if any. */
+    private fun replyTimes(firstGrant: Long, lastGrant: Long, firstAck: Long, lastAck: Long): PassiveAcquisitionCoordinator.Event? {
+        val clock = Clock()
+        val sent = clock.now
+        val coordinator = PassiveAcquisitionCoordinator(a, clock) { "request" }
+        val peers = mapOf(b to status(b, "sess-b"), c to status(c, "sess-c"))
+        coordinator.begin(headset, "sess-a", setOf(a, b, c), true, true, true, true, 4, peers)
+        clock.now = sent + firstGrant
+        assertTrue(coordinator.onGrant(b, "sess-b", "request", "grant-b").isEmpty())
+        clock.now = sent + lastGrant
+        if (coordinator.onGrant(c, "sess-c", "request", "grant-c").isEmpty()) return null
+        clock.now = sent + firstAck
+        assertNull(coordinator.onStartAck(b, "sess-b", "request", "grant-b"))
+        clock.now = sent + lastAck
+        val ready = coordinator.onStartAck(c, "sess-c", "request", "grant-c") as? PassiveAcquisitionCoordinator.Event.ReadyToConnect
+            ?: return null
+        assertTrue(coordinator.authorizeConnect(ready.requestId, ready.generation, true, true, headset, setOf(a, b, c), peers, 4))
+        return ready
+    }
+
+    @Test fun `slow replies seen on real links still connect`() {
+        assertNotNull(replyTimes(1_370, 1_921, 2_794, 3_140))
+        assertNotNull(replyTimes(1_834, 2_705, 3_500, 3_900))
+        assertNotNull(replyTimes(1_166, 3_171, 4_000, 4_400))
+        assertNotNull(replyTimes(4_000, 4_500, 7_000, 8_000))
+    }
+
+    @Test fun `replies after the limits are still ignored`() {
+        assertNull(replyTimes(1_000, 4_501, 5_000, 5_100))
+        assertNull(replyTimes(1_000, 2_000, 3_000, 8_001))
+    }
+
+    @Test fun `a grantor still accepts START when the last grant arrived at the limit`() {
+        val clock = Clock()
+        val grantor = PassiveAcquisitionCoordinator(b, clock) { "grant" }
+        val members = listOf(a, b, c)
+        grantor.participantRequest("request", a, "sess-a", headset, members, PassiveAcquisitionCoordinator.membershipDigest(members),
+            "sess-b", status(b, "sess-b"), members.toSet())
+        clock.now += PassiveAcquisitionCoordinator.GRANT_RECEIVE_MS
+        assertTrue(grantor.participantStart("request", a, "sess-a", "grant", "sess-b") is PassiveAcquisitionCoordinator.Event.StartAck)
+        assertTrue(PassiveAcquisitionCoordinator.GRANT_RECEIVE_MS < PassiveAcquisitionCoordinator.PREPARATION_TTL_MS)
+        assertTrue(PassiveAcquisitionCoordinator.START_ACK_MS < PassiveAcquisitionCoordinator.INTENT_TTL_MS)
+    }
 }

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.automated.ventures.everypods.billing.BillingManager
 import io.automated.ventures.everypods.bluetooth.AACPManager
+import io.automated.ventures.everypods.bluetooth.AutomaticConnection
 import io.automated.ventures.everypods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers
 import io.automated.ventures.everypods.bluetooth.BluetoothConnectionManager
 import io.automated.ventures.everypods.data.AirPodsInstance
@@ -132,11 +133,6 @@ class AirPodsViewModel(
     private val controlRepo: ControlCommandRepository,
     private val appContext: Context
 ) : ViewModel() {
-    companion object {
-        /** Flip to false to restore Automatic Connection toggle + user control. */
-        const val AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF: Boolean = true
-    }
-
     private val _uiState = MutableStateFlow(
         AirPodsUiState(
             deviceName = preferredDeviceName(),
@@ -207,7 +203,7 @@ class AirPodsViewModel(
         loadName()
         loadInstance()
         loadSharedPreferences()
-        if (AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF) {
+        if (AutomaticConnection.FORCE_OFF) {
             enforceAutomaticConnectionOff(pushToDevice = false)
         }
         setupControlObservers()
@@ -220,9 +216,7 @@ class AirPodsViewModel(
 
     override fun onCleared() {
         reconnectPolicySubscription.close()
-        listeners.forEach { (id, listener) ->
-            controlRepo.remove(id, listener)
-        }
+        stopObservingControls()
 
         appContext.unregisterReceiver(broadcastReceiver)
 
@@ -280,9 +274,6 @@ class AirPodsViewModel(
                         }
                         // Also refresh the standard-Bluetooth / saved-device flags.
                         refreshInitialData()
-                        if (AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF) {
-                            enforceAutomaticConnectionOff(pushToDevice = true)
-                        }
                     }
 
                     AirPodsNotifications.AIRPODS_CONNECTED -> {
@@ -292,7 +283,6 @@ class AirPodsViewModel(
                     }
 
                     AirPodsNotifications.AIRPODS_DISCONNECTED -> {
-                        sharedPreferences.edit { putBoolean("connection_successful", false) }
                         _uiState.update {
                             it.copy(
                                 isLocallyConnected = false,
@@ -403,6 +393,15 @@ class AirPodsViewModel(
         listeners[identifier] = listener
     }
 
+    /**
+     * Called when the screen closes. MainActivity creates this ViewModel itself, not through a
+     * ViewModelStore, so onCleared() never runs there.
+     */
+    fun stopObservingControls() {
+        listeners.forEach { (id, listener) -> controlRepo.remove(id, listener) }
+        listeners.clear()
+    }
+
     // I'm lazy, sorry.
     fun setupControlObservers() {
         val identifiersList = listOf(
@@ -468,11 +467,11 @@ class AirPodsViewModel(
         val automaticEarDetectionEnabled =
             sharedPreferences.getBoolean("automatic_ear_detection", true)
         // Experiment: always treat as off in UI; persist false so old prefs don't resurrect.
-        if (AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF) {
+        if (AutomaticConnection.FORCE_OFF) {
             sharedPreferences.edit { putBoolean("automatic_connection_ctrl_cmd", false) }
         }
         val automaticConnectionEnabled =
-            if (AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF) false
+            if (AutomaticConnection.FORCE_OFF) false
             else sharedPreferences.getBoolean("automatic_connection_ctrl_cmd", false)
         val crossDeviceEnabled =
             sharedPreferences.getBoolean("cross_device_enabled", true)
@@ -616,7 +615,7 @@ class AirPodsViewModel(
 
     fun setAutomaticConnectionEnabled(enabled: Boolean) {
         // Experiment: UI hidden; ignore user attempts to re-enable. Keep method for revert.
-        if (AUTOMATIC_CONNECTION_EXPERIMENT_FORCE_OFF && enabled) {
+        if (AutomaticConnection.FORCE_OFF && enabled) {
             android.util.Log.d("AirPodsViewModel", "Ignoring Automatic Connection enable (experiment force-off)")
             enforceAutomaticConnectionOff(pushToDevice = true)
             return

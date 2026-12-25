@@ -256,6 +256,7 @@ private fun buildSearchIndex(context: Context): List<SearchableItem> = listOf(
     SearchableItem("${context.getString(R.string.ui_right_bud)} — ${context.getString(R.string.ui_triple_press)}", "AirPods Controls", "controls", "press_actions?bud=right&gesture=TRIPLE_PRESS", keywords = listOf("stem", "tap", "click", "derecho", "triple pulsación")),
     SearchableItem("${context.getString(R.string.ui_right_bud)} — ${context.getString(R.string.ui_long_press)}",   "AirPods Controls", "controls", "press_actions?bud=right&gesture=LONG_PRESS", keywords = listOf("stem", "hold", "press and hold", "derecho", "mantener pulsado")),
     SearchableItem(context.getString(R.string.ui_listening_mode_configuration), "AirPods Controls", "controls", "category/controls?anchor=listening_modes", keywords = listOf("anc", "noise cancellation", "transparency", "adaptive", "off", "modo de escucha")),
+    SearchableItem(context.getString(R.string.ui_anc_profiles), "AirPods Controls", "controls", "anc_profiles", keywords = listOf("schedule", "time of day", "automatic", "noise cancellation", "transparency", "horario")),
     SearchableItem(context.getString(R.string.hg_call_actions),            "AirPods Controls", "controls", "call_controls", keywords = listOf("answer", "end call", "mute", "llamadas")),
     SearchableItem(context.getString(R.string.ui_volume_control),           "AirPods Controls", "controls", "category/controls?anchor=controls_configuration", keywords = listOf("swipe", "touch", "control de volumen")),
     SearchableItem("Controls Configuration",   "AirPods Controls", "controls", "category/controls?anchor=controls_configuration", keywords = listOf("press speed", "hold duration", "tone", "configuración de controles")),
@@ -295,7 +296,6 @@ private fun buildSearchIndex(context: Context): List<SearchableItem> = listOf(
     SearchableItem("Battery Alert Threshold",  "Smart Features", "smart", "category/smart?anchor=battery_alert_threshold", keywords = listOf("battery threshold", "low battery percent", "umbral de batería", "umbral de batería baja")),
     SearchableItem("Sleep Timer Duration",     "Smart Features", "smart", "category/smart", anchor = "sleep_timer", keywords = listOf("sleep timer duration", "sleep countdown", "temporizador de sueño")),
     // App Settings
-    SearchableItem(context.getString(R.string.ui_battery_in_widget),        "App Settings", "appsettings", "phone_battery", keywords = listOf("widget")),
     SearchableItem(context.getString(R.string.ui_pop_up_animations),        "App Settings", "appsettings", "popup_animations", keywords = listOf("animation", "connect")),
     SearchableItem(context.getString(R.string.show_bottom_sheet_popup),       "App Settings", "appsettings", "popup_animations", keywords = listOf("animation", "connect")),
     SearchableItem(context.getString(R.string.show_island_popup),     "App Settings", "appsettings", "popup_animations", keywords = listOf("animation", "island", "connect")),
@@ -325,7 +325,6 @@ private fun buildSearchIndex(context: Context): List<SearchableItem> = listOf(
     SearchableItem(context.getString(R.string.ui_email_support),            "Help & Troubleshooting", "help", "email_support", keywords = listOf("contact")),
     SearchableItem(context.getString(R.string.ui_speech_language), "Smart Features", "smart", "notification_announcements?target=speech_language", keywords = listOf("Speech language", "voice language", "idioma de voz", "idioma hablado")),
     SearchableItem(context.getString(R.string.ui_quiet_hours), "Smart Features", "smart", "notification_announcements?target=quiet_hours", keywords = listOf("Quiet hours", "do not disturb", "horas tranquilas", "no molestar")),
-    SearchableItem(context.getString(R.string.ui_battery_in_widget), "App Settings", "appsettings", "phone_battery", keywords = listOf("phone battery", "widget battery", "batería del teléfono")),
     SearchableItem(context.getString(R.string.show_bottom_sheet_popup), "App Settings", "appsettings", "popup_animations", keywords = listOf("bottom sheet popup", "bottom popup", "ventana emergente inferior")),
     SearchableItem(context.getString(R.string.show_island_popup), "App Settings", "appsettings", "popup_animations", keywords = listOf("dynamic island popup", "island popup", "animación isla dinámica")),
     SearchableItem(context.getString(R.string.ui_permissions), "App Settings", "appsettings", "permissions", keywords = listOf("permissions", "special access", "permisos")),

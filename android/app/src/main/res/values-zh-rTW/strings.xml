@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">EveryPods</string>
     <string name="app_description">你的 AirPods，暢享於每部裝置。</string>
-    <string name="app_widget_description">直接從主畫面查看 AirPods 電池狀態！</string>
     <string name="accessibility">輔助使用</string>
     <string name="tone_volume">提示音音量</string>
     <string name="tone_volume_description">調整 AirPods 播放音效的提示音音量。</string>
@@ -112,9 +111,6 @@
     <string name="slowest">最慢</string>
     <string name="longer">較長</string>
     <string name="longest">最長</string>
-    <string name="widget">小工具</string>
-    <string name="show_phone_battery_in_widget">在小工具中顯示手機電量</string>
-    <string name="show_phone_battery_in_widget_description">在小工具中同時顯示手機電量與 AirPods 電量</string>
     <string name="conversational_awareness_volume">對話感知音量</string>
     <string name="quick_settings_tile">快速設定方塊</string>
     <string name="open_dialog_for_controlling">開啟控制對話方塊</string>
@@ -328,7 +324,6 @@
     <string name="ui_auto_anc_profiles">自動 ANC 設定檔</string>
     <string name="ui_automatic_detection_stays_on_c">自動偵測保持開啟狀態。為西班牙語和英語選擇一致的已安裝語音，或保留 Android 的預設設定。</string>
     <string name="ui_automation">自動化</string>
-    <string name="ui_battery_in_widget">小工具中的電池</string>
     <string name="ui_bluetooth">藍牙</string>
     <string name="ui_bluetooth_control">藍牙控制</string>
     <string name="ui_call_controls">呼叫控制</string>
@@ -460,7 +455,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">秒錶經過時間提示</string>
     <string name="ui_suppress_announcements_unless">除非在您的耳朵中偵測到至少有一個 AirPod，否則禁止播放通知。</string>
     <string name="ui_suppress_during_quiet_hours">在安靜的時間抑制</string>
-    <string name="ui_switch_noise_control_mode_auto">根據一天中的時間自動切換噪音控制模式。第一個匹配的配置檔獲勝；檢查報關單。</string>
+    <string name="ui_switch_noise_control_mode_auto">根據一天中的時間自動切換噪音控制模式。如果多個設定檔的時間重疊，則使用開始時間最早的那個。</string>
     <string name="ui_sync_mute_state_with_teams_vib">與 Teams/Viber 同步靜音狀態；大聲宣布通知</string>
     <string name="ui_system_tts">系統語音合成</string>
     <string name="ui_system_voices">系統聲音</string>
@@ -522,7 +517,6 @@
     <string name="ui_device_name">裝置名稱</string>
     <string name="ui_version_info">版本資訊</string>
     <string name="ui_troubleshooting">說明</string>
-    <string name="phone">手機</string>
     <string name="ui_close">關閉</string>
     <string name="support_no_email_app">找不到電子郵件應用程式。</string>
     <string name="viewmodel_minimum_modes">至少要選取 2 種模式。</string>
@@ -559,7 +553,7 @@
     <string name="toast_call_ended">通話已結束</string>
     <string name="toast_call_declined">通話已拒絕</string>
     <string name="toast_socket_connection_error">無法連線至通訊端：%1$s</string>
-<string name="hrm_title">心率 · 實驗性</string>
+<string name="hrm_title">心率</string>
 
 <string name="hrm_stopped">已停止</string>
 
@@ -598,7 +592,7 @@
 <string name="hrm_hint">戴上 AirPods Pro 3，然後點按開始。離開此畫面時監測將停止。</string>
 
 
-<string name="hrm_share_title">心率共享 · 實驗性</string>
+<string name="hrm_share_title">心率共享</string>
 
 <string name="hrm_share_start">共享至 Wahoo</string>
 
@@ -611,7 +605,7 @@
 <string name="hrm_share_counts">接收端：%1$d · 已訂閱：%2$d · 已傳送：%3$d</string>
 <string name="hrm_wahoo_broadcast_count">廣播命令：%1$d · 未確認 Wahoo 已接收</string>
 
-<string name="hrm_share_explanation">透過 Wi-Fi 向相容的 App 共享真實讀數。共享開啟時，同一網路的其他裝置也可連線。Wahoo 相容性仍處於實驗階段。</string>
+<string name="hrm_share_explanation">透過 Wi-Fi 向相容的 App 共享真實讀數。共享開啟時，同一網路的其他裝置也可連線。</string>
 
 <string name="hrm_share_hint">離開此頁面後仍會繼續共享。請在此處或通知中停止。</string>
 
@@ -632,7 +626,7 @@
     <string name="hrs_share">分享心率</string>
     <string name="hrs_tickr">本機 Wahoo · TICKR</string>
     <string name="hrs_bluetooth">藍牙感測器 · 其他裝置</string>
-    <string name="hrs_tickr_hint">實驗性 Wahoo 整合，顯示為 TICKR。停止時傳送零值並保留已儲存的感測器。</string>
+    <string name="hrs_tickr_hint">可與 Wahoo App 搭配使用，顯示為 TICKR。停止時傳送零值並保留已儲存的感測器。</string>
     <string name="hrs_bluetooth_hint">供其他裝置上的接收端使用。請尋找本機的藍牙名稱。分享期間附近裝置可以連線。</string>
     <string name="hrs_start_sharing">開始分享</string>
     <string name="hrs_start_monitoring">開始</string>
@@ -742,7 +736,6 @@
     <string name="design_automatic_connection">自動連線</string>
     <string name="design_smart_tools">工具</string>
     <string name="design_battery_alerts">電量提醒</string>
-    <string name="design_widget">小工具</string>
     <string name="design_background_activity">背景活動</string>
     <string name="design_listening_controls">聆聽控制</string>
     <string name="design_diagnostics">進階與診斷</string>

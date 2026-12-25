@@ -21,6 +21,7 @@ import io.automated.ventures.everypods.relay.security.RelayPeerSessionController
 import io.automated.ventures.everypods.relay.transport.RelaySignalCodec
 import io.automated.ventures.everypods.relay.transport.WebRtcRelayTransport
 import io.automated.ventures.everypods.relay.transport.RelayNetworkPath
+import io.automated.ventures.everypods.utils.concurrentCopy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -439,7 +440,7 @@ class RelayPreviewService : Service(), RelaySessionApi {
         }
         stopLocalAudio()
         terminalStopReason = null
-        transports.keys.toList().forEach(::closeTransport)
+        transports.keys.concurrentCopy().forEach(::closeTransport)
         sourceSessionRequested = true
         activeTuning = RelayAudioTuning.load(getSharedPreferences("settings", MODE_PRIVATE), peerMac)
         Log.i(TAG, "Relay audio profile selected for next session: $activeTuning")
@@ -1192,7 +1193,7 @@ class RelayPreviewService : Service(), RelaySessionApi {
             return
         }
         // A fresh authenticated Start reserves the receiver before route negotiation.
-        transports.keys.toList().forEach(::closeTransport)
+        transports.keys.concurrentCopy().forEach(::closeTransport)
         networkPolicy = RelayNetworkSettings.receiverMode(signal.mode,
             RelayNetworkSettings.load(getSharedPreferences("settings", MODE_PRIVATE), mac))
         val path = RelayNetworkPath.receiver(this, networkPolicy)
@@ -1221,7 +1222,7 @@ class RelayPreviewService : Service(), RelaySessionApi {
     private fun startTransport(mac: String, path: RelayNetworkPath, peerAddress: String, tuning: RelayAudioTuning = activeTuning) {
         if (!requireLocalNetwork(mac)) return
         Log.i(TAG, "Starting pinned WebRTC transport: ${path.interfaceName} ${path.address} -> $peerAddress")
-        transports.keys.toList().forEach(::closeTransport)
+        transports.keys.concurrentCopy().forEach(::closeTransport)
         lateinit var transport: WebRtcRelayTransport
         transport = WebRtcRelayTransport(
             context = this,

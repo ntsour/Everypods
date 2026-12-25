@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import io.automated.ventures.everypods.utils.CrossDevice
+import io.automated.ventures.everypods.utils.concurrentCopy
 import io.automated.ventures.everypods.utils.peer.PeerGattClient
 import io.automated.ventures.everypods.utils.peer.PeerGattRecords
 import io.automated.ventures.everypods.utils.peer.PeerGattServer
@@ -133,7 +134,7 @@ object BtHandoverSync {
                         }
                     } else {
                         listener?.runCatching { close() }
-                        activeSockets.toList().forEach { it.runCatching { close() } }
+                        activeSockets.concurrentCopy().forEach { it.runCatching { close() } }
                     }
                     // close() cancels the scope and then closes [wakes]. If this loop is running rather than
                     // suspended at that moment, receive() would throw ClosedReceiveChannelException, which is not a
@@ -247,7 +248,7 @@ object BtHandoverSync {
         fun close() {
             scope.cancel()
             listener?.runCatching { close() }
-            activeSockets.toList().forEach { it.runCatching { close() } }
+            activeSockets.concurrentCopy().forEach { it.runCatching { close() } }
             activeSockets.clear()
             wakes.close()
         }

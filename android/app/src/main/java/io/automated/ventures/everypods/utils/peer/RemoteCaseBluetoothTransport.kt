@@ -2,6 +2,7 @@ package io.automated.ventures.everypods.utils.peer
 
 import android.annotation.SuppressLint
 import android.util.Log
+import io.automated.ventures.everypods.utils.concurrentCopy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -185,7 +186,7 @@ class RemoteCaseBluetoothTransport(
     @Synchronized fun close() {
         if (closed) return
         closed = true
-        leExchanges.values.toList().forEach { it.close() }
+        leExchanges.values.concurrentCopy().forEach { it.close() }
         leExchanges.clear()
         gate.cancel()
         scope.cancel()

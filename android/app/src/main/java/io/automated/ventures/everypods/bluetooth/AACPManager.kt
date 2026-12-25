@@ -27,6 +27,8 @@ import io.automated.ventures.everypods.bluetooth.hrm.HeartRateProtocol
 import io.automated.ventures.everypods.data.CustomEq
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
@@ -180,13 +182,25 @@ class AACPManager {
         )
     }
 
-    var controlCommandStatusList: MutableList<ControlCommandStatus> =
-        mutableListOf<ControlCommandStatus>()
-    var controlCommandListeners: MutableMap<ControlCommandIdentifiers, MutableList<ControlCommandListener>> =
-        mutableMapOf()
+    // The current value of each control command. Packets are handled on one thread while
+    // screens, the service and its coroutines read and send on others.
+    private val controlCommandStatuses =
+        ConcurrentHashMap<ControlCommandIdentifiers, ControlCommandStatus>()
 
-    var owns: Boolean = false
-        private set
+    /**
+     * A copy of the current values, one per identifier. Not toList(): with a single value it reads the
+     * size and then the element, and throws when a disconnect clears the map in between.
+     */
+    val controlCommandStatusList: List<ControlCommandStatus>
+        get() = ArrayList(controlCommandStatuses.values)
+
+    // Screens register on the main thread while packets are read on another one.
+    private val controlCommandListeners =
+        ConcurrentHashMap<ControlCommandIdentifiers, CopyOnWriteArrayList<ControlCommandListener>>()
+
+    val owns: Boolean
+        get() = getControlCommandStatus(ControlCommandIdentifiers.OWNS_CONNECTION)
+            ?.value?.firstOrNull() == 0x01.toByte()
 
     var oldConnectedDevices: List<ConnectedDevice> = listOf()
         private set
@@ -212,23 +226,16 @@ class AACPManager {
     var customEqCallback: ((CustomEq) -> Unit)? = null
 
     fun getControlCommandStatus(identifier: ControlCommandIdentifiers): ControlCommandStatus? {
-        return controlCommandStatusList.find { it.identifier == identifier }
+        return controlCommandStatuses[identifier]
     }
 
     private fun setControlCommandStatusValue(
         identifier: ControlCommandIdentifiers, value: ByteArray
     ) {
-        val existingStatus = getControlCommandStatus(identifier)
-        if (existingStatus?.value.contentEquals(value)) {
-            controlCommandStatusList.remove(existingStatus)
-        }
+        // Store before notifying, so a listener that reads the value back gets the new one.
+        controlCommandStatuses[identifier] = ControlCommandStatus(identifier, value)
         controlCommandListeners[identifier]?.forEach { listener ->
             listener.onControlCommandReceived(ControlCommand(identifier.value, value))
-        }
-        controlCommandStatusList.add(ControlCommandStatus(identifier, value))
-
-        if (identifier == ControlCommandIdentifiers.OWNS_CONNECTION) {
-            owns = value.isNotEmpty() && value[0] == 0x01.toByte()
         }
     }
 
@@ -303,7 +310,7 @@ class AACPManager {
     fun registerControlCommandListener(
         identifier: ControlCommandIdentifiers, callback: ControlCommandListener
     ) {
-        controlCommandListeners.getOrPut(identifier) { mutableListOf() }.add(callback)
+        controlCommandListeners.getOrPut(identifier) { CopyOnWriteArrayList() }.add(callback)
     }
 
     fun unregisterControlCommandListener(
@@ -1367,9 +1374,9 @@ class AACPManager {
         resetHeartRateConnection()
         callback?.onSensorDisconnected()
         Log.d(TAG, "Disconnected, clearing state")
-        controlCommandStatusList.clear()
-        controlCommandListeners.clear()
-        owns = false
+        // Keep controlCommandListeners: an open screen registers once and unregisters when it closes.
+        // Clearing them here left it showing old values after the AirPods reconnected.
+        controlCommandStatuses.clear()
         oldConnectedDevices = listOf()
         connectedDevices = listOf()
         audioSource = null

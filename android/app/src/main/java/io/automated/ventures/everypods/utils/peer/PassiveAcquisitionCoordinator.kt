@@ -68,7 +68,7 @@ class PassiveAcquisitionCoordinator(
     @Synchronized fun pendingCancellations(): List<Event.Cancel> = pendingCancellations.values.map { it.event }
     private fun rememberCancellation(current: Intent): Event.Cancel {
         val event = Event.Cancel(current.requestId, localInstallationId, current.requesterSessionId, current.membershipDigest)
-        val holders = current.membership.filter { it != localInstallationId.lowercase() }.toMutableSet()
+        val holders = current.askedPeers().toMutableSet()
         if (holders.isNotEmpty()) pendingCancellations[current.requestId] = PendingCancellation(event, holders)
         return event
     }
@@ -114,9 +114,28 @@ class PassiveAcquisitionCoordinator(
     private var mismatchHold: Pair<String, Long>? = null
 
     @Synchronized fun currentIntent(): Intent? = intent
+
+    /** Asked peers whose answer is too late to count. Not empty means the current round can no longer succeed. */
+    @Synchronized fun overduePeers(): Set<String> {
+        val current = intent ?: return emptySet()
+        val waited = clock.nowMs() - current.sentAtElapsedMs
+        return when {
+            current.phase == Phase.PREPARING && waited > GRANT_RECEIVE_MS -> current.askedPeers() - current.grants.keys
+            current.phase == Phase.STARTING && waited > START_ACK_MS -> current.askedPeers() - current.startAcks
+            else -> emptySet()
+        }
+    }
     @Synchronized fun currentReservation(): ParticipantReservation? = reservation
 
-    /** Creates a fresh 10-second intent only if all configured peers are synchronized v2 peers. */
+    /** The peers that must grant and acknowledge: everyone but this device and the ones it could not reach. */
+    private fun Intent.askedPeers(): Set<String> = membership.filterTo(mutableSetOf()) {
+        it != localInstallationId.lowercase() && snapshotRevisions[it] != UNREACHABLE_REVISION
+    }
+
+    /**
+     * Creates a fresh 10-second intent only if all configured peers are synchronized v2 peers. Peers in
+     * [unreachable] are not asked, but stay in the membership so a participant that can see them may object.
+     */
     @Synchronized fun begin(
         headsetId: String,
         requesterSessionId: String,
@@ -128,12 +147,16 @@ class PassiveAcquisitionCoordinator(
         localSnapshotRevision: Long,
         peers: Map<String, PeerStatus>,
         handoverIntent: HandoverIntent = HandoverIntent.PASSIVE,
+        unreachable: Set<String> = emptySet(),
     ): Event {
         val now = clock.nowMs()
         if (!lidOpen || !enabled || !localUnowned || !lastOwnerEligible) return Event.Deny("", Denial.UNKNOWN)
         val members = membership.map { it.lowercase() }.distinct().sorted()
         if (members.size < 2 || localInstallationId.lowercase() !in members) return Event.Deny("", Denial.MEMBERSHIP_MISMATCH)
-        if (peers.keys.map { it.lowercase() }.toSet() != members.toSet() - localInstallationId.lowercase()) {
+        val absent = unreachable.mapTo(mutableSetOf()) { it.lowercase() }
+        val present = peers.keys.mapTo(mutableSetOf()) { it.lowercase() }
+        if (present.isEmpty() || present.any { it in absent } ||
+            present + absent != members.toSet() - localInstallationId.lowercase()) {
             return Event.Deny("", Denial.MEMBERSHIP_MISMATCH)
         }
         if (peers.values.any { !it.ready || it.protocolVersion != 2 || it.headsetId != headsetId ||
@@ -148,7 +171,7 @@ class PassiveAcquisitionCoordinator(
             return Event.Deny("", Denial.BUSY)
         }
         val revisions = peers.values.associate { it.installationId.lowercase() to it.revision } +
-            (localInstallationId.lowercase() to localSnapshotRevision)
+            (localInstallationId.lowercase() to localSnapshotRevision) + absent.associateWith { UNREACHABLE_REVISION }
         if (revisions.values.any { it < 0 }) return Event.Deny("", Denial.STALE_SNAPSHOT)
         val membersDigest = membershipDigest(members)
         mismatchHold?.let { (digest, until) ->
@@ -181,14 +204,13 @@ class PassiveAcquisitionCoordinator(
         val current = intent ?: return emptyList()
         val now = clock.nowMs()
         if (current.requestId != requestId || current.phase != Phase.PREPARING || now > current.sentAtElapsedMs + GRANT_RECEIVE_MS ||
-            now >= current.expiresAtElapsedMs || peerId.lowercase() !in current.membership || peerId.lowercase() == localInstallationId.lowercase()) return emptyList()
+            now >= current.expiresAtElapsedMs || peerId.lowercase() !in current.askedPeers()) return emptyList()
         if (current.peerSessions[peerId.lowercase()] != grantorSessionId) return emptyList()
         val existing = current.grants[peerId.lowercase()]
         if (existing != null && existing != grantId) return emptyList()
         val grants = current.grants + (peerId.lowercase() to grantId)
         val sessions = current.grantorSessions + (peerId.lowercase() to grantorSessionId)
-        val otherPeers = current.membership.filter { it != localInstallationId.lowercase() }.toSet()
-        if (grants.keys != otherPeers) {
+        if (grants.keys != current.askedPeers()) {
             intent = current.copy(grants = grants, grantorSessions = sessions)
             return emptyList()
         }
@@ -209,8 +231,7 @@ class PassiveAcquisitionCoordinator(
             current.grantorSessions[peerId.lowercase()] != grantorSessionId) return null
         val acks = current.startAcks + peerId.lowercase()
         intent = current.copy(startAcks = acks)
-        val required = current.membership.filter { it != localInstallationId.lowercase() }.toSet()
-        if (acks != required) return null
+        if (acks != current.askedPeers()) return null
         val ready = intent!!.copy(phase = Phase.IN_PROGRESS)
         intent = ready
         changed("requester", current.requestId, Phase.IN_PROGRESS, "ready_before_command")
@@ -221,12 +242,16 @@ class PassiveAcquisitionCoordinator(
     @Synchronized fun authorizeConnect(requestId: String, generationAtCall: Long, lidOpen: Boolean,
                                        enabled: Boolean, headsetId: String, membership: Set<String>,
                                        peers: Map<String, PeerStatus>, localSnapshotRevision: Long,
-                                       issueCommand: Boolean = true): Boolean {
+                                       issueCommand: Boolean = true,
+                                       unreachable: Set<String> = emptySet()): Boolean {
         val current = intent ?: return false
         val now = clock.nowMs()
         val peerIds = peers.keys.map { it.lowercase() }.toSet()
-        val expected = current.membership.filter { it != localInstallationId.lowercase() }.toSet()
-        val peersStillSafe = peerIds == expected && peers.values.all { it.ready && it.protocolVersion == 2 &&
+        // A peer that came back since the request was sent has not been asked: start over with it.
+        val expected = current.askedPeers()
+        val absent = unreachable.map { it.lowercase() }.toSet()
+        val peersStillSafe = peerIds == expected &&
+            absent == current.membership.toSet() - expected - localInstallationId.lowercase() && peers.values.all { it.ready && it.protocolVersion == 2 &&
             it.headsetId == headsetId && it.ownership == PeerOwnership.RELEASED && it.audioUse == PeerAudioUse.IDLE } &&
             peers.all { (id, status) -> current.snapshotRevisions[id.lowercase()] == status.revision &&
                 current.peerSessions[id.lowercase()] == status.sessionId &&
@@ -310,6 +335,7 @@ class PassiveAcquisitionCoordinator(
         snapshotRevisions: Map<String, Long>? = null,
         currentSnapshotRevisions: Map<String, Long>? = null,
         requestIntent: HandoverIntent = HandoverIntent.PASSIVE,
+        idlePeers: Set<String> = emptySet(),
     ): Event {
         val now = clock.nowMs()
         val members = membership.map { it.lowercase() }
@@ -319,7 +345,7 @@ class PassiveAcquisitionCoordinator(
             members != members.distinct().sorted() || localInstallationId.lowercase() !in members ||
             requesterId.lowercase() !in members || membershipDigest(members) != membershipDigest) return Event.Deny(requestId, Denial.MEMBERSHIP_MISMATCH)
         if (snapshotRevisions != null && (currentSnapshotRevisions == null ||
-                snapshotRevisions.keys != members.toSet() || !revisionsMatchKnown(snapshotRevisions, currentSnapshotRevisions))) {
+                snapshotRevisions.keys != members.toSet() || !revisionsMatchKnown(snapshotRevisions, currentSnapshotRevisions, idlePeers))) {
             return Event.Deny(requestId, Denial.STALE_SNAPSHOT)
         }
         if (localStatus == null || !localStatus.ready || localStatus.protocolVersion != 2 || localStatus.sessionId != localSessionId ||
@@ -362,7 +388,8 @@ class PassiveAcquisitionCoordinator(
                                        localStatus: PeerStatus? = null,
                                        currentSnapshotRevisions: Map<String, Long>? = null,
                                        membership: List<String>? = null,
-                                       configuredMembership: Set<String>? = null): Event {
+                                       configuredMembership: Set<String>? = null,
+                                       idlePeers: Set<String> = emptySet()): Event {
         val current = reservation ?: return Event.Deny(requestId, Denial.EXPIRED)
         if (current.requestId != requestId || current.requesterId != requesterId ||
             current.requesterSessionId != requesterSessionId || current.grantId != grantId ||
@@ -373,7 +400,7 @@ class PassiveAcquisitionCoordinator(
             return Event.Deny(requestId, Denial.EXPIRED)
         }
         if (current.snapshotRevisions.isNotEmpty() &&
-            !revisionsMatchKnown(current.snapshotRevisions, currentSnapshotRevisions.orEmpty())) {
+            !revisionsMatchKnown(current.snapshotRevisions, currentSnapshotRevisions.orEmpty(), idlePeers)) {
             if (!duplicateStart) reservation = current.copy(phase = Phase.CANCELLED)
             return Event.Deny(requestId, Denial.STALE_SNAPSHOT)
         }
@@ -440,9 +467,20 @@ class PassiveAcquisitionCoordinator(
     companion object {
         const val INTENT_TTL_MS = 10_000L
         const val PREPARATION_TTL_MS = 5_000L
-        const val GRANT_RECEIVE_MS = 2_000L
-        const val START_ACK_MS = 3_000L
+        /**
+         * How long after REQUEST a grant still counts. Busy links took 2.0 to 3.2 s (Pixel, 23 and 24 Dec), so 2 s threw
+         * complete quorums away. Stay below [PREPARATION_TTL_MS], or START reaches a grantor after its hold ended.
+         */
+        const val GRANT_RECEIVE_MS = 4_500L
+        /** How long after REQUEST a START_ACK still counts. Stay below [INTENT_TTL_MS], so there is time to connect. */
+        const val START_ACK_MS = 8_000L
         const val MEMBERSHIP_MISMATCH_HOLD_MS = 60_000L
+        /**
+         * Stands in for the revision of a peer the requester can't reach. No real revision gets this high, so a
+         * participant that does see the peer finds a mismatch and denies, including one without this rule. It is
+         * 2^53 - 1, the largest integer every JSON reader keeps exact.
+         */
+        const val UNREACHABLE_REVISION = (1L shl 53) - 1
         fun membershipDigest(members: List<String>): String {
             val canonical = members.map { it.lowercase() }.distinct().sorted().joinToString("\n", postfix = "\n")
             return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(StandardCharsets.UTF_8))
@@ -450,7 +488,10 @@ class PassiveAcquisitionCoordinator(
         }
     }
 
-    /** Every revision this device knows must match the requester's; revisions it can't see are not checked. */
-    private fun revisionsMatchKnown(theirs: Map<String, Long>, known: Map<String, Long>): Boolean =
-        known.all { (id, revision) -> theirs[id] == revision }
+    /**
+     * Every revision this device knows must match the requester's; revisions it can't see are not checked. A peer the
+     * requester could not reach is fine when this device sees it idle.
+     */
+    private fun revisionsMatchKnown(theirs: Map<String, Long>, known: Map<String, Long>, idle: Set<String>): Boolean =
+        known.all { (id, revision) -> theirs[id] == revision || theirs[id] == UNREACHABLE_REVISION && id in idle }
 }

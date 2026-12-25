@@ -74,6 +74,10 @@ object LidAutoconnectPolicy {
     fun isFreshBleObservation(observedAtMs: Long, nowMs: Long): Boolean =
         observedAtMs > 0 && nowMs >= observedAtMs && nowMs - observedAtMs <= BLE_EVIDENCE_MAX_AGE_MS
 
+    /** A fresh advert in which the AirPods report no connected device; "Unknown" and every in-use state are not. */
+    fun advertisesNoConnection(connectionState: String, observedAtMs: Long, nowMs: Long): Boolean =
+        connectionState == "Disconnected" && isFreshBleObservation(observedAtMs, nowMs)
+
     /** Last-holder recovery may start from BLE alone, but only for fresh verified availability. */
     fun mayStartFromBleAvailability(
         observedAtMs: Long, nowMs: Long, identityVerified: Boolean, lidOpen: Boolean,

@@ -42,7 +42,6 @@
     <string name="app_listener_service_description">Listener-Dienst für EveryPods, um zu erkennen, wann die Kamera aktiv ist, um die Kamerasteuerung auf AirPods zu aktivieren.</string>
     <string name="app_listener_service_label">Kamera-Hörer</string>
     <string name="app_settings">App-Einstellungen</string>
-    <string name="app_widget_description">Sehen Sie den Batteriestatus Ihrer AirPods direkt auf Ihrem Startbildschirm!</string>
     <string name="appwidget_text">BEISPIEL</string>
     <string name="audio">Audio</string>
     <string name="auto_pause">Automatische Pause</string>
@@ -246,8 +245,6 @@
     <string name="set_identity_resolving_key_description">Legen Sie den IRK-Wert manuell fest, der zum Auflösen von zufälligen BLE-Adressen verwendet wird</string>
     <string name="settings">Einstellungen</string>
     <string name="shake_your_head_or_nod">Schütteln Sie den Kopf oder nicken Sie!</string>
-    <string name="show_phone_battery_in_widget">Telefonakku im Widget anzeigen</string>
-    <string name="show_phone_battery_in_widget_description">Zeigen Sie den Akkuladestand Ihres Telefons im Widget neben dem AirPods-Akku an</string>
     <string name="sleep_detection">Unterbrechen Sie die Medien beim Einschlafen</string>
     <string name="slower">Langsamer</string>
     <string name="slowest">Am langsamsten</string>
@@ -315,7 +312,6 @@
     <string name="ui_auto_anc_profiles">Auto-ANC-Profile</string>
     <string name="ui_automatic_detection_stays_on_c">Die automatische Erkennung bleibt aktiviert. Wählen Sie eine konsistente installierte Stimme für Spanisch und Englisch oder behalten Sie die Standardeinstellung von Android bei.</string>
     <string name="ui_automation">Automatisierung</string>
-    <string name="ui_battery_in_widget">Batterie im Widget</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Bluetooth-Steuerung</string>
     <string name="ui_call_controls">Anrufsteuerung</string>
@@ -447,7 +443,7 @@
     <string name="ui_stopwatch_elapsed_time_cue">Hinweis zur verstrichenen Zeit der Stoppuhr</string>
     <string name="ui_suppress_announcements_unless">Unterdrücken Sie Ansagen, es sei denn, mindestens ein AirPod wird in Ihrem Ohr erkannt.</string>
     <string name="ui_suppress_during_quiet_hours">In ruhigen Stunden unterdrücken</string>
-    <string name="ui_switch_noise_control_mode_auto">Schalten Sie den Lärmschutzmodus je nach Tageszeit automatisch um. Das erste passende Profil gewinnt; Check-in-Deklarationsreihenfolge.</string>
+    <string name="ui_switch_noise_control_mode_auto">Schaltet den Geräuschkontrollmodus automatisch nach Tageszeit um. Überschneiden sich Profile, gilt das mit der frühesten Startzeit.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Stummschaltungsstatus mit Teams/Viber synchronisieren; kündigen Sie Benachrichtigungen laut an</string>
     <string name="ui_system_tts">System-TTS</string>
     <string name="ui_system_voices">Systemstimmen</string>
@@ -476,7 +472,6 @@
     <string name="volume_control_description">Passen Sie die Lautstärke an, indem Sie auf dem Sensor am Stiel des AirPods Pro nach oben oder unten wischen.</string>
     <string name="volume_swipe_speed">Lautstärke-Wischgeschwindigkeit</string>
     <string name="volume_swipe_speed_description">Um unbeabsichtigte Lautstärkeanpassungen zu verhindern, wählen Sie die bevorzugte Wartezeit zwischen den Wischbewegungen aus.</string>
-    <string name="widget">Widget</string>
     <string name="workspace_use">Nutzung des Arbeitsbereichs</string>
     <string name="workspace_use_description">EN 352 Protection begrenzt den maximalen Medienpegel auf 82 dBA und erfüllt die geltenden Anforderungen der EN 352-Norm für persönlichen Gehörschutz.</string>
     <string name="yes">Ja</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Gerätename</string>
     <string name="ui_version_info">Versionsinfo</string>
     <string name="ui_troubleshooting">Hilfe</string>
-    <string name="phone">Telefon</string>
     <string name="ui_close">Schließen</string>
     <string name="support_no_email_app">Keine E-Mail-App gefunden.</string>
     <string name="viewmodel_minimum_modes">Mindestens 2 Modi müssen ausgewählt sein.</string>
@@ -558,7 +552,7 @@
     <string name="toast_call_ended">Anruf beendet</string>
     <string name="toast_call_declined">Anruf abgelehnt</string>
     <string name="toast_socket_connection_error">Socket-Verbindung fehlgeschlagen: %1$s</string>
-<string name="hrm_title">Herzfrequenz · Experimentell</string>
+<string name="hrm_title">Herzfrequenz</string>
 
 <string name="hrm_stopped">Gestoppt</string>
 
@@ -597,7 +591,7 @@
 <string name="hrm_hint">Setze deine AirPods Pro 3 ein und tippe auf Starten. Beim Verlassen dieses Bildschirms wird die Messung gestoppt.</string>
 
 
-<string name="hrm_share_title">Herzfrequenz teilen · Experimentell</string>
+<string name="hrm_share_title">Herzfrequenz teilen</string>
 
 <string name="hrm_share_start">Mit Wahoo teilen</string>
 
@@ -610,7 +604,7 @@
 <string name="hrm_share_counts">Empfänger: %1$d · Abonniert: %2$d · Gesendet: %3$d</string>
 <string name="hrm_wahoo_broadcast_count">Übertragungsbefehle: %1$d · Empfang durch Wahoo unbestätigt</string>
 
-<string name="hrm_share_explanation">Teilt echte Messwerte über WLAN mit kompatiblen Apps. Andere Geräte in diesem WLAN können sich während der Freigabe ebenfalls verbinden. Die Wahoo-Kompatibilität ist experimentell.</string>
+<string name="hrm_share_explanation">Teilt echte Messwerte über WLAN mit kompatiblen Apps. Andere Geräte in diesem WLAN können sich während der Freigabe ebenfalls verbinden.</string>
 
 <string name="hrm_share_hint">Die Freigabe läuft beim Verlassen dieser Seite weiter. Hier oder über die Benachrichtigung beenden.</string>
 
@@ -631,7 +625,7 @@
     <string name="hrs_share">Herzfrequenz teilen</string>
     <string name="hrs_tickr">Wahoo auf diesem Telefon · TICKR</string>
     <string name="hrs_bluetooth">Bluetooth-Sensor · Anderes Gerät</string>
-    <string name="hrs_tickr_hint">Experimentelle Wahoo-Integration. Wird als TICKR angezeigt. Beim Stoppen wird null gesendet und der Sensor bleibt gespeichert.</string>
+    <string name="hrs_tickr_hint">Funktioniert mit der Wahoo-App. Wird als TICKR angezeigt. Beim Stoppen wird null gesendet und der Sensor bleibt gespeichert.</string>
     <string name="hrs_bluetooth_hint">Für einen Empfänger auf einem anderen Gerät. Suche nach dem Bluetooth-Namen dieses Telefons. Geräte in der Nähe können sich während der Freigabe verbinden.</string>
     <string name="hrs_start_sharing">Freigabe starten</string>
     <string name="hrs_start_monitoring">Starten</string>
@@ -741,7 +735,6 @@
     <string name="design_automatic_connection">Automatische Verbindung</string>
     <string name="design_smart_tools">Werkzeuge</string>
     <string name="design_battery_alerts">Akkuwarnungen</string>
-    <string name="design_widget">Widget</string>
     <string name="design_background_activity">Hintergrundaktivität</string>
     <string name="design_listening_controls">Hörsteuerung</string>
     <string name="design_diagnostics">Erweitert und Diagnose</string>

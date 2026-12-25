@@ -3,6 +3,14 @@
 Dates are when each version was prepared. Google Play may offer an Android
 version a few days later.
 
+## Not released yet · Android
+
+- New: the listening mode can change by time of day, in **Controls → ANC profiles**.
+- Heart rate sharing with Wahoo is no longer marked experimental.
+- Removed the battery widget. The listening mode widget stays.
+- Head gestures are no longer offered for AirPods 3, which don't support them.
+- Fixed an open screen showing the old listening mode after the AirPods reconnect.
+
 ## 1.2.1 · 23 December 2026 · Android
 
 - Fixed a crash when a connection pop-up appeared on Android 13.

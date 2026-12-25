@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_description">Τα AirPods σας, σε όλες τις συσκευές σας.</string>
-    <string name="app_widget_description">Δείτε την μπαταρία των AirPods απευθείας στην αρχική οθόνη!</string>
     <string name="accessibility">Προσβασιμότητα</string>
     <string name="tone_volume">Ένταση ηχητικών εφέ</string>
     <string name="tone_volume_description">Ρυθμίστε την ένταση των ηχητικών εφέ που αναπαράγουν τα AirPods.</string>
@@ -145,9 +144,6 @@
     <string name="slowest">Πολύ αργά</string>
     <string name="longer">Μεγαλύτερη</string>
     <string name="longest">Πολύ μεγάλη</string>
-    <string name="widget">Γραφικό στοιχείο</string>
-    <string name="show_phone_battery_in_widget">Μπαταρία τηλεφώνου στο γραφικό στοιχείο</string>
-    <string name="show_phone_battery_in_widget_description">Εμφάνιση της μπαταρίας του τηλεφώνου δίπλα στην μπαταρία των AirPods στο γραφικό στοιχείο</string>
     <string name="popup_animations">Αναδυόμενα παράθυρα</string>
     <string name="show_bottom_sheet_popup">Αναδυόμενο παράθυρο στο κάτω μέρος</string>
     <string name="show_bottom_sheet_popup_description">Εμφάνιση των επιπέδων μπαταρίας στο κάτω μέρος της οθόνης όταν ανοίγετε τη θήκη.</string>
@@ -403,7 +399,6 @@
     <string name="ui_audio_settings">Ρυθμίσεις ήχου</string>
     <string name="ui_auto_anc_profiles">Αυτόματα προφίλ ακύρωσης θορύβου</string>
     <string name="ui_automation">Αυτοματισμοί</string>
-    <string name="ui_battery_in_widget">Μπαταρία στο γραφικό στοιχείο</string>
     <string name="ui_bluetooth">Bluetooth</string>
     <string name="ui_bluetooth_control">Έλεγχος Bluetooth</string>
     <string name="ui_call_controls">Χειριστήρια κλήσεων</string>
@@ -471,7 +466,7 @@
     <string name="ui_start_952f3">Έναρξη</string>
     <string name="ui_suppress_announcements_unless">Δεν εκφωνούνται ειδοποιήσεις αν δεν ανιχνεύεται τουλάχιστον ένα AirPod στο αυτί.</string>
     <string name="ui_suppress_during_quiet_hours">Σίγαση κατά τις ώρες σίγασης</string>
-    <string name="ui_switch_noise_control_mode_auto">Αλλάζει αυτόματα τη λειτουργία ελέγχου θορύβου ανάλογα με την ώρα. Εφαρμόζεται το πρώτο προφίλ που ταιριάζει, με τη σειρά της λίστας.</string>
+    <string name="ui_switch_noise_control_mode_auto">Αλλάζει αυτόματα τη λειτουργία ελέγχου θορύβου ανάλογα με την ώρα. Αν τα προφίλ επικαλύπτονται, εφαρμόζεται αυτό με την πιο πρώιμη ώρα έναρξης.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Συγχρονισμός σίγασης με Teams/Viber και εκφώνηση ειδοποιήσεων</string>
     <string name="ui_system_tts">Σύνθεση ομιλίας συστήματος</string>
     <string name="ui_timer_announcements">Εκφωνήσεις χρονομέτρου</string>
@@ -521,7 +516,6 @@
     <string name="ui_device_name">Όνομα συσκευής</string>
     <string name="ui_version_info">Πληροφορίες έκδοσης</string>
     <string name="ui_troubleshooting">Βοήθεια</string>
-    <string name="phone">Τηλέφωνο</string>
     <string name="ui_close">Κλείσιμο</string>
     <string name="support_no_email_app">Δεν βρέθηκε εφαρμογή email.</string>
     <string name="viewmodel_minimum_modes">Πρέπει να επιλεγούν τουλάχιστον 2 λειτουργίες.</string>
@@ -561,7 +555,7 @@
     <string name="gym_long_press_same_as_controls">Όπως στα χειριστήρια: %1$s</string>
     <string name="gym_long_press_overrides_controls_hint">Η λειτουργία γυμναστικής αλλάζει το παρατεταμένο πάτημα αυτού του ακουστικού</string>
     <string name="gym_long_press_open_gym_press_actions">Επεξεργασία στα πατήματα γυμναστικής ›</string>
-    <string name="hrm_title">Καρδιακοί παλμοί · Πειραματικό</string>
+    <string name="hrm_title">Καρδιακοί παλμοί</string>
     <string name="hrm_stopped">Σε διακοπή</string>
     <string name="hrm_waiting">Αναμονή μέτρησης…</string>
     <string name="hrm_live">Μέτρηση σε εξέλιξη</string>
@@ -580,14 +574,14 @@
     <string name="hrm_lost">Η παρακολούθηση καρδιακών παλμών έχασε τη σύνδεση. Επανασυνδέστε τα AirPods αν χρειάζεται και ξεκινήστε ξανά την παρακολούθηση.</string>
     <string name="hrm_device_changed">Τα συνδεδεμένα AirPods άλλαξαν. Πατήστε Έναρξη για νέα συνεδρία.</string>
     <string name="hrm_hint">Φορέστε τα AirPods Pro 3 και πατήστε Έναρξη. Η παρακολούθηση σταματά όταν φύγετε από αυτή την οθόνη.</string>
-    <string name="hrm_share_title">Κοινοποίηση καρδιακών παλμών · Πειραματικό</string>
+    <string name="hrm_share_title">Κοινοποίηση καρδιακών παλμών</string>
     <string name="hrm_share_start">Έναρξη κοινοποίησης στο Wahoo</string>
     <string name="hrm_share_stop">Διακοπή κοινοποίησης</string>
     <string name="hrm_share_advertised">Ορατό ως %1$s</string>
     <string name="hrm_share_preparing">Προετοιμασία %1$s…</string>
     <string name="hrm_share_counts">Δέκτες: %1$d · Με εγγραφή: %2$d · Απεσταλμένα: %3$d</string>
     <string name="hrm_wahoo_broadcast_count">Εντολές εκπομπής: %1$d · η λήψη από το Wahoo δεν επιβεβαιώνεται</string>
-    <string name="hrm_share_explanation">Χρησιμοποιεί Wi-Fi για κοινοποίηση πραγματικών μετρήσεων σε συμβατές εφαρμογές. Άλλες συσκευές στο ίδιο Wi-Fi μπορούν επίσης να συνδεθούν όσο είναι ενεργή η κοινοποίηση. Η συμβατότητα με το Wahoo είναι πειραματική.</string>
+    <string name="hrm_share_explanation">Χρησιμοποιεί Wi-Fi για κοινοποίηση πραγματικών μετρήσεων σε συμβατές εφαρμογές. Άλλες συσκευές στο ίδιο Wi-Fi μπορούν επίσης να συνδεθούν όσο είναι ενεργή η κοινοποίηση.</string>
     <string name="hrm_share_hint">Η κοινοποίηση συνεχίζεται όταν φύγετε από αυτή την οθόνη. Διακόψτε την εδώ ή από την ειδοποίηση.</string>
     <string name="hrm_share_notification">Κοινοποίηση καρδιακών παλμών από τα AirPods. Πατήστε Διακοπή για λήξη της συνεδρίας.</string>
     <string name="hrm_share_wifi">Συνδεθείτε σε Wi-Fi πριν ξεκινήσετε την κοινοποίηση.</string>
@@ -603,7 +597,7 @@
     <string name="hrs_share">Κοινοποίηση καρδιακών παλμών</string>
     <string name="hrs_tickr">Wahoo σε αυτό το τηλέφωνο · TICKR</string>
     <string name="hrs_bluetooth">Αισθητήρας Bluetooth · Άλλη συσκευή</string>
-    <string name="hrs_tickr_hint">Πειραματική σύνδεση με το Wahoo. Εμφανίζεται ως TICKR. Με τη διακοπή αποστέλλεται μηδέν και ο αισθητήρας παραμένει αποθηκευμένος.</string>
+    <string name="hrs_tickr_hint">Λειτουργεί με την εφαρμογή Wahoo. Εμφανίζεται ως TICKR. Με τη διακοπή αποστέλλεται μηδέν και ο αισθητήρας παραμένει αποθηκευμένος.</string>
     <string name="hrs_bluetooth_hint">Για δέκτη σε άλλη συσκευή. Αναζητήστε το όνομα Bluetooth αυτού του τηλεφώνου. Οι κοντινές συσκευές μπορούν να συνδεθούν όσο είναι ενεργή η κοινοποίηση.</string>
     <string name="hrs_start_sharing">Έναρξη κοινοποίησης</string>
     <string name="hrs_start_monitoring">Έναρξη</string>
@@ -705,7 +699,6 @@
     <string name="design_automatic_connection">Αυτόματη σύνδεση</string>
     <string name="design_smart_tools">Εργαλεία</string>
     <string name="design_battery_alerts">Ειδοποιήσεις μπαταρίας</string>
-    <string name="design_widget">Γραφικό στοιχείο</string>
     <string name="design_background_activity">Δραστηριότητα στο παρασκήνιο</string>
     <string name="design_listening_controls">Χειριστήρια ακρόασης</string>
     <string name="design_diagnostics">Για προχωρημένους και διαγνωστικά</string>

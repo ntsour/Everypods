@@ -19,7 +19,6 @@
 package io.automated.ventures.everypods.utils
 
 import android.content.Context
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -34,10 +33,9 @@ import java.util.Calendar
  * Storage: SharedPreferences string set under [KEY]; one rule per entry,
  * pipe-delimited (see [AncProfile.serialize]).
  *
- * Engine: a recurring 60s tick re-evaluates the active profile and applies
- * its ANC mode if it changed since last apply. Apply uses the existing
- * SET_ANC_MODE broadcast, so it goes through the same code path as Quick
- * Settings / stem cycle.
+ * Engine: while the service runs, a 60s tick and every AirPods connection
+ * re-evaluate the active profile. [AncProfileGate] decides whether its mode
+ * has to be sent, and the service sends it ([Host]).
  */
 object AncProfilesManager {
 
@@ -45,10 +43,12 @@ object AncProfilesManager {
     private const val KEY = "anc_profiles_set"
     private const val KEY_ENABLED = "anc_profiles_enabled"
     private const val TICK_MS = 60_000L
+    private const val CONNECT_SETTLE_MS = 2_000L
 
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var ticker: Runnable? = null
-    @Volatile private var lastAppliedAncOrdinal: Int = -1
+    private val gate = AncProfileGate()
+    private var host: Host? = null
     private val listeners = mutableListOf<() -> Unit>()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -91,7 +91,34 @@ object AncProfilesManager {
         return loadAll(ctx).firstOrNull { it.matches(mins) }
     }
 
-    fun startWatcher(ctx: Context) {
+    /** The running service: the only place that knows the connection and can send a mode. */
+    interface Host {
+        /** Generation of the current AirPods control connection, or null when there is none. */
+        fun connectionGeneration(): Long?
+        /** Sends [mode]; false when this model doesn't support it or the command wasn't sent. */
+        fun sendMode(mode: NoiseControlMode): Boolean
+    }
+
+    /** Called on the main thread when the service starts, so the schedule survives app and phone restarts. */
+    fun attach(ctx: Context, newHost: Host) {
+        host = newHost
+        gate.reset()
+        if (isEnabled(ctx)) startWatcher(ctx)
+    }
+
+    fun detach(oldHost: Host) {
+        if (host !== oldHost) return
+        host = null
+        stopWatcher()
+    }
+
+    /** The AirPods connected or disconnected. The delay lets them report their own mode first. */
+    fun onConnectionChanged(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        handler.postDelayed({ if (isEnabled(appCtx)) evaluateAndApply(appCtx) }, CONNECT_SETTLE_MS)
+    }
+
+    private fun startWatcher(ctx: Context) {
         if (ticker != null) return
         val appCtx = ctx.applicationContext
         val task = object : Runnable {
@@ -110,34 +137,18 @@ object AncProfilesManager {
         Log.d(TAG, "Watcher started")
     }
 
-    fun stopWatcher() {
+    private fun stopWatcher() {
         ticker?.let { handler.removeCallbacks(it) }
         ticker = null
-        lastAppliedAncOrdinal = -1
+        gate.reset()
         Log.d(TAG, "Watcher stopped")
     }
 
     private fun evaluateAndApply(ctx: Context) {
-        val match = currentMatch(ctx)
-        if (match == null) {
-            Log.d(TAG, "No matching profile right now")
-            return
+        val target = host ?: return
+        gate.update(currentMatch(ctx), target.connectionGeneration()) { mode ->
+            target.sendMode(mode).also { Log.d(TAG, "Applying $mode: sent=$it") }
         }
-        val ord = match.ancMode.ordinal
-        if (ord == lastAppliedAncOrdinal) return  // no change
-        Log.d(TAG, "Applying profile '${match.name}' → ${match.ancMode}")
-        applyAncMode(ctx, match.ancMode)
-        lastAppliedAncOrdinal = ord
-    }
-
-    fun applyAncMode(ctx: Context, mode: NoiseControlMode) {
-        // SET_ANC_MODE expects "mode" extra in 1..4. Enum ordinals: OFF=0, NC=1,
-        // TRANSPARENCY=2, ADAPTIVE=3 → wire value = ordinal + 1.
-        ctx.applicationContext.sendBroadcast(
-            Intent("io.automated.ventures.everypods.SET_ANC_MODE")
-                .setPackage(ctx.packageName)
-                .putExtra("mode", mode.ordinal + 1)
-        )
     }
 
     fun addListener(l: () -> Unit) { listeners.add(l) }

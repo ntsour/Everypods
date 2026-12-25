@@ -27,7 +27,6 @@ class SettingsNavigationTest {
             "conversation_awareness" to "category/audio?anchor=conversation_awareness",
             "adaptive_strength" to "category/audio?anchor=adaptive_audio",
             "microphone_settings" to "category/audio?anchor=microphone",
-            "phone_battery" to "category/appsettings?anchor=phone_battery",
             "connection_settings" to "category/connection",
             "paired_devices" to "category/connection?anchor=connections",
             "sleep_timer" to "category/smart?anchor=sleep_timer",
@@ -38,7 +37,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun complex_tools_keep_their_dedicated_destinations() {
-        listOf("notification_announcements?target=quiet_hours", "gym_timer", "head_tracking", "proximity_finder", "equalizer_screen").forEach {
+        listOf("notification_announcements?target=quiet_hours", "gym_timer", "head_tracking", "proximity_finder", "equalizer_screen", "anc_profiles").forEach {
             assertEquals(it, canonicalSettingsRoute(it))
         }
     }

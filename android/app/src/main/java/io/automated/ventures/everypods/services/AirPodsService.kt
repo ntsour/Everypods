@@ -24,6 +24,7 @@ import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
 import io.automated.ventures.everypods.utils.CallMuteResync
 import io.automated.ventures.everypods.utils.CallMuteToggle
+import io.automated.ventures.everypods.utils.concurrentCopy
 import io.automated.ventures.everypods.utils.peer.PeerAudioUse
 import io.automated.ventures.everypods.utils.peer.GrantDecision
 import io.automated.ventures.everypods.utils.peer.HandoverGrantPolicy
@@ -74,7 +75,6 @@ import android.graphics.Color
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
 import android.net.Uri
-import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -155,7 +155,6 @@ import io.automated.ventures.everypods.presentation.overlays.PopupWindow
 import io.automated.ventures.everypods.utils.PopupEvent
 import io.automated.ventures.everypods.utils.PopupPolicy
 import io.automated.ventures.everypods.utils.PopupSurface
-import io.automated.ventures.everypods.presentation.widgets.BatteryWidget
 import io.automated.ventures.everypods.presentation.widgets.NoiseControlWidget
 import io.automated.ventures.everypods.utils.GestureDetector
 import io.automated.ventures.everypods.utils.HeadTracking
@@ -913,6 +912,19 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             io.automated.ventures.everypods.automation.Event.Reconcile)
     }
 
+    private val ancProfilesHost = object : io.automated.ventures.everypods.utils.AncProfilesManager.Host {
+        override fun connectionGeneration(): Long? =
+            if (::aacpManager.isInitialized && isConnected()) BluetoothConnectionManager.connectionGeneration() else null
+
+        override fun sendMode(mode: NoiseControlMode): Boolean {
+            val capabilities = airpodsInstance?.model?.capabilities ?: return false
+            if (Capability.LISTENING_MODE !in capabilities) return false
+            if (mode == NoiseControlMode.ADAPTIVE && Capability.ADAPTIVE_AUDIO !in capabilities) return false
+            return aacpManager.sendControlCommand(
+                AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value, mode.ordinal + 1)
+        }
+    }
+
     private val gymAutomationHost = object : io.automated.ventures.everypods.automation.GymAutomationHost {
         override fun airPodsReady() = isConnected() && io.automated.ventures.everypods.utils.isAacpCapable()
         override fun heartRateReady() = gymHeartRateReady()
@@ -1076,7 +1088,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         var deviceName: String = "AirPods",
         var earDetectionEnabled: Boolean = true,
         var conversationalAwarenessPauseMusic: Boolean = false,
-        var showPhoneBatteryInWidget: Boolean = true,
         var relativeConversationalAwarenessVolume: Boolean = true,
         // Master switch — when false, all head gesture features are disabled.
         var headGesturesEnabled: Boolean = false,
@@ -1731,9 +1742,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         Handler(Looper.getMainLooper()).post {
             gymAutomationAttached = true
             io.automated.ventures.everypods.automation.GymAutomationCoordinator.attach(this, gymAutomationHost)
+            io.automated.ventures.everypods.utils.AncProfilesManager.attach(this, ancProfilesHost)
             hrSharingScope.launch {
                 io.automated.ventures.everypods.bluetooth.BluetoothConnectionManager.state.collect {
                     reconcileGymHeartRateReadiness()
+                    io.automated.ventures.everypods.utils.AncProfilesManager.onConnectionChanged(this@AirPodsService)
                 }
             }
         }
@@ -1798,7 +1811,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         CallNotifListener.onCallStateChanged = { ringing, active ->
             setupStemActions()
-            if (!ringing && !active) handleIncomingCallOnceConnected = false
+            if (!ringing && !active) {
+                handleIncomingCallOnceConnected = false
+                releaseOwnMicMuteAfterCall()
+            }
             onVoipSignalsChanged()
             // The one controller owns incoming, active, announcement and ordinary contexts.
             reconcileHeadGestures()
@@ -1818,7 +1834,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         ServiceManager.setService(this)
-        // Experiment: keep Automatic Connection firmware pref OFF (easy revert in ViewModel flag).
+        // Experiment: keep Automatic Connection firmware pref OFF (easy revert: AutomaticConnection.FORCE_OFF).
         sharedPreferences.edit {
             putBoolean("automatic_connection_ctrl_cmd", false)
         }
@@ -1859,9 +1875,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     "automatic_ear_detection", true
                 )
                 if (!contains("long_press_nc")) putBoolean("long_press_nc", true)
-                if (!contains("show_phone_battery_in_widget")) putBoolean(
-                    "show_phone_battery_in_widget", true
-                )
                 if (!contains("single_anc")) putBoolean("single_anc", true)
                 if (!contains("long_press_transparency")) putBoolean(
                     "long_press_transparency", true
@@ -1954,7 +1967,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         val currentMode = ancNotification.status
                         val configByte = sharedPreferences.getInt("long_press_byte", 0b0111)
                         val allowOffModeValue =
-                            aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
+                            aacpManager.getControlCommandStatus(AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION)
                         val allowOffMode =
                             allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() || sharedPreferences.getBoolean("off_listening_mode", true)
                         val nextMode = getNextMode(currentMode = currentMode, configByte = configByte, allowOffMode)
@@ -2076,6 +2089,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         onVoipSignalsChanged()
                         reconcileHeadGestures()
                         stopMutedReminder()
+                        releaseOwnMicMuteAfterCall()
                         setupStemActions()
                         reconcileHeadGestures()
                     }
@@ -2107,6 +2121,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     Log.d(TAG, "VoIP call ended (audio mode changed to $mode)")
                     reconcileHeadGestures()
                     stopMutedReminder()
+                    releaseOwnMicMuteAfterCall()
                     setupStemActions()
                     if (CallNotifListener.isVoipNotifRinging) handleIncomingCall()
                 }
@@ -2140,19 +2155,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }
 
-        if (config.showPhoneBatteryInWidget) {
-            widgetMobileBatteryEnabled = true
-            val batteryChangedIntentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(BatteryChangedIntentReceiver, batteryChangedIntentFilter, RECEIVER_EXPORTED)
-                registerReceiver(BatteryChangedIntentReceiver, IntentFilter(AirPodsNotifications.DISCONNECT_RECEIVERS), RECEIVER_NOT_EXPORTED)
-            } else {
-                batteryChangedIntentFilter.addAction(AirPodsNotifications.DISCONNECT_RECEIVERS)
-                @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(
-                    BatteryChangedIntentReceiver, batteryChangedIntentFilter
-                )
-            }
-        }
         val serviceIntentFilter = IntentFilter().apply {
             addAction("android.bluetooth.device.action.ACL_CONNECTED")
             addAction("android.bluetooth.device.action.ACL_DISCONNECTED")
@@ -2218,6 +2220,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         return
                     }
                     device = null
+                    sharedPreferences.edit { putBoolean("connection_successful", false) }
                     updateNotificationContent(false)
                     // Clear only the connection whose generation was captured when the
                     // disconnect source observed it; a queued old event cannot close a new socket.
@@ -3237,6 +3240,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private val muteToggleSeq = java.util.concurrent.atomic.AtomicLong()
     private val RESYNC_CHECK_MS = 1500L
+    private val MIC_MUTE_RELEASE_CHECK_MS = 500L
+    private val MIC_MUTE_RELEASE_CHECKS = 20
     private val RESYNC_MAX_ATTEMPTS = 2
 
     // Teams sometimes settles its mute UI on the opposite state, or ignores our
@@ -3301,6 +3306,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // Hardware-level system mic mute. Cuts mic input at the audio HAL so the
         // other party hears silence even if the VoIP app's own UI shows "unmuted".
         // (Teams maintains its own UI state but the actual audio is silenced.)
+        ownMicMute.onSet(nowMuted, alreadyMuted = audioManager.isMicrophoneMute)
         audioManager.setMicrophoneMute(nowMuted)
         val actualAfter = audioManager.isMicrophoneMute
         Log.d(TAG, "toggleMicMute: setMicrophoneMute($nowMuted) -> isMicrophoneMute=$actualAfter (was=$wasMuted)")
@@ -3345,11 +3351,41 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Log.d(TAG, "applyMuteStateFromAppNotif: OS already in sync ($muted), skipping")
             return
         }
+        ownMicMute.onSet(muted, alreadyMuted = !muted)
         audioManager.setMicrophoneMute(muted)
         Log.d(TAG, "applyMuteStateFromAppNotif: OS mic muted=$muted (synced from in-app button)")
         initGestureDetector()
         gestureAudio.playConfirmation(!muted)
         if (muted) startMutedReminder() else stopMutedReminder()
+    }
+
+    private val ownMicMute = io.automated.ventures.everypods.utils.OwnMicMute()
+    private var micMuteReleaseJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Unmutes the microphone after a call that EveryPods muted. The call signals (audio mode, Telecom, the
+     * app's notification) end at different times, so this waits until none of them shows a call. If one
+     * lingers past the last check, its own end calls this again.
+     */
+    private fun releaseOwnMicMuteAfterCall() {
+        if (!ownMicMute.isOwned()) return
+        micMuteReleaseJob?.cancel()
+        micMuteReleaseJob = CoroutineScope(Dispatchers.Default).launch {
+            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+            repeat(MIC_MUTE_RELEASE_CHECKS) {
+                delay(MIC_MUTE_RELEASE_CHECK_MS)
+                when (ownMicMute.onCallEnded(isInAnyCall(), audioManager.isMicrophoneMute)) {
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.WAIT -> Unit
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.NOTHING -> return@launch
+                    io.automated.ventures.everypods.utils.OwnMicMute.Decision.UNMUTE -> {
+                        audioManager.setMicrophoneMute(false)
+                        Log.d(TAG, "Call ended muted: microphone unmuted -> isMicrophoneMute=${audioManager.isMicrophoneMute}")
+                        return@launch
+                    }
+                }
+            }
+            Log.d(TAG, "Call ended muted: a call still shows, microphone left muted")
+        }
     }
 
     private val wearReportBaseline = io.automated.ventures.everypods.utils.WearReportBaseline()
@@ -3538,9 +3574,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             earDetectionEnabled = sharedPreferences.getBoolean("automatic_ear_detection", true),
             conversationalAwarenessPauseMusic = sharedPreferences.getBoolean(
                 "conversational_awareness_pause_music", false
-            ),
-            showPhoneBatteryInWidget = sharedPreferences.getBoolean(
-                "show_phone_battery_in_widget", true
             ),
             relativeConversationalAwarenessVolume = sharedPreferences.getBoolean(
                 "relative_conversational_awareness_volume", true
@@ -3803,12 +3836,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
             "conversational_awareness_pause_music" -> config.conversationalAwarenessPauseMusic =
                 preferences.getBoolean(key, false)
-
-            "show_phone_battery_in_widget" -> {
-                config.showPhoneBatteryInWidget = preferences.getBoolean(key, true)
-                widgetMobileBatteryEnabled = config.showPhoneBatteryInWidget
-                updateBattery()
-            }
 
             "relative_conversational_awareness_volume" -> config.relativeConversationalAwarenessVolume =
                 preferences.getBoolean(key, true)
@@ -4079,7 +4106,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         // A peer in a connected call keeps the AirPods.
         if (CrossDevice.peerAudioActive) {
-            skipTakeoverForComputerCall(CrossDevice.holders.toSet(), "call", "$stage, peer reports a call")
+            skipTakeoverForComputerCall(CrossDevice.holders.concurrentCopy().toSet(), "call", "$stage, peer reports a call")
         } else {
             takeOver("call")
         }
@@ -4250,21 +4277,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     var device: BluetoothDevice? = null
 
     private lateinit var earReceiver: BroadcastReceiver
-    var widgetMobileBatteryEnabled = false
-
-    object BatteryChangedIntentReceiver : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent) {
-            if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
-                ServiceManager.getService()?.updateBattery()
-            } else if (intent.action == AirPodsNotifications.DISCONNECT_RECEIVERS) {
-                try {
-                    context?.unregisterReceiver(this)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        }
-    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     fun startForegroundNotification() {
@@ -4395,7 +4407,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         } else {
             requestStatusNotification(null)
         }
-        updateBatteryWidget()
         updateNoiseControlWidget()
     }
 
@@ -4696,7 +4707,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             if (memory == null || ble.atElapsedMs > memory.atElapsedMs) inCaseMemory = ble
         }
         return io.automated.ventures.everypods.utils.peer.EarStateResolver.resolve(
-            aacp, ble, peers, CrossDevice.holders.toList(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS,
+            aacp, ble, peers, CrossDevice.holders.concurrentCopy(), now, EAR_DATA_FRESHNESS_MS, PEER_BATTERY_FRESH_MS,
             inCaseMemory)
     }
 
@@ -4903,96 +4914,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
-    fun updateBatteryWidget() {
-        val appWidgetManager = AppWidgetManager.getInstance(this)
-        val componentName = ComponentName(this, BatteryWidget::class.java)
-        val widgetIds = appWidgetManager.getAppWidgetIds(componentName)
-
-        val remoteViews = RemoteViews(packageName, R.layout.battery_widget).also { it ->
-            val reconnectIntent = PendingIntent.getService(
-                this,
-                0,
-                Intent(this, AirPodsService::class.java)
-                    .setPackage(packageName)
-                    .setAction(ACTION_WIDGET_RECONNECT),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            it.setOnClickPendingIntent(R.id.battery_widget, reconnectIntent)
-
-            val leftBattery =
-                batteryNotification.getBattery().find { it.component == BatteryComponent.LEFT }
-            val rightBattery =
-                batteryNotification.getBattery().find { it.component == BatteryComponent.RIGHT }
-            val caseBattery =
-                batteryNotification.getBattery().find { it.component == BatteryComponent.CASE }
-
-            it.setTextViewText(R.id.left_battery_widget, leftBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.left_battery_progress, 100, leftBattery?.level ?: 0, false
-            )
-            it.setViewVisibility(
-                R.id.left_charging_icon,
-                if (leftBattery?.status == BatteryStatus.CHARGING || leftBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
-            )
-
-            it.setTextViewText(R.id.right_battery_widget, rightBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.right_battery_progress, 100, rightBattery?.level ?: 0, false
-            )
-            it.setViewVisibility(
-                R.id.right_charging_icon,
-                if (rightBattery?.status == BatteryStatus.CHARGING || rightBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
-            )
-
-            it.setViewVisibility(
-                R.id.case_battery_widget_container,
-                if (caseBattery == null) View.GONE else View.VISIBLE
-            )
-            it.setTextViewText(R.id.case_battery_widget, caseBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.case_battery_progress, 100, caseBattery?.level ?: 0, false
-            )
-            it.setViewVisibility(
-                R.id.case_charging_icon,
-                if (caseBattery?.status == BatteryStatus.CHARGING || caseBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
-            )
-
-            it.setViewVisibility(
-                R.id.phone_battery_widget_container,
-                if (widgetMobileBatteryEnabled) View.VISIBLE else View.GONE
-            )
-            if (widgetMobileBatteryEnabled) {
-                val batteryManager = getSystemService(BatteryManager::class.java)
-                val batteryLevel =
-                    batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                val charging =
-                    batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) == BatteryManager.BATTERY_STATUS_CHARGING
-                it.setTextViewText(
-                    R.id.phone_battery_widget, "$batteryLevel%"
-                )
-                it.setViewVisibility(
-                    R.id.phone_charging_icon, if (charging) View.VISIBLE else View.GONE
-                )
-                it.setProgressBar(
-                    R.id.phone_battery_progress, 100, batteryLevel, false
-                )
-            }
-        }
-        appWidgetManager.updateAppWidget(widgetIds, remoteViews)
-    }
-
     @SuppressLint("MissingPermission")
     @OptIn(ExperimentalMaterial3Api::class)
     fun updateBattery() {
         setBatteryMetadata()
-        updateBatteryWidget()
         sendBatteryBroadcast()
         sendBatteryNotification()
     }
@@ -5004,7 +4929,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val remoteViews = RemoteViews(packageName, R.layout.noise_control_widget).also { it ->
             val ancStatus = ancNotification.status
             val allowOffModeValue =
-                aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
+                aacpManager.getControlCommandStatus(AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION)
             val allowOffMode =
                 allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() || sharedPreferences.getBoolean("off_listening_mode", true)
             it.setInt(
@@ -5643,7 +5568,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     @Suppress("PrivatePropertyName")
     private val ACTION_ASI_UPDATE_BLUETOOTH_DATA = "batterywidget.impl.action.update_bluetooth_data"
-    private val ACTION_WIDGET_RECONNECT = "io.automated.ventures.everypods.WIDGET_RECONNECT"
 
     @SuppressLint("MissingPermission")
     fun broadcastBatteryInformation() {
@@ -6108,7 +6032,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             GymModePrefs.setEnabled(this, !GymModePrefs.isEnabled(this))
         }
 
-        if (intent?.action == ACTION_WIDGET_RECONNECT || intent?.action == ACTION_CONNECT_LAST_DEVICE) {
+        if (intent?.action == ACTION_CONNECT_LAST_DEVICE) {
             Log.d(TAG, "reconnect last device tapped")
             reconnectFromSavedMac()
         }
@@ -7081,6 +7005,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     (AACPManager.Companion.ProximityKeyType.IRK.value
                         + AACPManager.Companion.ProximityKeyType.ENC_KEY.value).toByte()
                 )
+                // Here rather than in a screen's ViewModel: it has to happen with the UI closed too.
+                io.automated.ventures.everypods.bluetooth.AutomaticConnection.enforceOff(sharedPreferences, aacpManager)
                 // If we just took the AirPods over — either a CrossDevice receive
                 // (REQUEST_HANDOVER from a peer like Xiaomi) OR a cold music takeover
                 // here (user pressed play after pulling the pods from the case) —
@@ -7612,6 +7538,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return
         }
         if (runningService === this) runningService = null
+        io.automated.ventures.everypods.utils.AncProfilesManager.detach(ancProfilesHost)
         io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.stop()
         PlaybackHold.shutdown()
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
@@ -8117,7 +8044,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             TAG,
             "<LogCollector:LidLease> owner_context reason=$reason kind=${hint.kind} " +
                 "ownerMac=${hint.ownerMac ?: "-"} displayName=${hint.displayName ?: "-"} " +
-                "holders=${CrossDevice.holders.toList()}"
+                "holders=${CrossDevice.holders.concurrentCopy()}"
         )
     }
 
@@ -8426,6 +8353,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             grantIntentId = if (grantValid) grantIntent else null,
             grantCommandNumber = if (grantValid) commandNumber else null,
         )
+    }
+
+    /**
+     * True when the AirPods themselves say no device is connected to them. They advertise Idle, Music or Call while
+     * any device is, also one that EveryPods can't reach. Only a fresh advert from the user's own AirPods counts.
+     */
+    fun airPodsAdvertiseDisconnected(): Boolean {
+        val status = (if (::bleManager.isInitialized) bleManager.getMostRecentStatus() else null) ?: return false
+        return LidAutoconnectPolicy.advertisesNoConnection(status.connectionState, status.observedAtElapsedMs,
+            SystemClock.elapsedRealtime()) && bleManager.isIdentityVerified(status.address)
     }
 
     /** Re-check ownership before every delayed passive retry. */

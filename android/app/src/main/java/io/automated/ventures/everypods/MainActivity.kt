@@ -146,6 +146,7 @@ import io.automated.ventures.everypods.presentation.components.StyledSelectList
 import io.automated.ventures.everypods.presentation.screens.AccessibilitySettingsScreen
 import io.automated.ventures.everypods.presentation.screens.AdaptiveStrengthScreen
 import io.automated.ventures.everypods.presentation.screens.AirPodsSettingsScreen
+import io.automated.ventures.everypods.presentation.screens.AncProfilesScreen
 import io.automated.ventures.everypods.presentation.screens.EqualizerScreen
 import io.automated.ventures.everypods.presentation.screens.AppSettingsScreen
 import io.automated.ventures.everypods.presentation.screens.DebugScreen
@@ -175,7 +176,6 @@ import io.automated.ventures.everypods.presentation.screens.MicrophoneSettingsSc
 import io.automated.ventures.everypods.presentation.screens.ListeningModeConfigScreen
 import io.automated.ventures.everypods.presentation.screens.SmartAutomationScreen
 import io.automated.ventures.everypods.presentation.screens.SleepTimerScreen
-import io.automated.ventures.everypods.presentation.screens.PhoneBatteryScreen
 import io.automated.ventures.everypods.presentation.screens.PopupAnimationsScreen
 import io.automated.ventures.everypods.presentation.screens.EmailSupportScreen
 import io.automated.ventures.everypods.presentation.screens.GitHubIssuesScreen
@@ -185,6 +185,7 @@ import io.automated.ventures.everypods.presentation.theme.EveryPodsTheme
 import io.automated.ventures.everypods.presentation.viewmodel.AirPodsViewModel
 import io.automated.ventures.everypods.presentation.viewmodel.AppSettingsViewModel
 import io.automated.ventures.everypods.presentation.viewmodel.PurchaseViewModel
+import io.automated.ventures.everypods.presentation.viewmodel.rememberViewModelFor
 import io.automated.ventures.everypods.services.AirPodsService
 import io.automated.ventures.everypods.services.CallNotifListener
 import io.automated.ventures.everypods.startup.StartupGate
@@ -296,15 +297,18 @@ fun Main(gymTimerNavigationRequest: Int = 0, heartRateNavigationRequest: Int = 0
 
     val airPodsService = remember { mutableStateOf<AirPodsService?>(null) }
 
-    val airPodsViewModel = remember(airPodsService.value) {
-        airPodsService.value?.let { service ->
-            AirPodsViewModel(
-                service = service,
-                sharedPreferences = context.getSharedPreferences("settings", MODE_PRIVATE),
-                controlRepo = ControlCommandRepository(service.aacpManager),
-                appContext = context.applicationContext
-            )
-        }
+    // Cleared when the activity closes or the service is rebound.
+    val airPodsViewModel = rememberViewModelFor(airPodsService.value) { service ->
+        AirPodsViewModel(
+            service = service,
+            sharedPreferences = context.getSharedPreferences("settings", MODE_PRIVATE),
+            controlRepo = ControlCommandRepository(service.aacpManager),
+            appContext = context.applicationContext
+        )
+    }
+
+    DisposableEffect(airPodsViewModel) {
+        onDispose { airPodsViewModel?.stopObservingControls() }
     }
 
     // Service bind state — cold install can start/bind before BT grants (silently
@@ -780,14 +784,14 @@ fun Main(gymTimerNavigationRequest: Int = 0, heartRateNavigationRequest: Int = 0
                     composable("sleep_timer") {
                         if (airPodsViewModel != null) CategoryScreen(airPodsViewModel, viewModel(), navController, "smart", "sleep_timer")
                     }
-                    composable("phone_battery") {
-                        if (airPodsViewModel != null) CategoryScreen(airPodsViewModel, viewModel(), navController, "appsettings", "phone_battery")
-                    }
                     composable("popup_animations") {
                         if (airPodsViewModel != null) CategoryScreen(airPodsViewModel, viewModel(), navController, "appsettings", "popup_animations")
                     }
                     composable("audio_settings") {
                         if (airPodsViewModel != null) CategoryScreen(airPodsViewModel, viewModel(), navController, "audio", "audio_controls")
+                    }
+                    composable("anc_profiles") {
+                        if (airPodsViewModel != null) AncProfilesScreen(airPodsViewModel)
                     }
                     composable("equalizer_screen") {
                         if (airPodsViewModel != null) EqualizerScreen(airPodsViewModel)

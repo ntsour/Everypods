@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 EveryPods contributors. GPL-3.0. */
 package io.automated.ventures.everypods.utils.peer
 
+import io.automated.ventures.everypods.utils.concurrentCopy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -80,7 +81,7 @@ class PeerLeV2Links(
     }
 
     private fun tickAll() {
-        entries.values.toList().forEach { runCatching { it.session?.tick() } }
+        entries.values.concurrentCopy().forEach { runCatching { it.session?.tick() } }
     }
 
     companion object { const val RETRY_DELAY_MS = 60_000L }
