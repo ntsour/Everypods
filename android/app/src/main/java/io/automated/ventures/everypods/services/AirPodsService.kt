@@ -155,6 +155,9 @@ import io.automated.ventures.everypods.data.isHeadTrackingData
 import io.automated.ventures.everypods.presentation.overlays.IslandType
 import io.automated.ventures.everypods.presentation.overlays.IslandWindow
 import io.automated.ventures.everypods.presentation.overlays.PopupWindow
+import io.automated.ventures.everypods.utils.PopupEvent
+import io.automated.ventures.everypods.utils.PopupPolicy
+import io.automated.ventures.everypods.utils.PopupSurface
 import io.automated.ventures.everypods.presentation.widgets.NoiseControlWidget
 import io.automated.ventures.everypods.utils.GestureDetector
 import io.automated.ventures.everypods.utils.HeadTracking
@@ -1579,11 +1582,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     "macPresent" to macAddress.isNotBlank(),
                 ))
                 lidOtherOwnerNotifiedForOpen = false
-                showPopup(
-                    this@AirPodsService,
-                    getSharedPreferences("settings", MODE_PRIVATE).getString("name", "AirPods Pro")
-                        ?: "AirPods"
-                )
+                if (PopupPolicy.isPuttingAway(now, maxOf(bleManager.lastWornElapsedMs, lastWornOnLinkMs), lidClosedAtMs)) {
+                    Log.d(TAG, "Lid opened to put the AirPods away: no popup")
+                } else {
+                    caseOpenedAtMs = now
+                    showPopupFor(PopupEvent.CASE_OPENED)
+                }
                 // Try to update case battery immediately. If the BLE packet just arrived
                 // it may not yet have a valid level (0xFF); updateCaseBatteryFromBLE()
                 // will also be called from onDeviceStatusChanged / onBatteryChanged on
@@ -1615,6 +1619,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 maybeScheduleLidAutoconnect()
             } else {
                 Log.d(TAG, "Lid closed")
+                lidClosedAtMs = now
                 LidAutoconnectDiagnostics.logEvent("lid_closed", mapOf("reason" to "ble_lid_closed"))
                 if (retainRecovery) {
                     LidAutoconnectDiagnostics.logEvent("lid_closed_recovery_retained",
@@ -2066,6 +2071,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         isInCall = true
                         if (telephonyCallIsVoip) onVoipSignalsChanged()
                         else {
+                            updatePopupsForCall()
                             CrossDevice.pushSnapshotIfChanged()
                             CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = false, "answered") }
                         }
@@ -2217,7 +2223,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         return
                     }
                     device = null
-                    popupShown = false
                     sharedPreferences.edit { putBoolean("connection_successful", false) }
                     updateNotificationContent(false)
                     // Clear only the connection whose generation was captured when the
@@ -2232,14 +2237,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val showIslandReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == "io.automated.ventures.everypods.cross_device_island") {
-                    showIsland(
-                        this@AirPodsService,
-                        batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.LEFT }?.level!!.coerceAtMost(
-                                batteryNotification.getBattery()
-                                    .find { it.component == BatteryComponent.RIGHT }?.level!!
-                            )
-                    )
+                    showPopupFor(PopupEvent.WORN)
                 } else if (intent?.action == AirPodsNotifications.DISCONNECT_RECEIVERS) {
                     try {
                         context?.unregisterReceiver(this)
@@ -2590,28 +2588,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     // NOTE: do NOT call disconnectAudio() again here — the prior
                     // unconditional call above already handled it. A duplicate call
                     // back-to-back through reflection caused BT-stack state confusion.
-                    if (wasAudioHolder && !inCase) showIsland(
-                        this@AirPodsService,
-                        (batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.LEFT }?.level
-                            ?: 0).coerceAtMost(
-                            batteryNotification.getBattery()
-                                .find { it.component == BatteryComponent.RIGHT }?.level ?: 0
-                        ),
+                    if (wasAudioHolder && !inCase) showPopupFor(
+                        PopupEvent.MOVED_AWAY,
                         IslandType.MOVED_TO_OTHER_DEVICE,
                         reversed = true,
                         otherDeviceName = senderName
                     )
                 }
                 if (wasAudioHolder && !aacpManager.owns && !inCase) {
-                    showIsland(
-                        this@AirPodsService,
-                        (batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.LEFT }?.level
-                            ?: 0).coerceAtMost(
-                            batteryNotification.getBattery()
-                                .find { it.component == BatteryComponent.RIGHT }?.level ?: 0
-                        ),
+                    showPopupFor(
+                        PopupEvent.MOVED_AWAY,
                         IslandType.MOVED_TO_OTHER_DEVICE,
                         reversed = reasonReverseTapped,
                         otherDeviceName = senderName
@@ -2627,13 +2613,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
                 val senderName =
                     aacpManager.connectedDevices.find { it.mac == sender }?.type ?: "Other device"
-                showIsland(
-                    this@AirPodsService,
-                    (batteryNotification.getBattery()
-                        .find { it.component == BatteryComponent.LEFT }?.level ?: 0).coerceAtMost(
-                        batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.RIGHT }?.level ?: 0
-                    ),
+                showPopupFor(
+                    PopupEvent.MOVED_AWAY,
                     IslandType.MOVED_TO_OTHER_DEVICE,
                     reversed = false,
                     otherDeviceName = senderName
@@ -3420,6 +3401,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             earDetectionNotification.setStatus(earDetection)
             val worn = earDetection[earDetection.size - 2] == 0x00.toByte() ||
                 earDetection[earDetection.size - 1] == 0x00.toByte()
+            if (worn) lastWornOnLinkMs = SystemClock.elapsedRealtime()
             Log.d("AirPodsParser", "First wear report on this link (${earDetection[earDetection.size - 2]} " +
                 "${earDetection[earDetection.size - 1]}): baseline only, no play/pause")
             if (config.earDetectionEnabled && worn) {
@@ -3435,6 +3417,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
         var justEnabledA2dp = false
         earDetectionNotification.setStatus(earDetection)
+        if (inEarData.contains(true) || earDetectionNotification.status.contains(0x00.toByte())) {
+            lastWornOnLinkMs = SystemClock.elapsedRealtime()
+        }
         if (config.earDetectionEnabled) {
             val data = earDetection.copyOfRange(earDetection.size - 2, earDetection.size)
             inEar = data[0] == 0x00.toByte() && data[1] == 0x00.toByte()
@@ -3447,17 +3432,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     false, false
                 ) && islandWindow?.isVisible != true
             ) {
-                showIsland(
-                    this@AirPodsService,
-                    (batteryNotification.getBattery()
-                        .find { it.component == BatteryComponent.LEFT }?.level ?: 0).coerceAtMost(
-                        batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.RIGHT }?.level ?: 0
-                    )
-                )
+                showPopupFor(PopupEvent.WORN)
             }
 
-            if (newInEarData == listOf(false, false) && islandWindow?.isVisible == true) {
+            // Only when they were just taken out: a repeated "both in the case" report closed the "connected"
+            // island 1.2 s after it opened (25 Dec 2026).
+            if (inEarData.contains(true) && newInEarData == listOf(false, false) && islandWindow?.isVisible == true) {
                 islandWindow?.close()
             }
 
@@ -4067,6 +4047,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @Volatile private var callTakeoverIsVoip = false
     private val callRetryPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private var isCallRinging = false
+    /** The phone reports a call that was answered or dialled. */
+    val phoneOffHook: Boolean get() = isInCall
     /** A phone or VoIP call is ringing on this device (set before Telecom changes the audio mode). */
     val callRinging: Boolean get() = isCallRinging || CallNotifListener.isVoipNotifRinging
     private var isVoIPCallActive = false
@@ -4106,6 +4088,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** Takes the AirPods once per VoIP call, on whichever signal shows the answer first. */
     private fun onVoipSignalsChanged() {
+        updatePopupsForCall()
         val now = SystemClock.elapsedRealtime()
         communicationModeGate.update(
             open = callAudioState.audioMode == AudioManager.MODE_IN_COMMUNICATION,
@@ -4210,52 +4193,83 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
 
-    var popupShown = false
-    fun showPopup(service: Service, name: String) {
-        if (!sharedPreferences.getBoolean("show_bottom_sheet_popup", false)) {
-            return
-        }
-        if (!Settings.canDrawOverlays(service)) {
-            Log.d(TAG, "No permission for SYSTEM_ALERT_WINDOW")
-            return
-        }
-        if (popupShown) {
-            return
-        }
-        val popupWindow = PopupWindow(service.applicationContext)
-        popupWindow.open(name, batteryNotification)
-        popupShown = true
-    }
-
     var islandOpen = false
     var islandWindow: IslandWindow? = null
 
-    @SuppressLint("MissingPermission")
-    fun showIsland(
-        service: Service,
-        batteryPercentage: Int,
+    /** The pop-ups opened by [showPopupFor]; the handover progress has its own, in HoldOverlayController. */
+    private var infoIsland: IslandWindow? = null
+    private var infoSheet: PopupWindow? = null
+    private var sheetShownAtMs: Long? = null
+    private var popupShownAtMs: Long? = null
+    private var caseOpenedAtMs = 0L
+    private var lidClosedAtMs = 0L
+    /** When the direct link last had a bud in an ear. */
+    @Volatile private var lastWornOnLinkMs = 0L
+    var audioDisconnectedAtMs = 0L
+
+    /** Shows the pop-up that [PopupPolicy] picks for [event], if any. Safe to call from any thread. */
+    fun showPopupFor(
+        event: PopupEvent,
         type: IslandType = IslandType.CONNECTED,
         reversed: Boolean = false,
         otherDeviceName: String? = null
     ) {
-        Log.d(TAG, "Showing island window")
-        if (!sharedPreferences.getBoolean("show_island_popup", true)) {
-            return
-        }
-        if (!Settings.canDrawOverlays(service)) {
-            Log.d(TAG, "No permission for SYSTEM_ALERT_WINDOW")
-            return
-        }
         CoroutineScope(Dispatchers.Main).launch {
-            islandWindow = IslandWindow(service.applicationContext)
-            islandWindow!!.show(
-                sharedPreferences.getString("name", "AirPods Pro").toString(),
-                batteryPercentage,
-                this@AirPodsService,
-                type,
-                reversed,
-                otherDeviceName
-            )
+            val now = SystemClock.elapsedRealtime()
+            val surface = PopupPolicy.surface(event, PopupPolicy.State(
+                islandOn = sharedPreferences.getBoolean("show_island_popup", true),
+                sheetOn = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
+                inCall = isInAnyCall(),
+                sheetOpen = infoSheet != null,
+                sinceSheetMs = sheetShownAtMs?.let { now - it },
+                sincePopupMs = popupShownAtMs?.let { now - it },
+            ))
+            Log.d(TAG, "Popup for $event: $surface")
+            if (surface == PopupSurface.NONE) return@launch
+            if (!Settings.canDrawOverlays(this@AirPodsService)) {
+                Log.d(TAG, "No permission for SYSTEM_ALERT_WINDOW")
+                return@launch
+            }
+            val name = sharedPreferences.getString("name", "AirPods Pro").toString()
+            if (surface == PopupSurface.SHEET) {
+                if (infoSheet != null) return@launch
+                val ref = arrayOfNulls<PopupWindow>(1)
+                val sheet = PopupWindow(applicationContext) { if (infoSheet === ref[0]) infoSheet = null }
+                ref[0] = sheet
+                infoSheet = sheet
+                sheet.open(name, batteryNotification)
+                sheetShownAtMs = now
+            } else {
+                // A second island would not open, but would replace the reference used to close the first.
+                if (islandOpen) return@launch
+                infoSheet?.close()
+                val island = IslandWindow(applicationContext)
+                islandWindow = island
+                infoIsland = island
+                island.show(name, 0, this@AirPodsService, type, reversed, otherDeviceName)
+            }
+            popupShownAtMs = now
+        }
+    }
+
+    /** The handover progress opened a pop-up: connecting and wearing right after it need no second one. */
+    fun notePopupShown() { popupShownAtMs = SystemClock.elapsedRealtime() }
+
+    /** The AirPods' audio connected here. A takeover shows its own pop-up when the audio route is live. */
+    fun onAudioConnectedForPopup() {
+        if (PlaybackHold.isActive || MediaController.hasPendingMusicTakeover) return
+        if (PopupPolicy.isBriefDrop(SystemClock.elapsedRealtime(), audioDisconnectedAtMs, caseOpenedAtMs)) return
+        showPopupFor(PopupEvent.CONNECTED)
+    }
+
+    /** A call started ringing or was answered: clear pop-ups that could cover its buttons. */
+    private fun updatePopupsForCall() {
+        Handler(Looper.getMainLooper()).post {
+            if (isInAnyCall()) {
+                infoSheet?.close(immediately = true)
+                infoIsland?.takeIf { it.isVisible }?.close()
+            }
+            io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.onCallStateChanged()
         }
     }
 
@@ -5939,6 +5953,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                     LidAutoconnectDiagnostics.logEvent("a2dp_connected")
                                     ServiceManager.getService()?.updateNotificationContent(true)
                                     ServiceManager.getService()?.applyPeerBattery("audio connected")
+                                    ServiceManager.getService()?.onAudioConnectedForPopup()
                                     CrossDevice.confirmPassiveAcquisitionIfHeld()
                                     val sinceLid = SystemClock.elapsedRealtime() - lastLidAutoconnectAttemptElapsedMs
                                     if (lastLidAutoconnectAttemptElapsedMs > 0L && sinceLid < 6_000L) {
@@ -5953,6 +5968,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             Log.d(TAG, "Profile disconnected for AirPods (${bluetoothDevice.address})")
                             if (action == "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED") {
                                 ServiceManager.getService()?.abortContestedLidAutoconnect(SystemClock.elapsedRealtime())
+                                ServiceManager.getService()?.audioDisconnectedAtMs = SystemClock.elapsedRealtime()
                             }
                             a2dpConnectedToOurMac = false
                             ServiceManager.getService()?.updateNotificationContent(false)
@@ -6443,7 +6459,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 Log.d(TAG, "showTakeoverIsland: battery not ready yet, skipping island")
                 return
             }
-            showIsland(this, left.coerceAtMost(right), IslandType.TAKING_OVER)
+            showPopupFor(PopupEvent.HANDOVER_HERE, IslandType.TAKING_OVER)
         } catch (e: Exception) {
             Log.w(TAG, "showTakeoverIsland failed: ${e.message}")
         }
@@ -7184,7 +7200,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val leftLevel = batteryList.find { it.component == BatteryComponent.LEFT }?.level
         val rightLevel = batteryList.find { it.component == BatteryComponent.RIGHT }?.level
         if (wasAudioHolder && leftLevel != null && rightLevel != null) {
-            showIsland(this, leftLevel.coerceAtMost(rightLevel), IslandType.MOVED_TO_REMOTE)
+            showPopupFor(PopupEvent.MOVED_AWAY, IslandType.MOVED_TO_REMOTE)
         }
         // Pause local playback immediately — don't wait for the A2DP proxy callback.
         // On limited-mode peers we'd never get the privileged disconnect path anyway,

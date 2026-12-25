@@ -274,9 +274,10 @@
     <string name="scanning">Tarama</string>
     <string name="settings">Ayarlar</string>
     <string name="show_bottom_sheet_popup">Alt sayfa açılır penceresi</string>
-    <string name="show_bottom_sheet_popup_description">AirPod\'lar bağlandığında altta iOS tarzı kalıcı açılır pencereyi gösterin.</string>
+    <string name="show_bottom_sheet_popup_description">Kutuyu açtığınızda pil düzeylerini ekranın altında gösterir.</string>
     <string name="show_island_popup">Dinamik Ada açılır penceresi</string>
-    <string name="show_island_popup_description">Bağlantı ve devralma etkinlikleri için üstte Dinamik Ada tarzı açılır pencereyi gösterin.</string>
+    <string name="show_island_popup_description">AirPods bağlandığında veya cihaz değiştirdiğinde üstte küçük bir açılır pencere gösterir.</string>
+    <string name="popup_calls_note">Aramalar sırasında EveryPods, arama düğmelerinin görünür kaldığı konumu seçer.</string>
     <string name="start_scan">Taramayı Başlat</string>
     <string name="subject">Konu</string>
     <string name="support_content_description">EveryPods\'u destekleyin</string>

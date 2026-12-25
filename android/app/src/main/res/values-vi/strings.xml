@@ -274,9 +274,10 @@
     <string name="scanning">Đang quét</string>
     <string name="settings">Cài đặt</string>
     <string name="show_bottom_sheet_popup">Cửa sổ bật lên ở trang dưới cùng</string>
-    <string name="show_bottom_sheet_popup_description">Hiển thị cửa sổ bật lên theo kiểu iOS ở dưới cùng khi AirPods kết nối.</string>
+    <string name="show_bottom_sheet_popup_description">Hiển thị mức pin ở cuối màn hình khi bạn mở hộp sạc.</string>
     <string name="show_island_popup">Cửa sổ bật lên Đảo năng động</string>
-    <string name="show_island_popup_description">Hiển thị cửa sổ bật lên kiểu Dynamic Island ở trên cùng cho các sự kiện kết nối và tiếp quản.</string>
+    <string name="show_island_popup_description">Hiển thị cửa sổ nhỏ ở trên cùng khi AirPods kết nối hoặc chuyển sang thiết bị khác.</string>
+    <string name="popup_calls_note">Trong cuộc gọi, EveryPods chọn vị trí để các nút cuộc gọi luôn hiển thị.</string>
     <string name="start_scan">Bắt đầu quét</string>
     <string name="subject">chủ đề</string>
     <string name="support_content_description">Hỗ trợ EveryPods</string>

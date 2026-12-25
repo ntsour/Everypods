@@ -149,6 +149,9 @@ class BLEManager(private val context: Context) {
     private val verifiedAddresses = mutableSetOf<String>()
     private val sharedPreferences: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private var currentGlobalLidState: Boolean? = null
+    /** When an advert last reported a bud in an ear (elapsed realtime, 0 = never). */
+    @Volatile var lastWornElapsedMs = 0L
+        private set
     @Volatile private var lastBroadcastTime: Long = 0
     @Volatile private var lastBroadcastElapsedMs: Long = 0
     private val processedAddresses = mutableSetOf<String>()
@@ -825,6 +828,7 @@ class BLEManager(private val context: Context) {
 
             val previousStatus = deviceStatusMap[address]
             if (previousStatus != null && observedAt < previousStatus.observedAtElapsedMs) return
+            if (parsedStatus.isLeftInEar || parsedStatus.isRightInEar) lastWornElapsedMs = observedAt
             deviceStatusMap[address] = parsedStatus
             refreshLatestStatus()
 

@@ -64,6 +64,7 @@ class PopupWindow(
 ) {
     private val mView: View
     private var isClosing = false
+    private var closeAnimator: ObjectAnimator? = null
     private var autoCloseHandler = Handler(Looper.getMainLooper())
     private var autoCloseRunnable: Runnable? = null
     private var batteryUpdateReceiver: BroadcastReceiver? = null
@@ -201,10 +202,10 @@ class PopupWindow(
         }
     }
 
-    private fun startAutoCloseTimer() {
+    private fun startAutoCloseTimer(delayMs: Long = 12000) {
         autoCloseRunnable?.let { autoCloseHandler.removeCallbacks(it) }
         autoCloseRunnable = Runnable { close() }
-        autoCloseHandler.postDelayed(autoCloseRunnable!!, 12000)
+        autoCloseHandler.postDelayed(autoCloseRunnable!!, delayMs)
     }
 
     private fun applyHoldVisibility(hold: Boolean) {
@@ -231,7 +232,8 @@ class PopupWindow(
                 holdMorphed = true
                 holdMode = false
                 applyHoldVisibility(false)
-                startAutoCloseTimer()
+                // Answering is reported about a second late, so in a call the sheet doesn't wait for it.
+                startAutoCloseTimer(if (status.kind == HoldKind.CALL) 2000 else 12000)
             }
             HoldPhase.FAILED -> {
                 holdMode = true
@@ -335,18 +337,30 @@ class PopupWindow(
         updateBatteryStatusFromList(batteryStatus)
     }
 
-    fun close() {
+    /** With [immediately] the sheet goes without sliding out, also when it was already sliding. */
+    fun close(immediately: Boolean = false) {
         try {
-            if (isClosing) return
+            if (isClosing) {
+                if (immediately) closeAnimator?.end()
+                return
+            }
             isClosing = true
 
             autoCloseRunnable?.let { autoCloseHandler.removeCallbacks(it) }
             unregisterBatteryUpdateReceiver()
 
+            // Stopping the player can block the main thread for almost a second (25 Dec 2026), so in both
+            // paths the sheet leaves the screen first.
             val vid = mView.findViewById<VideoView>(R.id.video)
-            vid.stopPlayback()
+            if (immediately) {
+                if (mView.parent != null) mWindowManager.removeViewImmediate(mView)
+                vid.stopPlayback()
+                isClosing = false
+                onCloseCallback()
+                return
+            }
 
-            ObjectAnimator.ofFloat(mView, "translationY", mView.height.toFloat()).apply {
+            closeAnimator = ObjectAnimator.ofFloat(mView, "translationY", mView.height.toFloat()).apply {
                 duration = 500
                 interpolator = AccelerateInterpolator()
                 addListener(object : AnimatorListenerAdapter() {
@@ -354,8 +368,9 @@ class PopupWindow(
                         try {
                             mView.visibility = View.GONE
                             if (mView.parent != null) {
-                                mWindowManager.removeView(mView)
+                                mWindowManager.removeViewImmediate(mView)
                             }
+                            vid.stopPlayback()
                         } catch (e: Exception) {
                             Log.e("PopupWindow", "Error removing view: ${e.message}")
                         } finally {

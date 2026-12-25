@@ -165,9 +165,10 @@
     <string name="longest">Longest</string>
     <string name="popup_animations">Popup Animations</string>
     <string name="show_bottom_sheet_popup">Bottom sheet popup</string>
-    <string name="show_bottom_sheet_popup_description">Show the iOS-style modal popup at the bottom when AirPods connect.</string>
+    <string name="show_bottom_sheet_popup_description">Show battery levels at the bottom of the screen when you open the case.</string>
     <string name="show_island_popup">Dynamic Island popup</string>
-    <string name="show_island_popup_description">Show the Dynamic Island-style popup at the top for connection and takeover events.</string>
+    <string name="show_island_popup_description">Show a small pop-up at the top when your AirPods connect or move between devices.</string>
+    <string name="popup_calls_note">During calls, EveryPods picks the position that keeps the call buttons visible.</string>
     <string name="conversational_awareness_volume">Target media volume during conversation</string>
     <string name="conversational_awareness_volume_description">When you speak, media volume is set to this level (percentage of maximum). When you stop, it returns to where it was.</string>
     <string name="conversational_awareness_master_description">Lower media volume (and optionally pause music) when you start speaking. Required for the options below.</string>
