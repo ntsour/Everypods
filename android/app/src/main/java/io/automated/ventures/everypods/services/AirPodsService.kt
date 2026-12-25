@@ -3432,7 +3432,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 showPopupFor(PopupEvent.WORN)
             }
 
-            if (newInEarData == listOf(false, false) && islandWindow?.isVisible == true) {
+            // Only when they were just taken out: a repeated "both in the case" report closed the "connected"
+            // island 1.2 s after it opened (25 Dec 2026).
+            if (inEarData.contains(true) && newInEarData == listOf(false, false) && islandWindow?.isVisible == true) {
                 islandWindow?.close()
             }
 
