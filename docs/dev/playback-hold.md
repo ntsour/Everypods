@@ -245,7 +245,8 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
   again when the AirPods connect (WhatsApp on a tablet, 25 Dec 2026: `setSpeakerphoneOn(true)`). 1.5 s
   after connecting in `MODE_IN_COMMUNICATION`, EveryPods asks once with `setCommunicationDevice`. Android follows
   the app that owns the call, so WhatsApp's own speaker request wins. If the sound is still elsewhere 1 s later,
-  EveryPods drops its request and a notification says to pick the AirPods in the call app. It also runs when the
+  EveryPods drops its request and the island says for up to 15 s to pick the AirPods in the call app (a
+  notification when the phone is locked or pop-ups are off). It also runs when the
   ear state is unknown and no progress shows, but not when the AirPods are known to be out of the ears.
 - **Failure (10 s):** "Couldn't connect to {name}" with **Retry** (`takeOver("call")` again)
   and **Use phone** (close the popup; the call stays on the phone). With no choice in 12 s,

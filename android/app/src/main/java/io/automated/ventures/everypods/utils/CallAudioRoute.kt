@@ -19,6 +19,7 @@
 package io.automated.ventures.everypods.utils
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -27,9 +28,13 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.automated.ventures.everypods.R
+import io.automated.ventures.everypods.presentation.overlays.IslandType
+import io.automated.ventures.everypods.presentation.overlays.IslandWindow
+import io.automated.ventures.everypods.services.ServiceManager
 
 /** What to do about a VoIP call whose AirPods connected after it was answered. */
 enum class CallRouteStep { WAIT, ASK, TELL, DONE }
@@ -82,6 +87,7 @@ object CallAudioRoute {
     private var askedAt = 0L
     private var ourRequest = false
     private var noticeShown = false
+    private var island: IslandWindow? = null
 
     /** A handover for a call is about to connect the AirPods (main thread). */
     fun expect(context: Context, audioManager: AudioManager, mac: String, deviceName: String) {
@@ -168,9 +174,34 @@ object CallAudioRoute {
         runCatching { audioManager?.clearCommunicationDevice() }
     }
 
+    /** The island, away from the call buttons: Android folds a notification away after 5 s (25 Dec 2026). */
     private fun showNotice() {
         noticeShown = true
         val ctx = context ?: return
+        if (!showIsland(ctx)) postNotification(ctx)
+    }
+
+    private fun showIsland(ctx: Context): Boolean {
+        val svc = ServiceManager.getService() ?: return false
+        val prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val popupsOn = prefs.getBoolean("show_island_popup", true) || prefs.getBoolean("show_bottom_sheet_popup", false)
+        val locked = (ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+        if (!popupsOn || locked || !Settings.canDrawOverlays(ctx)) return false
+        // The handover's "Connected" island may still be closing.
+        if (svc.islandOpen) {
+            svc.islandWindow?.forceClose()
+            svc.islandOpen = false
+        }
+        val window = IslandWindow(ctx)
+        island = window
+        svc.islandWindow = window
+        window.onClosed = { if (island === window) island = null }
+        return runCatching { window.show(deviceName, 0, svc, IslandType.CALL_SOUND_ELSEWHERE) }
+            .onFailure { Log.w(TAG, "island show failed: ${it.message}"); island = null }
+            .isSuccess
+    }
+
+    private fun postNotification(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(
             CHANNEL_ID, ctx.getString(R.string.hold_notification_channel_name), NotificationManager.IMPORTANCE_HIGH,
@@ -193,6 +224,8 @@ object CallAudioRoute {
     private fun cancelNotice() {
         if (!noticeShown) return
         noticeShown = false
+        island?.close()
+        island = null
         (context?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
     }
 }
