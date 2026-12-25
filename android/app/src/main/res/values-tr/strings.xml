@@ -453,6 +453,7 @@
     <string name="ui_suppress_during_quiet_hours">Sessiz saatlerde bastır</string>
     <string name="ui_switch_noise_control_mode_auto">Gürültü kontrolü modunu günün saatine göre otomatik olarak değiştirir. Profiller çakışırsa başlangıç saati en erken olan uygulanır.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sessiz durumunu Teams/Viber ile senkronize edin; bildirimleri yüksek sesle duyur</string>
+    <string name="notification_access_stuck">Erişim açık, ancak Android EveryPods\'a bildirim göndermiyor. Xiaomi telefonlarda EveryPods için Otomatik başlatmayı açın. Ardından bu erişimi kapatıp yeniden açın.</string>
     <string name="ui_system_tts">Sistem TTS\'si</string>
     <string name="ui_system_voices">Sistem sesleri</string>
     <string name="ui_test_connection">Bağlantıyı test edin</string>

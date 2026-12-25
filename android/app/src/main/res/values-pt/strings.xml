@@ -453,6 +453,7 @@
     <string name="ui_suppress_during_quiet_hours">Suprimir durante horas tranquilas</string>
     <string name="ui_switch_noise_control_mode_auto">Muda automaticamente o modo de controlo de ruído consoante a hora. Se os perfis se sobrepuserem, aplica-se o que começa mais cedo.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Sincronize o estado mudo com Teams/Viber; anunciar notificações em voz alta</string>
+    <string name="notification_access_stuck">O acesso está ativado, mas o Android não está a enviar notificações ao EveryPods. Em telemóveis Xiaomi, ative o início automático para o EveryPods. Depois, desative e volte a ativar este acesso.</string>
     <string name="ui_system_tts">Sistema TTS</string>
     <string name="ui_system_voices">Vozes do sistema</string>
     <string name="ui_test_connection">Conexão de teste</string>

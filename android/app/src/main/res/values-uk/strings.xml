@@ -453,6 +453,7 @@
     <string name="ui_suppress_during_quiet_hours">Придушити в тихий час</string>
     <string name="ui_switch_noise_control_mode_auto">Автоматично перемикає режим контролю шуму залежно від часу доби. Якщо профілі збігаються в часі, діє той, що починається найраніше.</string>
     <string name="ui_sync_mute_state_with_teams_vib">Синхронізація стану вимкнення звуку з Teams/Viber; оголосити повідомлення вголос</string>
+    <string name="notification_access_stuck">Доступ увімкнено, але Android не надсилає сповіщення до EveryPods. На телефонах Xiaomi увімкніть автозапуск для EveryPods. Потім вимкніть і знову ввімкніть цей доступ.</string>
     <string name="ui_system_tts">Система TTS</string>
     <string name="ui_system_voices">Системні голоси</string>
     <string name="ui_test_connection">Тестове підключення</string>

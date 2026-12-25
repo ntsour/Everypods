@@ -142,6 +142,12 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location"
             android:permission="android.permission.BLUETOOTH_CONNECT" />
+        <!-- Switched on and off to make Android bind the notification listeners again. -->
+        <receiver
+            android:name=".utils.ListenerRebindTrigger"
+            android:enabled="false"
+            android:exported="false" />
+
         <service
             android:name=".services.CallNotifListener"
             android:exported="true"

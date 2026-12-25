@@ -456,6 +456,7 @@
     <string name="ui_suppress_during_quiet_hours">在安靜的時間抑制</string>
     <string name="ui_switch_noise_control_mode_auto">根據一天中的時間自動切換噪音控制模式。如果多個設定檔的時間重疊，則使用開始時間最早的那個。</string>
     <string name="ui_sync_mute_state_with_teams_vib">與 Teams/Viber 同步靜音狀態；大聲宣布通知</string>
+    <string name="notification_access_stuck">存取權已開啟，但 Android 沒有將通知傳送給 EveryPods。在小米手機上，請為 EveryPods 開啟「自動啟動」，然後關閉並重新開啟此存取權。</string>
     <string name="ui_system_tts">系統語音合成</string>
     <string name="ui_system_voices">系統聲音</string>
     <string name="ui_test_connection">測試連接</string>

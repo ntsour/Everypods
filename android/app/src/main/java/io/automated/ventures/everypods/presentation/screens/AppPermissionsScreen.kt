@@ -70,6 +70,7 @@ import io.automated.ventures.everypods.R
 import io.automated.ventures.everypods.presentation.components.StyledScaffold
 import io.automated.ventures.everypods.automation.GymLocationPermission
 import io.automated.ventures.everypods.services.CallNotifListener
+import io.automated.ventures.everypods.utils.NotificationListenerReconnect
 
 private val PermSfPro get() = FontFamily(Font(R.font.sf_pro))
 
@@ -103,6 +104,7 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
     var phoneGranted        by remember { mutableStateOf(false) }
     var overlayGranted      by remember { mutableStateOf(false) }
     var notifAccessGranted  by remember { mutableStateOf(false) }
+    var notifAccessStuck    by remember { mutableStateOf(false) }
     var gymLocationStep     by remember { mutableStateOf(GymLocationPermission.step(context)) }
 
     fun refreshAll() {
@@ -118,6 +120,7 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
         phoneGranted        = isGranted(Manifest.permission.READ_PHONE_STATE) && isGranted(Manifest.permission.ANSWER_PHONE_CALLS)
         overlayGranted      = Settings.canDrawOverlays(context)
         notifAccessGranted  = CallNotifListener.isAccessGranted(context)
+        notifAccessStuck    = notifAccessGranted && NotificationListenerReconnect.isStuck
         gymLocationStep     = GymLocationPermission.step(context)
     }
 
@@ -322,8 +325,10 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
                 RowDivider()
                 PermissionRow(
                     title = stringResource(R.string.ui_notification_access_4dca8),
-                    description = stringResource(R.string.ui_sync_mute_state_with_teams_vib),
-                    granted = notifAccessGranted, dark = dark, accent = accent, green = green
+                    description = stringResource(
+                        if (notifAccessStuck) R.string.notification_access_stuck else R.string.ui_sync_mute_state_with_teams_vib
+                    ),
+                    granted = notifAccessGranted && !notifAccessStuck, dark = dark, accent = accent, green = green
                 ) { CallNotifListener.openAccessSettings(context) }
                 RowDivider()
                 PermissionRow(
