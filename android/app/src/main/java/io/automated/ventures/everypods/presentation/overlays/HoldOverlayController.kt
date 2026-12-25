@@ -113,7 +113,7 @@ object HoldOverlayController {
     fun onCallStateChanged() {
         val svc = service ?: return
         PlaybackHold.status.value?.let { render(it) }
-        if (callAnswered(svc)) lastSheet?.close()
+        if (callAnswered(svc)) lastSheet?.close(immediately = true)
     }
 
     private fun audioMode(svc: AirPodsService): Int =
@@ -123,10 +123,13 @@ object HoldOverlayController {
     // (26 Nov: the mode turned RINGTONE 60 ms after this check, so a ringing call got the island
     // under the incoming-call banner). The phone and VoIP ring flags are set first.
     private fun ringing(svc: AirPodsService): Boolean =
-        svc.callRinging || audioMode(svc) == AudioManager.MODE_RINGTONE
+        PopupPolicy.isRinging(svc.callRinging, svc.phoneOffHook, audioMode(svc) == AudioManager.MODE_RINGTONE)
 
     private fun callAnswered(svc: AirPodsService): Boolean =
-        !ringing(svc) && audioMode(svc).let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION }
+        PopupPolicy.isAnswered(
+            ringing(svc), svc.phoneOffHook,
+            audioMode(svc).let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION },
+        )
 
     private fun inCall(svc: AirPodsService): Boolean = ringing(svc) || callAnswered(svc)
 
@@ -209,7 +212,7 @@ object HoldOverlayController {
         val surface = wantedSurface(svc, prefs, status, locked)
         if (popup != null && surface == PopupSurface.ISLAND && callAnswered(svc)) {
             // Answered: the call buttons are now at the bottom, under the sheet.
-            popup?.let { w -> popup = null; w.close() }
+            popup?.let { w -> popup = null; w.close(immediately = true) }
             if (status.phase == HoldPhase.CONNECTED) dismissed = true
         } else if (island != null && surface == PopupSurface.SHEET && !islandForCall) {
             // A call rings during a media handover: free the banner at the top.

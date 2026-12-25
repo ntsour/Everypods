@@ -71,6 +71,16 @@ object PopupPolicy {
         else -> PopupSurface.ISLAND
     }
 
+    /**
+     * The audio mode follows an answer late (25 Dec 2026: 0.3 s after the phone state), so an answered phone call
+     * ends the ring even while the mode still says ringtone. A second call that rings sets [ringFlag] again.
+     */
+    fun isRinging(ringFlag: Boolean, offHook: Boolean, ringtoneMode: Boolean): Boolean =
+        ringFlag || (ringtoneMode && !offHook)
+
+    fun isAnswered(ringing: Boolean, offHook: Boolean, callMode: Boolean): Boolean =
+        !ringing && (offHook || callMode)
+
     fun isBriefDrop(nowMs: Long, disconnectedAtMs: Long, caseOpenedAtMs: Long): Boolean =
         disconnectedAtMs > 0L && nowMs - disconnectedAtMs < BRIEF_DROP_MS && caseOpenedAtMs < disconnectedAtMs
 

@@ -4042,6 +4042,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     @Volatile private var callTakeoverIsVoip = false
     private val callRetryPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private var isCallRinging = false
+    /** The phone reports a call that was answered or dialled. */
+    val phoneOffHook: Boolean get() = isInCall
     /** A phone or VoIP call is ringing on this device (set before Telecom changes the audio mode). */
     val callRinging: Boolean get() = isCallRinging || CallNotifListener.isVoipNotifRinging
     private var isVoIPCallActive = false
@@ -4259,7 +4261,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun updatePopupsForCall() {
         Handler(Looper.getMainLooper()).post {
             if (isInAnyCall()) {
-                infoSheet?.close()
+                infoSheet?.close(immediately = true)
                 infoIsland?.takeIf { it.isVisible }?.close()
             }
             io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.onCallStateChanged()

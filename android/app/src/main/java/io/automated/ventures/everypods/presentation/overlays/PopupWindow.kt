@@ -64,6 +64,7 @@ class PopupWindow(
 ) {
     private val mView: View
     private var isClosing = false
+    private var closeAnimator: ObjectAnimator? = null
     private var autoCloseHandler = Handler(Looper.getMainLooper())
     private var autoCloseRunnable: Runnable? = null
     private var batteryUpdateReceiver: BroadcastReceiver? = null
@@ -335,18 +336,31 @@ class PopupWindow(
         updateBatteryStatusFromList(batteryStatus)
     }
 
-    fun close() {
+    /** With [immediately] the sheet goes without sliding out, also when it was already sliding. */
+    fun close(immediately: Boolean = false) {
         try {
-            if (isClosing) return
+            if (isClosing) {
+                if (immediately) closeAnimator?.end()
+                return
+            }
             isClosing = true
 
             autoCloseRunnable?.let { autoCloseHandler.removeCallbacks(it) }
             unregisterBatteryUpdateReceiver()
 
+            // Stopping the player can block for a while; the sheet has to be off the screen first.
+            if (immediately && mView.parent != null) mWindowManager.removeViewImmediate(mView)
+
             val vid = mView.findViewById<VideoView>(R.id.video)
             vid.stopPlayback()
 
-            ObjectAnimator.ofFloat(mView, "translationY", mView.height.toFloat()).apply {
+            if (immediately) {
+                isClosing = false
+                onCloseCallback()
+                return
+            }
+
+            closeAnimator = ObjectAnimator.ofFloat(mView, "translationY", mView.height.toFloat()).apply {
                 duration = 500
                 interpolator = AccelerateInterpolator()
                 addListener(object : AnimatorListenerAdapter() {

@@ -63,6 +63,20 @@ class PopupPolicyTest {
     }
 
     @Test
+    fun `an answered phone call stops ringing before the audio mode changes`() {
+        fun ringing(flag: Boolean, offHook: Boolean, mode: Boolean) = PopupPolicy.isRinging(flag, offHook, mode)
+        assertTrue(ringing(flag = true, offHook = false, mode = false))
+        assertTrue(ringing(flag = false, offHook = false, mode = true))
+        assertFalse(ringing(flag = false, offHook = true, mode = true))
+        // A second call rings during the first.
+        assertTrue(ringing(flag = true, offHook = true, mode = false))
+        assertTrue(PopupPolicy.isAnswered(ringing = false, offHook = true, callMode = false))
+        assertTrue(PopupPolicy.isAnswered(ringing = false, offHook = false, callMode = true))
+        assertFalse(PopupPolicy.isAnswered(ringing = true, offHook = true, callMode = true))
+        assertFalse(PopupPolicy.isAnswered(ringing = false, offHook = false, callMode = false))
+    }
+
+    @Test
     fun `media progress follows the setting`() {
         assertEquals(ISLAND, PopupPolicy.progressSurface(true, true, inCall = false, ringing = false, locked = false))
         assertEquals(SHEET, PopupPolicy.progressSurface(false, true, inCall = false, ringing = false, locked = true))
