@@ -1058,6 +1058,8 @@ Richieste protocollo: %4$d</string>
     <string name="hold_call_switching">Cambio audio della chiamata…</string>
     <string name="hold_use_phone">Usa il telefono</string>
     <string name="hold_call_notification_text">La chiamata resta sul telefono. Tocca Riprova per spostarla sugli AirPods.</string>
+    <string name="call_sound_elsewhere_title">L\'audio della chiamata non è su %1$s</string>
+    <string name="call_sound_elsewhere_text">Per sentire lì la chiamata, scegli %1$s nel menu audio dell\'app di chiamata.</string>
     <string name="hold_notification_channel_name">Pausa riproduzione</string>
     <string name="hold_notification_channel_description">Mostra l\'avanzamento della connessione degli AirPods a telefono bloccato e quando la connessione non riesce</string>
     <string name="hold_notification_title">Impossibile connettersi a %1$s</string>

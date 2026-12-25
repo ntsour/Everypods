@@ -1057,6 +1057,8 @@ Protokollanfragen: %4$d</string>
     <string name="hold_call_switching">Anrufaudio wird umgeschaltet…</string>
     <string name="hold_use_phone">Telefon verwenden</string>
     <string name="hold_call_notification_text">Dein Anruf bleibt auf dem Telefon. Tippe auf Erneut versuchen, um ihn auf deine AirPods zu verlegen.</string>
+    <string name="call_sound_elsewhere_title">Anrufton nicht auf %1$s</string>
+    <string name="call_sound_elsewhere_text">Wähle %1$s im Audiomenü der Anruf-App, um den Anruf dort zu hören.</string>
     <string name="hold_notification_channel_name">Wiedergabe anhalten</string>
     <string name="hold_notification_channel_description">Zeigt den Verbindungsfortschritt der AirPods bei gesperrtem Telefon und wenn die Verbindung fehlschlägt</string>
     <string name="hold_notification_title">Verbindung mit %1$s fehlgeschlagen</string>

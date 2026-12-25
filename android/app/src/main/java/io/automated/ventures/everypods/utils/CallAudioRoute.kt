@@ -1,0 +1,175 @@
+/*
+    EveryPods - AirPods liberated from Apple’s ecosystem
+    Copyright (C) 2025 EveryPods contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
+package io.automated.ventures.everypods.utils
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import io.automated.ventures.everypods.R
+
+/** What to do about a VoIP call whose AirPods connected after it was answered. */
+enum class CallRouteStep { WAIT, ASK, TELL, DONE }
+
+object CallRoutePolicy {
+    /** A calling app that follows new devices has moved the sound by then. */
+    const val ASK_AFTER_MS = 2_000L
+    /** Opening the Bluetooth call link took 0.7 s on the Xiaomi (25 Dec 2026). */
+    const val TELL_AFTER_ASK_MS = 2_000L
+
+    /**
+     * [askedAgoMs]: time since EveryPods asked Android for the AirPods, null = not asked.
+     * Only looks right after connecting: a speaker the user picks later is their choice.
+     */
+    fun next(onAirPods: Boolean, sinceConnectedMs: Long, askedAgoMs: Long?): CallRouteStep = when {
+        onAirPods -> CallRouteStep.DONE
+        askedAgoMs == null -> if (sinceConnectedMs >= ASK_AFTER_MS) CallRouteStep.ASK else CallRouteStep.WAIT
+        askedAgoMs >= TELL_AFTER_ASK_MS -> CallRouteStep.TELL
+        else -> CallRouteStep.WAIT
+    }
+}
+
+/**
+ * Checks where a VoIP call's sound goes once a handover has connected the AirPods. WhatsApp on a tablet picks
+ * the speaker at the answer and doesn't look again when the AirPods arrive 3 s later (Xiaomi, 25 Dec 2026).
+ * Asks Android for the AirPods once; if the calling app keeps its own choice, tells the user to pick them there.
+ * Phone calls are left to Telecom. All state is touched on the main thread. See docs/dev/playback-hold.md.
+ */
+@SuppressLint("StaticFieldLeak") // the application context
+object CallAudioRoute {
+    private const val TAG = "CallAudioRoute"
+    private const val CHANNEL_ID = "playback_hold"
+    private const val NOTIFICATION_ID = 7422
+    private const val POLL_MS = 250L
+    private const val NOTICE_MS = 15_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var context: Context? = null
+    private var audioManager: AudioManager? = null
+    private var mac = ""
+    private var deviceName = ""
+    private var connectedAt = 0L
+    private var askedAt = 0L
+    private var ourRequest = false
+    private var noticeShown = false
+
+    /** The handover for a call connected the AirPods (main thread). */
+    fun onConnected(context: Context, audioManager: AudioManager, mac: String, deviceName: String) {
+        stop()
+        // Still ringing, or a phone call.
+        if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) return
+        this.context = context.applicationContext
+        this.audioManager = audioManager
+        this.mac = mac
+        this.deviceName = deviceName
+        connectedAt = SystemClock.uptimeMillis()
+        askedAt = 0L
+        handler.post(poll)
+    }
+
+    /** The call ended, or the AirPods left (main thread). */
+    fun stop() {
+        handler.removeCallbacks(poll)
+        clearRequest()
+        cancelNotice()
+    }
+
+    private val poll = object : Runnable {
+        override fun run() {
+            val am = audioManager ?: return
+            if (am.mode != AudioManager.MODE_IN_COMMUNICATION) return stop()
+            val now = SystemClock.uptimeMillis()
+            when (CallRoutePolicy.next(isOnAirPods(am), now - connectedAt, askedAt.takeIf { it > 0L }?.let { now - it })) {
+                CallRouteStep.DONE -> {
+                    Log.d(TAG, "call sound on the AirPods after ${now - connectedAt}ms (asked=$ourRequest)")
+                    cancelNotice()
+                    return
+                }
+                CallRouteStep.ASK -> {
+                    askedAt = now
+                    ask(am)
+                }
+                CallRouteStep.TELL -> if (!noticeShown) {
+                    Log.w(TAG, "call sound stays on ${am.communicationDevice?.type}: telling the user")
+                    // Not honoured now, so it must not take effect at some later moment of the call.
+                    clearRequest()
+                    showNotice()
+                } else if (now - askedAt > CallRoutePolicy.TELL_AFTER_ASK_MS + NOTICE_MS) {
+                    return cancelNotice()
+                }
+                CallRouteStep.WAIT -> Unit
+            }
+            handler.postDelayed(this, POLL_MS)
+        }
+    }
+
+    private fun isOnAirPods(am: AudioManager): Boolean =
+        runCatching { am.communicationDevice?.let(::isAirPods) == true }.getOrDefault(false)
+
+    private fun isAirPods(device: AudioDeviceInfo): Boolean =
+        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && device.address.equals(mac, true)
+
+    private fun ask(am: AudioManager) {
+        val target = runCatching { am.availableCommunicationDevices.firstOrNull(::isAirPods) }.getOrNull()
+        ourRequest = target != null && runCatching { am.setCommunicationDevice(target) }.getOrDefault(false)
+        Log.d(TAG, "call sound on ${am.communicationDevice?.type}: asked for the AirPods, " +
+            "available=${target != null} accepted=$ourRequest")
+    }
+
+    private fun clearRequest() {
+        if (!ourRequest) return
+        ourRequest = false
+        runCatching { audioManager?.clearCommunicationDevice() }
+    }
+
+    private fun showNotice() {
+        noticeShown = true
+        val ctx = context ?: return
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(
+            CHANNEL_ID, ctx.getString(R.string.hold_notification_channel_name), NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = ctx.getString(R.string.hold_notification_channel_description) })
+        val text = ctx.getString(R.string.call_sound_elsewhere_text, deviceName)
+        runCatching {
+            nm.notify(NOTIFICATION_ID, NotificationCompat.Builder(ctx, CHANNEL_ID)
+                .setSmallIcon(R.drawable.airpods)
+                .setContentTitle(ctx.getString(R.string.call_sound_elsewhere_title, deviceName))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .build())
+        }.onFailure { Log.w(TAG, "notify failed: ${it.message}") }
+    }
+
+    private fun cancelNotice() {
+        if (!noticeShown) return
+        noticeShown = false
+        (context?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
+    }
+}

@@ -1058,6 +1058,8 @@
     <string name="hold_call_switching">正在切換通話音訊…</string>
     <string name="hold_use_phone">使用手機</string>
     <string name="hold_call_notification_text">通話仍在手機上。輕觸「重試」可轉到 AirPods。</string>
+    <string name="call_sound_elsewhere_title">通話聲音不在 %1$s 上</string>
+    <string name="call_sound_elsewhere_text">若要在該裝置收聽通話，請在通話應用程式的音訊選單中選擇 %1$s。</string>
     <string name="hold_notification_channel_name">暫停播放</string>
     <string name="hold_notification_channel_description">在手機鎖定時以及連線失敗時顯示 AirPods 的連線進度</string>
     <string name="hold_notification_title">無法連線至 %1$s</string>

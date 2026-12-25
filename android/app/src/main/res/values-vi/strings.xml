@@ -1058,6 +1058,8 @@ Yêu cầu giao thức: %4$d</string>
     <string name="hold_call_switching">Đang chuyển âm thanh cuộc gọi…</string>
     <string name="hold_use_phone">Dùng điện thoại</string>
     <string name="hold_call_notification_text">Cuộc gọi vẫn ở trên điện thoại. Nhấn Thử lại để chuyển sang AirPods.</string>
+    <string name="call_sound_elsewhere_title">Âm thanh cuộc gọi không ở %1$s</string>
+    <string name="call_sound_elsewhere_text">Để nghe cuộc gọi ở đó, hãy chọn %1$s trong menu âm thanh của ứng dụng gọi.</string>
     <string name="hold_notification_channel_name">Tạm giữ phát</string>
     <string name="hold_notification_channel_description">Hiển thị tiến trình kết nối AirPods khi điện thoại bị khóa và khi kết nối thất bại</string>
     <string name="hold_notification_title">Không thể kết nối với %1$s</string>

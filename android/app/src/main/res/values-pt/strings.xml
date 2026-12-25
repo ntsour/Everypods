@@ -1058,6 +1058,8 @@ Pedidos do protocolo: %4$d</string>
     <string name="hold_call_switching">A mudar o áudio da chamada…</string>
     <string name="hold_use_phone">Usar telemóvel</string>
     <string name="hold_call_notification_text">A chamada fica no telemóvel. Toque em Tentar novamente para a passar para os AirPods.</string>
+    <string name="call_sound_elsewhere_title">O som da chamada não está em %1$s</string>
+    <string name="call_sound_elsewhere_text">Para ouvir a chamada aí, escolha %1$s no menu de áudio da app de chamadas.</string>
     <string name="hold_notification_channel_name">Pausa de reprodução</string>
     <string name="hold_notification_channel_description">Mostra o progresso da ligação dos AirPods com o telemóvel bloqueado e quando a ligação falha</string>
     <string name="hold_notification_title">Não foi possível ligar a %1$s</string>

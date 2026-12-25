@@ -241,6 +241,10 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
   A2DP events only move the phase to CONNECTING. The headset (HFP) profile connecting moves
   it to ROUTING. `CONNECTED` comes when HFP is connected (in-band ring) or the AirPods are
   `AudioManager.communicationDevice`.
+- **Sound left on the speaker** (`CallAudioRoute`): a VoIP app may choose the output at the answer and not look
+  again when the AirPods connect (WhatsApp on a tablet, 25 Dec 2026: `setSpeakerphoneOn(true)`). 2 s after
+  connecting in `MODE_IN_COMMUNICATION`, EveryPods asks once with `setCommunicationDevice`. If the sound is still
+  elsewhere 2 s later, it drops the request and a notification says to pick the AirPods in the call app.
 - **Failure (10 s):** "Couldn't connect to {name}" with **Retry** (`takeOver("call")` again)
   and **Use phone** (close the popup; the call stays on the phone). With no choice in 12 s,
   the popup just closes.
