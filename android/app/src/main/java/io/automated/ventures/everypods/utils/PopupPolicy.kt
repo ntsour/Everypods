@@ -28,6 +28,9 @@ object PopupPolicy {
     /** A link that comes back within this time, with the case not opened in between, is a brief drop. */
     const val BRIEF_DROP_MS = 30_000L
 
+    /** One video can start several times (three within 5 s on 25 Dec 2026): one pop-up. */
+    const val COMPUTER_CALL_REPEAT_MS = 30_000L
+
     /** Taken off this long ago, a bud no longer tells that an opening is for putting it away. */
     const val PUT_AWAY_MS = 10 * 60_000L
 
@@ -68,6 +71,18 @@ object PopupPolicy {
         !islandOn && !sheetOn -> PopupSurface.NONE
         !inCall -> preferred(islandOn, sheetOn)
         ringing && !locked -> PopupSurface.SHEET
+        else -> PopupSurface.ISLAND
+    }
+
+    /**
+     * Playback started here while a computer keeps the AirPods for its call. Either setting is enough. With the
+     * phone locked or in a call of its own it stays a notification.
+     */
+    fun computerCallSurface(
+        islandOn: Boolean, sheetOn: Boolean, inCall: Boolean, locked: Boolean, sinceShownMs: Long?,
+    ): PopupSurface = when {
+        !islandOn && !sheetOn -> PopupSurface.NONE
+        inCall || locked || within(sinceShownMs, COMPUTER_CALL_REPEAT_MS) -> PopupSurface.NONE
         else -> PopupSurface.ISLAND
     }
 
