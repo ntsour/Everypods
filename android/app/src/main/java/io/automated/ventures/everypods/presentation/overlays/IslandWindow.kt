@@ -82,6 +82,8 @@ enum class IslandType {
     FAILED,
     /** The call's sound is not on the AirPods: says where to pick them, no auto-close (see CallAudioRoute). */
     CALL_SOUND_ELSEWHERE,
+    /** Playback started here, but the AirPods stay in a computer's call: offers to take them. */
+    COMPUTER_IN_CALL,
 }
 
 class IslandWindow(private val context: Context) {
@@ -119,6 +121,11 @@ class IslandWindow(private val context: Context) {
 
     /** True while this island is showing the connecting/failed hold look. */
     val isHolding: Boolean get() = holdMode
+
+    /** The tap on "Take AirPods" ([IslandType.COMPUTER_IN_CALL]). */
+    var onTake: (() -> Unit)? = null
+
+    private var autoCloseMs = AUTO_CLOSE_MS
 
     /** Invoked once when the island is removed from the screen, for any reason. */
     var onClosed: (() -> Unit)? = null
@@ -411,6 +418,26 @@ class IslandWindow(private val context: Context) {
                 }
                 islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
             }
+            IslandType.COMPUTER_IN_CALL -> {
+                autoCloseMs = READ_AND_TAP_MS
+                islandView.findViewById<TextView>(R.id.island_connected_text).text =
+                    context.getString(R.string.computer_in_call_title, otherDeviceName)
+                islandView.findViewById<TextView>(R.id.island_device_name).apply {
+                    text = context.getString(R.string.computer_in_call_text_media)
+                    textSize = 17f
+                }
+                islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
+                islandView.findViewById<View>(R.id.island_hold_buttons).visibility = View.VISIBLE
+                islandView.findViewById<View>(R.id.island_hold_play_on_phone).visibility = View.GONE
+                islandView.findViewById<TextView>(R.id.island_hold_retry).apply {
+                    text = context.getString(R.string.computer_in_call_take)
+                    setOnClickListener {
+                        // First: the handover opens its own island.
+                        forceClose()
+                        onTake?.invoke()
+                    }
+                }
+            }
             IslandType.MOVED_TO_OTHER_DEVICE -> {
                 if (otherDeviceName == null || otherDeviceName.isEmpty()) {
                     e("IslandWindow", "Other device name is null or empty for MOVED_TO_OTHER_DEVICE type")
@@ -611,7 +638,7 @@ class IslandWindow(private val context: Context) {
         if (holdMode) return
         autoCloseHandler = Handler(Looper.getMainLooper())
         autoCloseRunnable = Runnable { close() }
-        autoCloseHandler?.postDelayed(autoCloseRunnable!!, 4500)
+        autoCloseHandler?.postDelayed(autoCloseRunnable!!, autoCloseMs)
     }
 
     private fun springBackWithInertia(velocity: Float) {
@@ -896,5 +923,11 @@ class IslandWindow(private val context: Context) {
             e.printStackTrace()
             isClosing = false
         }
+    }
+
+    private companion object {
+        const val AUTO_CLOSE_MS = 4_500L
+        /** Two sentences to read and a button to reach. */
+        const val READ_AND_TAP_MS = 10_000L
     }
 }

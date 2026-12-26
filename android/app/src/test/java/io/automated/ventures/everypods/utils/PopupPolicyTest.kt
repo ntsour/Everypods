@@ -101,4 +101,29 @@ class PopupPolicyTest {
         assertFalse(PopupPolicy.isBriefDrop(nowMs = 130_000, disconnectedAtMs = 90_000, caseOpenedAtMs = 0))
         assertFalse(PopupPolicy.isBriefDrop(nowMs = 100_000, disconnectedAtMs = 0, caseOpenedAtMs = 0))
     }
+
+    private fun computerCall(
+        island: Boolean = true, sheet: Boolean = true, inCall: Boolean = false, locked: Boolean = false, since: Long? = null,
+    ) = PopupPolicy.computerCallSurface(island, sheet, inCall, locked, since)
+
+    @Test
+    fun `playing here during a computer's call shows the island, whichever pop-up is on`() {
+        assertEquals(ISLAND, computerCall())
+        assertEquals(ISLAND, computerCall(sheet = false))
+        assertEquals(ISLAND, computerCall(island = false))
+        assertEquals(NONE, computerCall(island = false, sheet = false))
+    }
+
+    @Test
+    fun `a locked phone or a call here leaves it to the notification`() {
+        assertEquals(NONE, computerCall(locked = true))
+        assertEquals(NONE, computerCall(inCall = true))
+    }
+
+    @Test
+    fun `one video that starts three times shows one island`() {
+        assertEquals(NONE, computerCall(since = 1_680))
+        assertEquals(NONE, computerCall(since = 4_470))
+        assertEquals(ISLAND, computerCall(since = 30_000))
+    }
 }

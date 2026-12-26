@@ -4201,6 +4201,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var infoSheet: PopupWindow? = null
     private var sheetShownAtMs: Long? = null
     private var popupShownAtMs: Long? = null
+    private var computerCallShownAtMs: Long? = null
     private var caseOpenedAtMs = 0L
     private var lidClosedAtMs = 0L
     /** When the direct link last had a bud in an ear. */
@@ -4250,6 +4251,39 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             popupShownAtMs = now
         }
+    }
+
+    /**
+     * Says that the AirPods stay in [computer]'s call while media plays here (main thread).
+     * Returns false when only the notification should tell it.
+     */
+    private fun showComputerCallIsland(computer: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val surface = PopupPolicy.computerCallSurface(
+            islandOn = sharedPreferences.getBoolean("show_island_popup", true),
+            sheetOn = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
+            inCall = isInAnyCall(),
+            locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked,
+            sinceShownMs = computerCallShownAtMs?.let { now - it },
+        )
+        if (surface != PopupSurface.ISLAND || islandOpen || !Settings.canDrawOverlays(this)) return false
+        infoSheet?.close()
+        val island = IslandWindow(applicationContext)
+        island.onTake = ::takeFromComputer
+        islandWindow = island
+        // Closed by updatePopupsForCall() when a call comes in here.
+        infoIsland = island
+        island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this,
+            IslandType.COMPUTER_IN_CALL, otherDeviceName = computer)
+        computerCallShownAtMs = now
+        popupShownAtMs = now
+        return true
+    }
+
+    /** "Take AirPods" on the pop-up or the notification: the user wants them here despite the computer's call. */
+    private fun takeFromComputer() {
+        getSystemService(NotificationManager::class.java).cancel(COMPUTER_CALL_NOTIFICATION_ID)
+        takeOver("music", manualTakeOverAfterReversed = true)
     }
 
     /** The handover progress opened a pop-up: connecting and wearing right after it need no second one. */
@@ -6020,8 +6054,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         if (intent?.action == ACTION_TAKE_FROM_COMPUTER) {
             Log.d(TAG, "Take AirPods from the computer's call (user action)")
-            getSystemService(NotificationManager::class.java).cancel(COMPUTER_CALL_NOTIFICATION_ID)
-            takeOver("music", manualTakeOverAfterReversed = true)
+            takeFromComputer()
         }
         if (intent?.action == "io.automated.ventures.everypods.RECONNECT_AFTER_REVERSE") {
             Log.d(TAG, "reconnect after reversed received, taking over")
@@ -6131,8 +6164,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     /**
-     * An automatic takeover found a computer holding the AirPods for a call: leave them
-     * there and offer a manual "Take AirPods" from a notification.
+     * An automatic takeover found a computer holding the AirPods for a call: leave them there and offer a
+     * manual "Take AirPods". For media the island says so; the notification stays behind it without a sound,
+     * and is all there is for a call ringing here (the island could cover its buttons).
      */
     @SuppressLint("MissingPermission")
     private fun skipTakeoverForComputerCall(peers: Set<String>, takingOverFor: String, stage: String) {
@@ -6152,7 +6186,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val take = PendingIntent.getService(this, 0, Intent(this, AirPodsService::class.java)
             .setPackage(packageName).setAction(ACTION_TAKE_FROM_COMPUTER),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, COMPUTER_CALL_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, COMPUTER_CALL_CHANNEL_ID)
             .setSmallIcon(R.drawable.airpods)
             .setContentTitle(getString(R.string.computer_in_call_title, name))
             .setContentText(getString(
@@ -6163,9 +6197,13 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS)
             .addAction(R.drawable.ic_bluetooth, getString(R.string.computer_in_call_take), take)
-            .build()
-        runCatching { nm.notify(COMPUTER_CALL_NOTIFICATION_ID, notification) }
-            .onFailure { Log.w(TAG, "computer-call notification failed: ${it.message}") }
+        Handler(Looper.getMainLooper()).post {
+            val shown = takingOverFor == "music" && runCatching { showComputerCallIsland(name) }
+                .onFailure { Log.w(TAG, "computer-call island failed: ${it.message}") }.getOrDefault(false)
+            Log.d(TAG, "computer-call island shown=$shown")
+            runCatching { nm.notify(COMPUTER_CALL_NOTIFICATION_ID, builder.setSilent(shown).build()) }
+                .onFailure { Log.w(TAG, "computer-call notification failed: ${it.message}") }
+        }
     }
 
     private fun submitExplicitAudioIntent(target: BluetoothDevice?,
@@ -6419,8 +6457,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
                 // A computer holder needs a moment to drop its link; connecting
                 // during its teardown made the first page fail with a 30 s timeout.
-                val computerHolders = io.automated.ventures.everypods.utils.ComputerReleaseGate.computerHolders(
-                    requestedPeers, CrossDevice.holders, ::isComputerPeer)
+                val gate = io.automated.ventures.everypods.utils.ComputerReleaseGate
+                val computerHolders = gate.computersToAwait(
+                    gate.computerHolders(requestedPeers, CrossDevice.holders, ::isComputerPeer),
+                    CrossDevice.freshPeerAudioUse(), manual = manualTakeOverAfterReversed)
                 if (computerHolders.isEmpty()) {
                     connect()
                 } else {
