@@ -8,8 +8,8 @@ They work together with
 
 | | Newest version | Needs | Guide |
 | --- | --- | --- | --- |
-| **Mac** | [EveryPods 1.2.0 for Mac](mac/EveryPods-mac-1.2.0.zip) | Apple silicon, macOS 13 or newer | [Mac guide](../docs/guide/mac.md) |
-| **Windows** | [EveryPods 1.2.0 for Windows](windows/EveryPods-windows-1.2.0.zip) | 64-bit Windows 10 (1803) or newer, Bluetooth | [Windows guide](../docs/guide/windows.md) |
+| **Mac** | [EveryPods 1.3.0 for Mac](mac/EveryPods-mac-1.3.0.zip) | Apple silicon, macOS 13 or newer | [Mac guide](../docs/guide/mac.md) |
+| **Windows** | [EveryPods 1.3.0 for Windows](windows/EveryPods-windows-1.3.0.zip) | 64-bit Windows 10 (1803) or newer, Bluetooth | [Windows guide](../docs/guide/windows.md) |
 
 Older versions are in [`mac/`](mac) and [`windows/`](windows). See the
 [changelog](../CHANGELOG.md) for what changed.
@@ -38,13 +38,13 @@ Compare the file's SHA-256 with the one listed in [`mac/`](mac/README.md) or
 On a Mac, in Terminal:
 
 ```sh
-shasum -a 256 ~/Downloads/EveryPods-mac-1.2.0.zip
+shasum -a 256 ~/Downloads/EveryPods-mac-1.3.0.zip
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-Get-FileHash $HOME\Downloads\EveryPods-windows-1.2.0.zip
+Get-FileHash $HOME\Downloads\EveryPods-windows-1.3.0.zip
 ```
 
 ## About the source code
