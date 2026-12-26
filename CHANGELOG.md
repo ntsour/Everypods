@@ -3,13 +3,35 @@
 Dates are when each version was prepared. Google Play may offer an Android
 version a few days later.
 
-## Not released yet · Android
+## 1.3.0 · 26 December 2026 · Android, Mac, Windows
+
+Android:
 
 - New: the listening mode can change by time of day, in **Controls → ANC profiles**.
+- Each pop-up has one job: the large one when you open the case, the small one
+  when the AirPods connect or move. They stay clear of the call buttons.
+- New: a pop-up says when a call's sound isn't on the AirPods, and how to move it.
+- New: a pop-up says when a call on your computer keeps the AirPods, with a
+  **Take AirPods** button.
+- A warning when the phone's settings stop EveryPods in the background.
+- The AirPods connect when you open the case even if another device is offline.
+- Fixed the microphone staying muted after a call that ended muted.
+- Fixed gesture and mute tones also playing on the phone's speaker.
+- Fixed open screens showing old AirPods settings after a reconnect.
 - Heart rate sharing with Wahoo is no longer marked experimental.
 - Removed the battery widget. The listening mode widget stays.
 - Head gestures are no longer offered for AirPods 3, which don't support them.
-- Fixed an open screen showing the old listening mode after the AirPods reconnect.
+
+Mac:
+
+- A video you start in Chrome brings the AirPods back even if another tab is
+  making sound.
+- Alert sounds no longer take the AirPods.
+- Music no longer stays open after EveryPods pauses a player.
+
+Windows:
+
+- A ringing Teams call no longer takes the AirPods. Answering it does.
 
 ## 1.2.1 · 23 December 2026 · Android
 
