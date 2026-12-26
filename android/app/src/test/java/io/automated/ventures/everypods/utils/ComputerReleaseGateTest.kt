@@ -58,4 +58,18 @@ class ComputerReleaseGateTest {
         assertEquals(setOf(pc), ComputerReleaseGate.computersInCall(setOf(pc.lowercase()), mapOf(pc to PeerAudioUse.CALL)))
         assertEquals(setOf(pc), ComputerReleaseGate.computersInCall(setOf(pc), mapOf(pc.lowercase() to PeerAudioUse.CALL)))
     }
+
+    @Test
+    fun `Take AirPods does not wait for a computer that refuses because of its call`() {
+        val inCall = mapOf(pc to PeerAudioUse.CALL)
+        assertEquals(emptySet<String>(), ComputerReleaseGate.computersToAwait(setOf(pc), inCall, manual = true))
+        assertEquals(setOf(pc), ComputerReleaseGate.computersToAwait(setOf(pc), inCall, manual = false))
+    }
+
+    @Test
+    fun `Take AirPods still waits for a computer that is letting go`() {
+        val media = mapOf(pc to PeerAudioUse.MEDIA)
+        assertEquals(setOf(pc), ComputerReleaseGate.computersToAwait(setOf(pc), media, manual = true))
+        assertEquals(setOf(pc), ComputerReleaseGate.computersToAwait(setOf(pc), emptyMap(), manual = true))
+    }
 }

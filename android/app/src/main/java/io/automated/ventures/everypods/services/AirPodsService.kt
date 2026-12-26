@@ -6457,8 +6457,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
                 // A computer holder needs a moment to drop its link; connecting
                 // during its teardown made the first page fail with a 30 s timeout.
-                val computerHolders = io.automated.ventures.everypods.utils.ComputerReleaseGate.computerHolders(
-                    requestedPeers, CrossDevice.holders, ::isComputerPeer)
+                val gate = io.automated.ventures.everypods.utils.ComputerReleaseGate
+                val computerHolders = gate.computersToAwait(
+                    gate.computerHolders(requestedPeers, CrossDevice.holders, ::isComputerPeer),
+                    CrossDevice.freshPeerAudioUse(), manual = manualTakeOverAfterReversed)
                 if (computerHolders.isEmpty()) {
                     connect()
                 } else {

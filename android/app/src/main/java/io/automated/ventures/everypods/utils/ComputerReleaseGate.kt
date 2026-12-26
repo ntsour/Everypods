@@ -65,4 +65,16 @@ object ComputerReleaseGate {
             .filter { byPeer[it] == io.automated.ventures.everypods.utils.peer.PeerAudioUse.CALL }
             .toSet()
     }
+
+    /**
+     * The computer holders worth waiting for. One in a call refuses at once and keeps its link up, so "Take
+     * AirPods" has no teardown to wait for: on 26 Dec 2026 it lost 6 s to [ACK_TIMEOUT_MS]. An automatic
+     * takeover keeps waiting, because it gives up when it sees the call.
+     */
+    fun computersToAwait(
+        computerHolders: Set<String>,
+        audioUse: Map<String, io.automated.ventures.everypods.utils.peer.PeerAudioUse>,
+        manual: Boolean,
+    ): Set<String> =
+        if (manual) computerHolders - computersInCall(computerHolders, audioUse) else computerHolders
 }
