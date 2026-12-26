@@ -196,4 +196,11 @@ class LidAutoconnectPolicyTest {
             assertFalse(it, LidAutoconnectPolicy.advertisesNoConnection(it, 1_000L, 1_000L))
         }
     }
+
+    @Test
+    fun `the last holder lets Play on another linked device go first`() {
+        val playAfterOpeningMs = 4_500L // 26 Dec 2026
+        assertTrue(LidAutoconnectPolicy.caseOpenDelayMs(otherDeviceLinked = true) > playAfterOpeningMs)
+        assertEquals(400L, LidAutoconnectPolicy.caseOpenDelayMs(otherDeviceLinked = false))
+    }
 }

@@ -123,6 +123,19 @@ object LidAutoconnectPolicy {
     ): Boolean = active && enabled && !peerHolding && requestedDeadlineMs == activeDeadlineMs &&
         nowMs < activeDeadlineMs && nowMs >= peerCooldownUntilMs && nowMs >= contentionUntilMs
 
+    /** Under the lid-close timeout, so a quick close cancels first. */
+    const val CASE_OPEN_DELAY_MS = 400L
+    /** On 26 Dec 2026 Play on the other phone came 4.5 s after the case opened. */
+    const val CASE_OPEN_DELAY_SHARED_MS = 6_000L
+
+    /**
+     * Wait before the last holder connects on a case opening. With another device linked, Play there gets the
+     * AirPods first. Taking them back from a phone that has just connected can start a loop: its Android settings
+     * app reconnects each time the AirPods drop it, and EveryPods has no permission to disconnect there.
+     */
+    fun caseOpenDelayMs(otherDeviceLinked: Boolean): Long =
+        if (otherDeviceLinked) CASE_OPEN_DELAY_SHARED_MS else CASE_OPEN_DELAY_MS
+
     const val CONTESTED_CONNECTION_WINDOW_MS = 8_000L
     const val CONTENTION_COOLDOWN_MS = 15_000L
 

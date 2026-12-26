@@ -37,7 +37,10 @@ it. Shared acquisition continues to require the existing peer reservation, with
 an offline exception only for the remembered last holder when no peer is reachable.
 
 Lid opening starts a bounded 15-second opportunity to recover, initially after
-400 ms. Closing the case with both buds charging cancels it. Closing an empty case
+400 ms, or after 6 s when another device is linked: Play there gets the AirPods first. On 26 Dec 2026 a tablet
+connected on the case opening and Play on the phone came 3 s later. The tablet's Android settings app then took
+the AirPods back five times, and EveryPods has no permission to disconnect there. Play on the last holder itself
+connects at once. Closing the case with both buds charging cancels it. Closing an empty case
 after removing the buds preserves the remaining opportunity. Ear insertion can
 start the same bounded recovery for the remembered holder if a lid event was
 missed. Delayed profile callbacks recheck cancellation, cooldowns and peer

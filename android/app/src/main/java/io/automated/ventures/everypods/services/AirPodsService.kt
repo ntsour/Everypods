@@ -8558,11 +8558,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }, 45_000L)
         pendingLidAutoconnectRunnable = runnable
-        // Delay slightly under LID_CLOSE_TIMEOUT so a quick close cancels first.
-        lidAutoconnectHandler.postDelayed(runnable, 400L)
+        val delayMs = LidAutoconnectPolicy.caseOpenDelayMs(
+            otherDeviceLinked = shared && CrossDevice.configuredPeers.any { CrossDevice.isConnectedTo(it) })
+        lidAutoconnectHandler.postDelayed(runnable, delayMs)
         LidAutoconnectDiagnostics.logEvent(
             "schedule",
-            mapOf("delayMs" to 400, "feature" to true),
+            mapOf("delayMs" to delayMs, "feature" to true),
         )
     }
 
