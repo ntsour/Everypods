@@ -773,18 +773,34 @@ private fun PeerConnectionWarning(
     val offlinePeers = state.crossDevicePeers.filter { !it.connected }
     if (offlinePeers.isEmpty()) return
 
-    val message = if (offlinePeers.size == 1) {
-        stringResource(R.string.peer_connection_warning_one, offlinePeers.single().name)
-    } else {
-        stringResource(R.string.peer_connection_warning_many, offlinePeers.size)
-    }
+    // Retrying can't help a device that is no longer paired; only pairing it again does.
+    val unpaired = offlinePeers.filter { it.bondLost }
+    val others = offlinePeers - unpaired.toSet()
+    val context = LocalContext.current
+    val message = buildList {
+        unpaired.forEach { add(stringResource(R.string.peer_bond_lost_text, it.name)) }
+        when (others.size) {
+            0 -> Unit
+            1 -> add(stringResource(R.string.peer_connection_warning_one, others.single().name))
+            else -> {
+                add(others.joinToString(", ") { it.name })
+                add(stringResource(R.string.peer_connection_warning_many, others.size))
+            }
+        }
+    }.joinToString("\n")
 
     HomeWarningCard(
-        title = if (offlinePeers.size == 1) stringResource(R.string.peer_connection_warning_title)
-        else stringResource(R.string.peer_connection_warning_title_many, offlinePeers.size),
+        title = when {
+            unpaired.isNotEmpty() -> stringResource(R.string.peer_bond_lost_title, unpaired.joinToString(", ") { it.name })
+            others.size == 1 -> stringResource(R.string.peer_connection_warning_title)
+            else -> stringResource(R.string.peer_connection_warning_title_many, others.size)
+        },
         message = message,
-        actionLabel = stringResource(R.string.peer_connection_warning_retry),
-        onAction = onRetry,
+        actionLabel = stringResource(if (unpaired.isNotEmpty()) R.string.ui_bluetooth else R.string.peer_connection_warning_retry),
+        onAction = {
+            if (unpaired.isEmpty()) onRetry()
+            else runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        },
         dark = dark,
         tag = "peer_connection_warning",
     )

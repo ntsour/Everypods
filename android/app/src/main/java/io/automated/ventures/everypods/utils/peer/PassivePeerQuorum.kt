@@ -3,13 +3,15 @@ package io.automated.ventures.everypods.utils.peer
 /**
  * When a configured peer this phone can't reach stops blocking an automatic connect. A reachable peer never does:
  * it must report the AirPods released. The remaining risk is a peer that is using them out of reach, so either the
- * AirPods themselves advertise that no device is connected to them, or the peer has been gone for a long time.
+ * AirPods themselves advertise that no device is connected to them, or the peer has been gone for a long time and
+ * the AirPods don't look in use. Time alone isn't enough: on 28 Dec a phone whose pairing was gone for a day played
+ * on the AirPods, and the idle phone took them six times in ten minutes.
  */
 object UnreachablePeerRule {
     const val IGNORE_AFTER_MS = 10 * 60_000L
 
-    fun mayIgnore(airPodsAdvertiseDisconnected: Boolean, unreachableForMs: Long): Boolean =
-        airPodsAdvertiseDisconnected || unreachableForMs >= IGNORE_AFTER_MS
+    fun mayIgnore(airPodsAdvertiseDisconnected: Boolean, airPodsMayBeInUse: Boolean, unreachableForMs: Long): Boolean =
+        airPodsAdvertiseDisconnected || (!airPodsMayBeInUse && unreachableForMs >= IGNORE_AFTER_MS)
 }
 
 /** How long each configured peer has been out of reach, counted only while it could have been reached. */
