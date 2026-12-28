@@ -65,7 +65,7 @@ abstract class ArchiveR8MappingTask : DefaultTask() {
     }
 }
 
-val appVersionName = "1.3.0"
+val appVersionName = "1.3.1"
 
 plugins {
     alias(libs.plugins.protobuf)
@@ -119,7 +119,7 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 144
+        versionCode = 145
         versionName = appVersionName
         buildConfigField("Boolean", "DIRCON_ENABLED", "false")
         manifestPlaceholders["appLabel"] = "EveryPods"

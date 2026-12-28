@@ -3,6 +3,13 @@
 Dates are when each version was prepared. Google Play may offer an Android
 version a few days later.
 
+## 1.3.1 · 28 December 2026 · Android
+
+- Opening the case no longer takes the AirPods from another of your devices that
+  may be using them, even when the two devices can't reach each other.
+- A notification when your phone loses its pairing with another of your devices,
+  and Home names the device and opens Bluetooth settings.
+
 ## 1.3.0 · 26 December 2026 · Android, Mac, Windows
 
 Android:
