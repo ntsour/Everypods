@@ -13,8 +13,7 @@ object AndroidHiddenProfileCommands {
     fun connect(proxy: BluetoothProfile, device: BluetoothDevice?): Boolean? =
         proxy.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(proxy, device) as? Boolean
 
-    fun disconnect(proxy: BluetoothProfile, device: BluetoothDevice?) {
+    fun disconnect(proxy: BluetoothProfile, device: BluetoothDevice?): Boolean? =
         proxy.javaClass.getDeclaredMethod("disconnect", BluetoothDevice::class.java).apply { isAccessible = true }
-            .invoke(proxy, device)
-    }
+            .invoke(proxy, device) as? Boolean
 }

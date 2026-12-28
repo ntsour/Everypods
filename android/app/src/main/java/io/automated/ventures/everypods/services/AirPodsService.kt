@@ -75,6 +75,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.graphics.Color
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.session.MediaSessionManager
 import android.net.Uri
@@ -148,6 +149,8 @@ import io.automated.ventures.everypods.utils.HeadGestureStream
 import io.automated.ventures.everypods.utils.HeadMotionServiceChoice
 import io.automated.ventures.everypods.utils.HeadGesturePolicy
 import io.automated.ventures.everypods.utils.CallAudioState
+import io.automated.ventures.everypods.utils.CallLinkRepair
+import io.automated.ventures.everypods.utils.CallSound
 import io.automated.ventures.everypods.utils.HeadGesturePrefs
 import io.automated.ventures.everypods.utils.GestureFeedback
 import io.automated.ventures.everypods.data.StemPressDefaults
@@ -1200,6 +1203,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         /** Desktop apps end a call's report after up to 10 s of quiet. */
         private const val CALL_RETRY_WINDOW_MS = 20_000L
         private const val CALL_RETRY_POLL_MS = 1_000L
+        private const val CALL_LINK_POLL_MS = 250L
         /** A peer snapshot waits this long for phone, Telecom and playback state, then reports unknown audio use. */
         private const val PEER_AUDIO_READ_TIMEOUT_MS = 250L
         private const val GYM_MODE_NOTIFICATION_REQUEST_CODE = 73
@@ -2048,6 +2052,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     TelephonyManager.CALL_STATE_RINGING -> {
                         telephonyCallIsVoip = telecomCallIsVoip()
                         Log.d(TAG, "Call state: RINGING voip=$telephonyCallIsVoip")
+                        if (!telephonyCallIsVoip) callLinkRepair.onRinging()
                         reconcileHeadGestures()
                         isCallRinging = true
                         onVoipSignalsChanged()
@@ -2072,6 +2077,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         isInCall = true
                         if (telephonyCallIsVoip) onVoipSignalsChanged()
                         else {
+                            callLinkRepair.onAnswered()
+                            watchCallLink()
                             updatePopupsForCall()
                             CrossDevice.pushSnapshotIfChanged()
                             CoroutineScope(Dispatchers.IO).launch { takeOverForCall(voip = false, "answered") }
@@ -2085,6 +2092,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                     TelephonyManager.CALL_STATE_IDLE -> {
                         PlaybackHold.onCallEnded()
+                        callLinkRepair.onCallEnded()
+                        watchCallLink()
                         Log.d(TAG, "Call state: IDLE")
                         reconcileHeadGestures()
                         isInCall = false
@@ -2558,6 +2567,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     // a stale pendingMac shouldn't auto-resume on a later A2DP blip.
                     MediaController.cancelPendingMusicTakeover()
                     PlaybackHold.onOwnershipLost()
+                    gestureHandler.post { callLinkRepair.onAirPodsLost() }
                 }
             }
 
@@ -2582,6 +2592,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // Clear any pending music-takeover replay — we just gave up ownership.
                 MediaController.cancelPendingMusicTakeover()
                 PlaybackHold.onOwnershipLost()
+                gestureHandler.post { callLinkRepair.onAirPodsLost() }
                 val inCase = areBothPodsInCase()
                 if (reasonReverseTapped) {
                     Log.d(TAG, "reverse tapped (already disconnected above)")
@@ -5921,6 +5932,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         ?.getString("mac_address", null)
 
                     if (savedMac != null && bluetoothDevice.address == savedMac) {
+                        // Our own short drop of the music link in a call: the AirPods never left, so nothing here
+                        // (the control link, the peers, the call status) may take it for a disconnect.
+                        if (action == "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" &&
+                            ServiceManager.getService()?.isOwnMusicLinkChange(connectionState) == true) return
                         LidAutoconnectDiagnostics.logEvent("profile_state", mapOf(
                             "profile" to if (action == "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED") "a2dp" else "headset",
                             "state" to connectionState,
@@ -5944,6 +5959,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 PlaybackHold.onA2dpDisconnected(bluetoothDevice.address)
                             }
                         } else {
+                            if (connectionState == BluetoothProfile.STATE_CONNECTED) {
+                                ServiceManager.getService()?.onHeadsetProfileConnected()
+                            }
                             // Headset (HFP) transitions drive the call-status phases.
                             PlaybackHold.onHeadsetState(bluetoothDevice.address, connectionState)
                         }
@@ -6237,6 +6255,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** The link is gone, so a pending check would only page AirPods that just left. */
     fun onHeadsetAclDisconnected() {
+        callLinkRepair.onAirPodsLost()
         headsetLinkedHere = false
         lidAutoconnectHandler.removeCallbacks(headsetLinkMediaCheck)
     }
@@ -7225,6 +7244,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             },
         )
         LidAutoconnectDiagnostics.logEvent("takeover_yield", mapOf("generation" to yieldToken))
+        gestureHandler.post { callLinkRepair.onAirPodsLost() }
 
         // A newer peer intent invalidates our delayed retries/replay immediately.
         // A subsequent genuine local Play creates a new generation and may reclaim.
@@ -7436,6 +7456,72 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
     }
 
+    /** Gets a phone call onto AirPods that joined it mid-ring. Main thread only. See [CallLinkRepair]. */
+    private val callLinkRepair = CallLinkRepair(object : CallLinkRepair.Port {
+        private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+
+        override fun nowMs() = SystemClock.elapsedRealtime()
+
+        override fun phoneCallAudioRunning() = audio.mode == AudioManager.MODE_IN_CALL
+
+        override fun callSound(): CallSound {
+            val output = runCatching { audio.communicationDevice }.getOrNull()
+            return when {
+                output == null || output.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> CallSound.EARPIECE
+                output.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && output.address.equals(macAddress, true) -> CallSound.AIRPODS
+                else -> CallSound.OTHER
+            }
+        }
+
+        override fun mayBeWorn() = resolvedEarState().worn != false
+
+        override fun dropMusicLink() = commandMusicLink("drop") { proxy, target ->
+            io.automated.ventures.everypods.bluetooth.audio.AndroidHiddenProfileCommands.disconnect(proxy, target)
+        }
+
+        override fun restoreMusicLink() {
+            commandMusicLink("restore") { proxy, target ->
+                io.automated.ventures.everypods.bluetooth.audio.AndroidHiddenProfileCommands.connect(proxy, target)
+            }
+        }
+    })
+
+    /** Both commands need only BLUETOOTH_CONNECT (A2dpServiceBinder, Android 17). */
+    private fun commandMusicLink(what: String, command: (BluetoothProfile, BluetoothDevice) -> Any?): Boolean {
+        val result = runCatching {
+            val proxy = bluetoothA2dpProxy ?: error("no A2DP proxy")
+            command(proxy, getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(macAddress))
+        }
+        Log.i(TAG, "call link repair: $what music link: " +
+            result.fold({ "accepted=$it" }, { "failed ${it.cause ?: it}" }))
+        return result.getOrNull() == true
+    }
+
+    private val callLinkTick = object : Runnable {
+        override fun run() {
+            callLinkRepair.tick()
+            if (callLinkRepair.watching) gestureHandler.postDelayed(this, CALL_LINK_POLL_MS)
+        }
+    }
+
+    /** Older Android versions pick a call's output differently and aren't known to miss the AirPods. */
+    private fun watchCallLink() {
+        gestureHandler.removeCallbacks(callLinkTick)
+        if (Build.VERSION.SDK_INT >= 37 && callLinkRepair.watching) gestureHandler.post(callLinkTick)
+    }
+
+    private fun onHeadsetProfileConnected() {
+        callLinkRepair.onHeadsetConnected()
+        watchCallLink()
+    }
+
+    private fun isOwnMusicLinkChange(state: Int): Boolean {
+        if (!callLinkRepair.ownsMusicLinkChanges) return false
+        Log.d(TAG, "call link repair: music link state=$state is our own change")
+        if (state == BluetoothProfile.STATE_CONNECTED) callLinkRepair.onMusicLinkConnected()
+        return true
+    }
+
     private fun connectAudio(
         context: Context,
         device: BluetoothDevice?,
@@ -7588,6 +7674,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         io.automated.ventures.everypods.utils.AncProfilesManager.detach(ancProfilesHost)
         io.automated.ventures.everypods.presentation.overlays.HoldOverlayController.stop()
         PlaybackHold.shutdown()
+        callLinkRepair.onCallEnded()
+        gestureHandler.removeCallbacks(callLinkTick)
         io.automated.ventures.everypods.automation.GymAutomationDiagnostics.record(this,
             "service destroyed ${io.automated.ventures.everypods.automation.GymAutomationDiagnostics.environment(this)}")
         caseEpisodeWakeGuard.close()
