@@ -1452,6 +1452,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         ) {
             sharePeerBattery(device)
             val caseNow = SystemClock.elapsedRealtime()
+            recordHeadsetUse(device)
             submitPassiveBleAvailability(device, caseNow)
             if (bleConfirmsStored(device, caseNow) && !hasFreshAacpRemovalEvidence(caseNow)) {
                 invalidateRemoteCaseEvidence()
@@ -5790,6 +5791,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             svc.localCaseObservations.clear()
                         }
                         svc.invalidateRemoteCaseEvidence()
+                        svc.headsetLinkedHere = false
                     }
                     CrossDevice.onBluetoothStateChanged(context, enabled = false)
                     ServiceManager.getService()?.onHeartRateBluetoothAdapterChanged(false)
@@ -6227,12 +6229,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     fun onHeadsetAclConnected(address: String) {
         val saved = sharedPreferences.getString("mac_address", null)
         if (saved == null || !saved.equals(address, ignoreCase = true)) return
+        headsetLinkedHere = true
+        headsetUseEvidence.clear()
         lidAutoconnectHandler.removeCallbacks(headsetLinkMediaCheck)
         lidAutoconnectHandler.postDelayed(headsetLinkMediaCheck, HEADSET_LINK_MEDIA_CHECK_DELAY_MS)
     }
 
     /** The link is gone, so a pending check would only page AirPods that just left. */
     fun onHeadsetAclDisconnected() {
+        headsetLinkedHere = false
         lidAutoconnectHandler.removeCallbacks(headsetLinkMediaCheck)
     }
 
@@ -8407,6 +8412,27 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             SystemClock.elapsedRealtime()) && bleManager.isIdentityVerified(status.address)
     }
 
+    private val headsetUseEvidence = io.automated.ventures.everypods.utils.HeadsetUseEvidence()
+
+    /** The AirPods have a Bluetooth link to this phone, with or without audio. */
+    @Volatile private var headsetLinkedHere = false
+
+    private fun recordHeadsetUse(status: BLEManager.AirPodsStatus) {
+        if (!bleManager.isIdentityVerified(status.address)) return
+        headsetUseEvidence.observe(status.connectionState, status.isLeftInEar || status.isRightInEar,
+            status.observedAtElapsedMs, linkedHere = headsetLinkedHere || holdsAirPods())
+    }
+
+    /**
+     * True when the AirPods' own adverts say that a device other than this phone may be using them: playing, in a
+     * call, or worn while connected to something. An automatic connect must not take them from it.
+     */
+    fun airPodsMayBeInUseElsewhere(): Boolean {
+        if (!::bleManager.isInitialized) return false
+        bleManager.getMostRecentStatus()?.let(::recordHeadsetUse)
+        return headsetUseEvidence.mayBeInUse(SystemClock.elapsedRealtime())
+    }
+
     /** Re-check ownership before every delayed passive retry. */
     private fun mayRecoverOfflineLastHolder(): Boolean =
         CrossDeviceReconnectPolicy.mayRecoverOfflineLastHolder(
@@ -8414,6 +8440,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             AudioLeasePrefs.leaseEverSet(sharedPreferences),
             CrossDevice.configuredPeers.any { CrossDevice.isConnectedTo(it) },
             CrossDevice.isAvailable,
+            airPodsMayBeInUseElsewhere(),
         )
 
     private fun mayContinueLidAutoconnect(): Boolean {

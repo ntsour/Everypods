@@ -29,10 +29,10 @@ object CrossDeviceReconnectPolicy {
         reachabilityProbeRequested: Boolean = false,
     ): Boolean = !localAirPodsConnected || manualAttemptRequested || reachabilityProbeRequested
 
-    /** Only the remembered holder may recover without any reachable peers. */
-    fun mayRecoverOfflineLastHolder(leaseHolder: Boolean, leaseEverSet: Boolean,
-                                   anyPeerReachable: Boolean, peerHolding: Boolean): Boolean =
-        leaseHolder && leaseEverSet && !anyPeerReachable && !peerHolding
+    /** Only the remembered holder may recover without any reachable peers, and not from a device that may be using them. */
+    fun mayRecoverOfflineLastHolder(leaseHolder: Boolean, leaseEverSet: Boolean, anyPeerReachable: Boolean,
+                                   peerHolding: Boolean, airPodsMayBeInUse: Boolean): Boolean =
+        leaseHolder && leaseEverSet && !anyPeerReachable && !peerHolding && !airPodsMayBeInUse
 
     /** Shared passive acquisition additionally needs a live distributed reservation. */
     fun mayPassivelyAcquire(

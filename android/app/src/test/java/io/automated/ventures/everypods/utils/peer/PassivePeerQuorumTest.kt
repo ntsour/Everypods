@@ -59,9 +59,15 @@ class PassivePeerQuorumTest {
     }
 
     @Test fun `an unreachable peer is ignored when the AirPods say free or after ten minutes`() {
-        assertTrue(UnreachablePeerRule.mayIgnore(airPodsAdvertiseDisconnected = true, unreachableForMs = 0))
-        assertFalse(UnreachablePeerRule.mayIgnore(false, UnreachablePeerRule.IGNORE_AFTER_MS - 1))
-        assertTrue(UnreachablePeerRule.mayIgnore(false, UnreachablePeerRule.IGNORE_AFTER_MS))
+        assertTrue(UnreachablePeerRule.mayIgnore(airPodsAdvertiseDisconnected = true, airPodsMayBeInUse = false, unreachableForMs = 0))
+        assertFalse(UnreachablePeerRule.mayIgnore(false, false, UnreachablePeerRule.IGNORE_AFTER_MS - 1))
+        assertTrue(UnreachablePeerRule.mayIgnore(false, false, UnreachablePeerRule.IGNORE_AFTER_MS))
+    }
+
+    @Test fun `an unreachable peer is never ignored while the AirPods may be in use`() {
+        assertFalse(UnreachablePeerRule.mayIgnore(false, true, UnreachablePeerRule.IGNORE_AFTER_MS))
+        assertFalse(UnreachablePeerRule.mayIgnore(false, true, 24 * 60 * 60_000L))
+        assertTrue(UnreachablePeerRule.mayIgnore(true, true, 0))
     }
 
     @Test fun `unreachable time starts when the peer was configured, last linked, or Bluetooth came back`() {

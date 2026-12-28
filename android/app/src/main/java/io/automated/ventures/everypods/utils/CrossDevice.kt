@@ -21,6 +21,7 @@ package io.automated.ventures.everypods.utils
 import io.automated.ventures.everypods.utils.peer.PeerGattRecords
 import io.automated.ventures.everypods.utils.peer.PeerGattClient
 import io.automated.ventures.everypods.utils.peer.PeerGattServer
+import io.automated.ventures.everypods.utils.peer.PeerBondMemory
 import io.automated.ventures.everypods.utils.peer.PeerBondNotifier
 import io.automated.ventures.everypods.utils.peer.ClassicOnlyBondTracker
 import io.automated.ventures.everypods.utils.peer.ClassicOnlyMacBond
@@ -293,7 +294,11 @@ object CrossDevice {
         if (leV2Links.linkDown(normalized)) PeerLeChannel.onLinkDown(normalized)
         forgetPeerInstallationId(normalized)
         classicOnlyBonds.forget(normalized)
-        (gattContext ?: ServiceManager.getService()?.applicationContext)?.let { PeerBondNotifier.clearClassicOnly(it, normalized) }
+        (gattContext ?: ServiceManager.getService()?.applicationContext)?.let {
+            PeerBondNotifier.clearClassicOnly(it, normalized)
+            PeerBondNotifier.clear(it, normalized)
+            peerBondMemory(it).forget(normalized)
+        }
         clientSockets.filter { socket ->
             runCatching { socket.remoteDevice.address.equals(mac, ignoreCase = true) }.getOrDefault(false)
         }.forEach { socket ->
@@ -394,6 +399,7 @@ object CrossDevice {
         if (quorum.unreachable.isNotEmpty()) LidAutoconnectDiagnostics.logEvent("passive_unreachable_ignored", mapOf(
             "count" to quorum.unreachable.size,
             "advertisedFree" to service.airPodsAdvertiseDisconnected(),
+            "mayBeInUse" to service.airPodsMayBeInUseElsewhere(),
         ))
         if (frames.isEmpty()) return blocked("coordinator_rejected_or_unavailable")
         sendV2ToConfiguredPeers(PeerV2Message.encode(PeerV2Frame.Type.SNAPSHOT, localSnapshot()))
@@ -577,6 +583,7 @@ object CrossDevice {
     /** The rule for a peer that is out of reach or silent; the caller checks that it is. */
     private fun mayIgnoreUnreachablePeer(mac: String): Boolean = UnreachablePeerRule.mayIgnore(
         airPodsAdvertiseDisconnected = ServiceManager.getService()?.airPodsAdvertiseDisconnected() == true,
+        airPodsMayBeInUse = ServiceManager.getService()?.airPodsMayBeInUseElsewhere() == true,
         // A silent peer still has a link, so only the AirPods themselves can vouch for it.
         unreachableForMs = if (isConnectedTo(mac)) 0L else peerReachability.unreachableForMs(mac),
     )
@@ -1335,6 +1342,55 @@ object CrossDevice {
         }.onFailure { bondStateReceiverRegistered = false }
     }
 
+    @Volatile private var bondMemory: PeerBondMemory? = null
+
+    private fun peerBondMemory(ctx: Context): PeerBondMemory = bondMemory ?: run {
+        val prefs = ctx.applicationContext.getSharedPreferences("peer_bonds", Context.MODE_PRIVATE)
+        PeerBondMemory(object : PeerBondMemory.Store {
+            override fun get(key: String) = prefs.getString(key, null)
+            override fun put(key: String, value: String?) = prefs.edit().putString(key, value).apply()
+        }).also { bondMemory = it }
+    }
+
+    /** Whether the pairing with this configured peer is gone (see [PeerBondMemory]), as of the last check. */
+    fun isBondLost(ctx: Context, mac: String): Boolean = peerBondMemory(ctx).isLost(mac)
+
+    /** The peer's name from when it was paired; Android forgets the name of an unpaired device. */
+    fun rememberedPeerName(ctx: Context, mac: String): String? = peerBondMemory(ctx).name(mac)
+
+    /** Tells the user, once, about each configured peer whose pairing with this phone is gone. */
+    @SuppressLint("MissingPermission")
+    private fun refreshLostBonds(ctx: Context, adapter: android.bluetooth.BluetoothAdapter) {
+        // With Bluetooth off, or without the permission, every device reads as not paired.
+        if (!isEnabled || !adapter.isEnabled || runCatching { adapter.bondedDevices }.getOrNull() == null) return
+        val memory = peerBondMemory(ctx)
+        for (mac in configuredPeers) {
+            val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
+            val change = when (runCatching { device.bondState }.getOrNull()) {
+                android.bluetooth.BluetoothDevice.BOND_BONDED ->
+                    memory.bonded(mac, runCatching { device.name }.getOrNull())
+                android.bluetooth.BluetoothDevice.BOND_NONE ->
+                    // Bluetooth may have gone off since the check above.
+                    if (adapter.isEnabled) memory.notBonded(mac, linkedBefore = knownPeerInstallationId(mac) != null)
+                    else PeerBondMemory.Change.NONE
+                else -> PeerBondMemory.Change.NONE  // pairing right now
+            }
+            when (change) {
+                PeerBondMemory.Change.LOST -> {
+                    val name = memory.name(mac) ?: ctx.getString(io.automated.ventures.everypods.R.string.audio_relay_device_fallback)
+                    Log.w(TAG, "[$mac] '$name' is no longer paired with this phone")
+                    LidAutoconnectDiagnostics.logEvent("peer_bond_lost", mapOf("peer" to mac))
+                    PeerBondNotifier.show(ctx, mac, name)
+                }
+                PeerBondMemory.Change.RESTORED -> {
+                    Log.d(TAG, "[$mac] paired again")
+                    PeerBondNotifier.clear(ctx, mac)
+                }
+                PeerBondMemory.Change.NONE -> Unit
+            }
+        }
+    }
+
     /** Configured peers that Android bonded over Bluetooth Classic only (see [ClassicOnlyMacBond]), as of the last check. */
     fun isClassicOnlyBond(mac: String): Boolean = classicOnlyBonds.isClassicOnly(mac)
 
@@ -1347,6 +1403,7 @@ object CrossDevice {
     fun refreshClassicOnlyBonds() {
         val ctx = gattContext ?: ServiceManager.getService()?.applicationContext ?: return
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        refreshLostBonds(ctx, adapter)
         for (mac in configuredPeers) {
             val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
             val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -1546,10 +1603,13 @@ object CrossDevice {
         override fun onPeerBondChanged(address: String, name: String?, bonded: Boolean) {
             val ctx = gattContext ?: return
             if (bonded) {
+                peerBondMemory(ctx).bonded(address, name)
                 PeerBondNotifier.clear(ctx, address)
             } else {
+                // Already told when the pairing disappeared.
+                if (peerBondMemory(ctx).notBonded(address, linkedBefore = true) != PeerBondMemory.Change.LOST) return
                 io.automated.ventures.everypods.utils.LidAutoconnectDiagnostics.logEvent("peer_bond_lost", mapOf("peer" to address))
-                PeerBondNotifier.show(ctx, address, name ?: address)
+                PeerBondNotifier.show(ctx, address, name ?: peerBondMemory(ctx).name(address) ?: address)
             }
         }
 

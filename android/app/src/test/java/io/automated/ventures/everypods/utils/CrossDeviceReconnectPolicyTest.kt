@@ -9,7 +9,8 @@ class CrossDeviceReconnectPolicyTest {
         for (holder in listOf(false, true)) for (ever in listOf(false, true))
             for (reachable in listOf(false, true)) for (holding in listOf(false, true)) {
                 org.junit.Assert.assertEquals(holder && ever && !reachable && !holding,
-                    CrossDeviceReconnectPolicy.mayRecoverOfflineLastHolder(holder, ever, reachable, holding))
+                    CrossDeviceReconnectPolicy.mayRecoverOfflineLastHolder(holder, ever, reachable, holding, false))
+                assertFalse(CrossDeviceReconnectPolicy.mayRecoverOfflineLastHolder(holder, ever, reachable, holding, true))
             }
     }
 
