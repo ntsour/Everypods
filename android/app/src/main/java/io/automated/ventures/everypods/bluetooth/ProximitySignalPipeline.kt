@@ -66,13 +66,19 @@ object ProximityBands {
     /**
      * Trend: a line fitted through the last seconds of raw reports. It must have moved this
      * much, and by clearly more than the reports scatter around it. Standing still in noise
-     * of 2 to 6 dB, a simulation shows a direction 2 to 5% of the time.
+     * of 2 to 6 dB, a simulation shows a direction 2 to 7% of the time.
      */
     const val TREND_WINDOW_MS = 5_000L
     const val TREND_MIN_SPAN_MS = 2_000L
     const val TREND_MIN_SAMPLES = 6
     const val TREND_MIN_DB = 3f
     const val TREND_MIN_CONFIDENCE = 2.5f
+    /** A shorter fit with a higher bar, so turning back shows soon. */
+    const val TURN_BACK_WINDOW_MS = 2_500L
+    const val TURN_BACK_MIN_SPAN_MS = 1_500L
+    const val TURN_BACK_MIN_SAMPLES = 5
+    const val TURN_BACK_MIN_DB = 4f
+    const val TURN_BACK_MIN_CONFIDENCE = 3.5f
     /** Once shown, a direction needs less evidence to stay, so it doesn't flicker. */
     const val TREND_KEEP_FACTOR = 0.6f
 
@@ -179,23 +185,41 @@ class DeviceSignalTracker(
         )
     }
 
+    /** A line fitted through reports: how far it moved, and how clearly, signed. */
+    private class Fit(val movedDb: Double, val confidence: Double)
+
+    private fun fit(window: List<Sample>, minSamples: Int, minSpanMs: Long): Fit? {
+        val n = window.size
+        if (n < minSamples) return null
+        val t0 = window.first().atMs
+        val spanMs = window.last().atMs - t0
+        if (spanMs < minSpanMs) return null
+        val meanT = window.sumOf { (it.atMs - t0).toDouble() } / n
+        val meanR = window.sumOf { it.rssi.toDouble() } / n
+        val sxx = window.sumOf { (it.atMs - t0 - meanT).pow(2) }
+        val slope = window.sumOf { (it.atMs - t0 - meanT) * (it.rssi - meanR) } / sxx
+        val scatter = window.sumOf { (it.rssi - meanR - slope * (it.atMs - t0 - meanT)).pow(2) } / (n - 2)
+        return Fit(slope * spanMs, slope / sqrt(max(scatter, 1.0) / sxx))
+    }
+
+    private fun Fit.direction(minDb: Float, minConfidence: Float): SignalTrend {
+        val towards = if (movedDb > 0) SignalTrend.CLOSER else SignalTrend.FARTHER
+        val factor = if (towards == trend) ProximityBands.TREND_KEEP_FACTOR else 1f
+        return if (abs(movedDb) >= minDb * factor && abs(confidence) >= minConfidence * factor) towards
+        else SignalTrend.STABLE
+    }
+
     private fun classifyTrend(): SignalTrend {
-        val n = samples.size
-        val spanMs = samples.last().atMs - samples.first().atMs
-        if (n < ProximityBands.TREND_MIN_SAMPLES || spanMs < ProximityBands.TREND_MIN_SPAN_MS) {
-            return SignalTrend.STABLE
-        }
-        val t0 = samples.first().atMs
-        val meanT = samples.sumOf { (it.atMs - t0).toDouble() } / n
-        val meanR = samples.sumOf { it.rssi.toDouble() } / n
-        val sxx = samples.sumOf { (it.atMs - t0 - meanT).pow(2) }
-        val slope = samples.sumOf { (it.atMs - t0 - meanT) * (it.rssi - meanR) } / sxx
-        val scatter = samples.sumOf { (it.rssi - meanR - slope * (it.atMs - t0 - meanT)).pow(2) } / (n - 2)
-        val confidence = abs(slope) / sqrt(max(scatter, 1.0) / sxx)
-        val direction = if (slope > 0) SignalTrend.CLOSER else SignalTrend.FARTHER
-        val factor = if (direction == trend) ProximityBands.TREND_KEEP_FACTOR else 1f
-        val moved = abs(slope * spanMs) >= ProximityBands.TREND_MIN_DB * factor
-        return if (moved && confidence >= ProximityBands.TREND_MIN_CONFIDENCE * factor) direction else SignalTrend.STABLE
+        val now = samples.last().atMs
+        val recent = fit(samples.filter { now - it.atMs <= ProximityBands.TURN_BACK_WINDOW_MS },
+            ProximityBands.TURN_BACK_MIN_SAMPLES, ProximityBands.TURN_BACK_MIN_SPAN_MS)
+        recent?.direction(ProximityBands.TURN_BACK_MIN_DB, ProximityBands.TURN_BACK_MIN_CONFIDENCE)
+            ?.takeIf { it != SignalTrend.STABLE }?.let { return it }
+        val whole = fit(samples, ProximityBands.TREND_MIN_SAMPLES, ProximityBands.TREND_MIN_SPAN_MS)
+            ?: return SignalTrend.STABLE
+        // The last seconds already point the other way: the user turned back.
+        if (recent != null && recent.movedDb * whole.movedDb < 0) return SignalTrend.STABLE
+        return whole.direction(ProximityBands.TREND_MIN_DB, ProximityBands.TREND_MIN_CONFIDENCE)
     }
 
     companion object {
