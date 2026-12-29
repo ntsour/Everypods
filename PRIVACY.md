@@ -1,6 +1,6 @@
 # EveryPods Privacy Policy
 
-**Last updated: December 24, 2026**
+**Last updated: December 29, 2026**
 
 EveryPods is an Android app for compatible AirPods controls, with companion apps
 for Mac and Windows. It is designed to keep its settings and connection state on
@@ -34,6 +34,12 @@ visit state are stored on your device. EveryPods does not send your saved gym
 coordinates or location history to its developer. You can disable Gym automation,
 delete saved locations, or revoke location permissions in Android settings;
 clearing app storage or uninstalling removes the locally stored data.
+
+Find my Case keeps the time your AirPods were last heard. If you turn on saving
+the place, it also uses your precise location, including while the app is closed
+if you allow it, to keep the last place they were heard. Only the latest place is
+kept, on your device, and turning the option off deletes it. Opening it in a map
+passes it to the map app you choose.
 
 If you open the optional map picker, map tiles are requested from OpenStreetMap.
 The tile provider receives your device IP address and the map area viewed, from

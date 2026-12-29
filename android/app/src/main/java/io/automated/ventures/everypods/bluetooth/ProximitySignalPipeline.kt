@@ -19,8 +19,11 @@
 package io.automated.ventures.everypods.bluetooth
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Relative room-level proximity band. Not meters / not a floor map. */
 enum class RoomBand {
@@ -52,31 +55,27 @@ data class SignalSnapshot(
  * Bands are relative while walking — never claim absolute meters.
  */
 object ProximityBands {
-    const val WINDOW_SIZE = 6
-    const val EMA_ALPHA = 0.40f
-    const val SPIKE_REJECT_DB = 12f
-    /** Keep enough history for the farthest (longest) trend window. */
-    const val TREND_HISTORY_MAX_MS = 4_200L
-    // Near: larger dB steps per meter — need higher threshold to avoid noise flips.
-    const val TREND_THRESHOLD_NEAR_DB = 1.3f
-    const val TREND_THRESHOLD_NEXT_DB = 0.8f
-    // Far: smaller dB steps while walking — lower threshold + longer window.
-    const val TREND_THRESHOLD_FAR_DB = 0.6f
-    const val TREND_WINDOW_NEAR_MS = 2_800L
-    const val TREND_WINDOW_NEXT_MS = 3_600L
-    const val TREND_WINDOW_FAR_MS = 4_200L
+    /**
+     * Smoothing works in time, not in number of reports: AirPods are heard several times a
+     * second on one phone and once a second on another, and the reading should lag equally.
+     */
+    const val MEDIAN_WINDOW_MS = 1_200L
+    const val MEDIAN_MIN_SAMPLES = 3
+    const val EMA_TAU_MS = 500f
 
-    fun trendThresholdDb(band: RoomBand): Float = when (band) {
-        RoomBand.RIGHT_HERE, RoomBand.SAME_ROOM -> TREND_THRESHOLD_NEAR_DB
-        RoomBand.NEXT_ROOM -> TREND_THRESHOLD_NEXT_DB
-        RoomBand.FARTHER, RoomBand.SEARCHING -> TREND_THRESHOLD_FAR_DB
-    }
+    /**
+     * Trend: a line fitted through the last seconds of raw reports. It must have moved this
+     * much, and by clearly more than the reports scatter around it. Standing still in noise
+     * of 2 to 6 dB, a simulation shows a direction 2 to 5% of the time.
+     */
+    const val TREND_WINDOW_MS = 5_000L
+    const val TREND_MIN_SPAN_MS = 2_000L
+    const val TREND_MIN_SAMPLES = 6
+    const val TREND_MIN_DB = 3f
+    const val TREND_MIN_CONFIDENCE = 2.5f
+    /** Once shown, a direction needs less evidence to stay, so it doesn't flicker. */
+    const val TREND_KEEP_FACTOR = 0.6f
 
-    fun trendWindowMs(band: RoomBand): Long = when (band) {
-        RoomBand.RIGHT_HERE, RoomBand.SAME_ROOM -> TREND_WINDOW_NEAR_MS
-        RoomBand.NEXT_ROOM -> TREND_WINDOW_NEXT_MS
-        RoomBand.FARTHER, RoomBand.SEARCHING -> TREND_WINDOW_FAR_MS
-    }
     const val HYSTERESIS_DB = 3f
 
     /** Default RIGHT_HERE enter threshold (dBm). Personal floor may raise this. */
@@ -91,6 +90,15 @@ object ProximityBands {
     /** Coarse path-loss helpers (txPower - smoothedRssi). Secondary to RSSI. */
     const val PATH_LOSS_NEAR = 45f
     const val PATH_LOSS_FAR = 70f
+
+    /**
+     * Android reports 127 (ScanResult.TX_POWER_NOT_PRESENT) when an advert doesn't say its
+     * power. Taken as a power, it made every signal near a zone edge look one zone farther.
+     */
+    fun validTxPower(txPower: Int?): Int? = txPower?.takeIf { it in -126..126 }
+
+    /** Correction from a reading taken beside the phone, in the range phones really differ. */
+    fun offsetFrom(besideRssi: Float): Float = (besideRssi - SCORE_RSSI_NEAR).coerceIn(-20f, 15f)
 
     fun rightHereExit(enter: Float = RIGHT_HERE_ENTER): Float = enter - RIGHT_HERE_EXIT_DELTA
 
@@ -126,141 +134,68 @@ object ProximityBands {
 }
 
 /**
- * Per-device tracker: median window → light EMA, spike reject, hysteresis bands, trend.
+ * Per-device tracker: median over a time window → EMA, hysteresis bands, fitted trend.
  */
 class DeviceSignalTracker(
-    private var rightHereEnter: Float = ProximityBands.RIGHT_HERE_ENTER,
+    /** How much stronger this phone reads than the reference one; see [ProximityBands.offsetFrom]. */
+    var offsetDb: Float = 0f,
 ) {
-    private val rawWindow = ArrayDeque<Int>(ProximityBands.WINDOW_SIZE)
+    private data class Sample(val atMs: Long, val rssi: Int)
+
+    private val samples = ArrayDeque<Sample>()
     private var smoothed: Float? = null
+    private var lastAtMs = 0L
     private var band: RoomBand = RoomBand.SEARCHING
-    private var pendingSpike: Int? = null
-    private var justConfirmedSpike: Boolean = false
-    private val smoothedHistory = ArrayDeque<Pair<Long, Float>>()
-
-    fun setRightHereEnter(enter: Float) {
-        rightHereEnter = enter
-    }
-
-    fun reset() {
-        rawWindow.clear()
-        smoothed = null
-        band = RoomBand.SEARCHING
-        pendingSpike = null
-        justConfirmedSpike = false
-        smoothedHistory.clear()
-    }
+    private var trend: SignalTrend = SignalTrend.STABLE
 
     fun push(rawRssi: Int, txPower: Int?, nowMs: Long): SignalSnapshot {
-        val accepted = acceptSample(rawRssi)
-        if (accepted != null) {
-            if (rawWindow.size >= ProximityBands.WINDOW_SIZE) {
-                rawWindow.removeFirst()
-            }
-            rawWindow.addLast(accepted)
-            // After a confirmed spike, re-seed the window so median isn't stuck on pre-spike values.
-            if (justConfirmedSpike) {
-                rawWindow.clear()
-                repeat(minOf(3, ProximityBands.WINDOW_SIZE)) { rawWindow.addLast(accepted) }
-                justConfirmedSpike = false
-            }
-        }
+        samples.addLast(Sample(nowMs, rawRssi))
+        while (nowMs - samples.first().atMs > ProximityBands.TREND_WINDOW_MS) samples.removeFirst()
 
-        val median = medianOf(rawWindow) ?: rawRssi.toFloat()
+        val recent = samples.filter { nowMs - it.atMs <= ProximityBands.MEDIAN_WINDOW_MS }
+            .takeIf { it.size >= ProximityBands.MEDIAN_MIN_SAMPLES }
+            ?: samples.takeLast(ProximityBands.MEDIAN_MIN_SAMPLES)
+        val median = medianOf(recent.map { it.rssi }) ?: rawRssi.toFloat()
         val previous = smoothed
         val nextSmoothed = if (previous == null) {
             median
         } else {
-            (ProximityBands.EMA_ALPHA * median) + ((1f - ProximityBands.EMA_ALPHA) * previous)
+            val elapsed = (nowMs - lastAtMs).coerceAtLeast(0L)
+            previous + (1f - exp(-elapsed / ProximityBands.EMA_TAU_MS)) * (median - previous)
         }
         smoothed = nextSmoothed
+        lastAtMs = nowMs
 
-        smoothedHistory.addLast(nowMs to nextSmoothed)
-        while (smoothedHistory.isNotEmpty() &&
-            nowMs - smoothedHistory.first().first > ProximityBands.TREND_HISTORY_MAX_MS
-        ) {
-            smoothedHistory.removeFirst()
-        }
-
-        val pathLoss = txPower?.let { it.toFloat() - nextSmoothed }
-        band = updateBand(band, nextSmoothed, pathLoss)
-        val trend = classifyTrend()
+        val reference = nextSmoothed - offsetDb
+        val pathLoss = ProximityBands.validTxPower(txPower)?.let { it.toFloat() - reference }
+        band = updateBand(band, reference, pathLoss)
+        trend = classifyTrend()
         return SignalSnapshot(
             smoothedRssi = nextSmoothed,
             band = band,
             trend = trend,
-            score = ProximityBands.scoreFromRssi(nextSmoothed),
+            score = ProximityBands.scoreFromRssi(reference),
             pathLossDb = pathLoss,
         )
     }
 
-    /** Mark searching when device goes stale / no recent samples. */
-    fun markSearching(): SignalSnapshot {
-        band = RoomBand.SEARCHING
-        val rssi = smoothed ?: -100f
-        return SignalSnapshot(
-            smoothedRssi = rssi,
-            band = RoomBand.SEARCHING,
-            trend = SignalTrend.STABLE,
-            score = 0,
-            pathLossDb = null,
-        )
-    }
-
-    private fun acceptSample(rawRssi: Int): Int? {
-        val current = smoothed
-        if (current == null) {
-            pendingSpike = null
-            return rawRssi
-        }
-        val delta = abs(rawRssi.toFloat() - current)
-        if (delta <= ProximityBands.SPIKE_REJECT_DB) {
-            pendingSpike = null
-            return rawRssi
-        }
-        val pending = pendingSpike
-        if (pending != null &&
-            sameDirection(pending, rawRssi, current) &&
-            abs(rawRssi.toFloat() - current) > ProximityBands.SPIKE_REJECT_DB
-        ) {
-            pendingSpike = null
-            justConfirmedSpike = true
-            return rawRssi
-        }
-        pendingSpike = rawRssi
-        return null
-    }
-
-    private fun sameDirection(a: Int, b: Int, baseline: Float): Boolean {
-        val da = a - baseline
-        val db = b - baseline
-        return (da > 0f && db > 0f) || (da < 0f && db < 0f)
-    }
-
     private fun classifyTrend(): SignalTrend {
-        if (smoothedHistory.size < 2) return SignalTrend.STABLE
-        val newestTs = smoothedHistory.last().first
-        val newest = smoothedHistory.last().second
-        val windowMs = ProximityBands.trendWindowMs(band)
-        val threshold = ProximityBands.trendThresholdDb(band)
-        // Oldest sample within this band's lookback window.
-        val oldestInWindow = smoothedHistory.firstOrNull { newestTs - it.first <= windowMs }
-            ?: smoothedHistory.first()
-        val fullDelta = newest - oldestInWindow.second
-        val halfMs = windowMs / 2
-        val midSample = smoothedHistory.lastOrNull { newestTs - it.first >= halfMs }
-            ?: oldestInWindow
-        val recentDelta = newest - midSample.second
-        val delta = if (kotlin.math.abs(recentDelta) >= kotlin.math.abs(fullDelta)) {
-            recentDelta
-        } else {
-            fullDelta
+        val n = samples.size
+        val spanMs = samples.last().atMs - samples.first().atMs
+        if (n < ProximityBands.TREND_MIN_SAMPLES || spanMs < ProximityBands.TREND_MIN_SPAN_MS) {
+            return SignalTrend.STABLE
         }
-        return when {
-            delta >= threshold -> SignalTrend.CLOSER
-            delta <= -threshold -> SignalTrend.FARTHER
-            else -> SignalTrend.STABLE
-        }
+        val t0 = samples.first().atMs
+        val meanT = samples.sumOf { (it.atMs - t0).toDouble() } / n
+        val meanR = samples.sumOf { it.rssi.toDouble() } / n
+        val sxx = samples.sumOf { (it.atMs - t0 - meanT).pow(2) }
+        val slope = samples.sumOf { (it.atMs - t0 - meanT) * (it.rssi - meanR) } / sxx
+        val scatter = samples.sumOf { (it.rssi - meanR - slope * (it.atMs - t0 - meanT)).pow(2) } / (n - 2)
+        val confidence = abs(slope) / sqrt(max(scatter, 1.0) / sxx)
+        val direction = if (slope > 0) SignalTrend.CLOSER else SignalTrend.FARTHER
+        val factor = if (direction == trend) ProximityBands.TREND_KEEP_FACTOR else 1f
+        val moved = abs(slope * spanMs) >= ProximityBands.TREND_MIN_DB * factor
+        return if (moved && confidence >= ProximityBands.TREND_MIN_CONFIDENCE * factor) direction else SignalTrend.STABLE
     }
 
     companion object {
@@ -363,10 +298,4 @@ class DeviceSignalTracker(
             return edges.any { abs(rssi - it) <= hyst }
         }
     }
-
-    private fun updateBand(
-        current: RoomBand,
-        rssi: Float,
-        pathLossDb: Float?,
-    ): RoomBand = Companion.updateBand(current, rssi, pathLossDb, rightHereEnter)
 }

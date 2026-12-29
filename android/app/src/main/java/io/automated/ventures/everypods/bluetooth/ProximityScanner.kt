@@ -83,7 +83,9 @@ class ProximityScanner(private val context: Context) {
         val ownerScore: Int,
         val ownerLabel: String,
         /** Recognized by the AirPods' own key, so certainly ours. */
-        val isVerifiedOwn: Boolean
+        val isVerifiedOwn: Boolean,
+        /** Not heard for a few seconds: the reading says nothing about now. */
+        val isLost: Boolean
     ) {
         val displayName: String
             get() = name ?: model ?: kind.label
@@ -121,8 +123,22 @@ class ProximityScanner(private val context: Context) {
         val calibrationMessage: String? = null,
         val error: String? = null,
         val lastUpdated: Long = 0L,
-        val feedbackMode: FeedbackMode = FeedbackMode.VIBRATION
+        val feedbackMode: FeedbackMode = FeedbackMode.VIBRATION,
+        val adjustment: Adjustment = Adjustment.NONE,
+        val turn: TurnState = TurnState()
     )
+
+    /** Fitting the zones to this phone and these AirPods. */
+    enum class Adjustment { NONE, MEASURING, DONE, FAILED }
+
+    data class TurnState(
+        val phase: Phase = Phase.IDLE,
+        val progress: Float = 0f,
+        /** Degrees clockwise from where the phone points now to the strongest direction. */
+        val relativeBearing: Float? = null
+    ) {
+        enum class Phase { IDLE, TURNING, FOUND, UNCLEAR }
+    }
 
     private data class Classification(
         val kind: DeviceKind,
@@ -151,7 +167,7 @@ class ProximityScanner(private val context: Context) {
         val isVerifiedOwn: Boolean,
         /** When the newest report was received over the air (elapsed realtime). */
         var observedAtMs: Long,
-        val signalTracker: DeviceSignalTracker = DeviceSignalTracker(),
+        val signalTracker: DeviceSignalTracker,
         var band: RoomBand = RoomBand.SEARCHING,
         var trend: SignalTrend = SignalTrend.STABLE,
         var pathLossDb: Float? = null,
@@ -166,7 +182,8 @@ class ProximityScanner(private val context: Context) {
             score = snap.score
         }
 
-        fun snapshot(ownerFingerprint: OwnerFingerprint?): ProximityDevice {
+        fun snapshot(ownerFingerprint: OwnerFingerprint?, lostAfterMs: Long): ProximityDevice {
+            val isLost = SystemClock.elapsedRealtime() - observedAtMs > lostAfterMs
             val ownerScore = if (isVerifiedOwn) 100 else ownerFingerprint?.matchScore(
                 kind = kind,
                 name = name,
@@ -182,7 +199,7 @@ class ProximityScanner(private val context: Context) {
                 confidence = confidence,
                 rssi = rssi,
                 smoothedRssi = smoothedRssi,
-                score = score,
+                score = if (isLost) 0 else score,
                 firstSeen = firstSeen,
                 lastSeen = lastSeen,
                 seenCount = seenCount,
@@ -192,12 +209,13 @@ class ProximityScanner(private val context: Context) {
                 appleManufacturerPrefix = appleManufacturerPrefix,
                 serviceUuids = serviceUuids,
                 txPower = txPower,
-                band = band,
-                trend = trend,
+                band = if (isLost) RoomBand.SEARCHING else band,
+                trend = if (isLost) SignalTrend.STABLE else trend,
                 pathLossDb = pathLossDb,
                 ownerScore = ownerScore,
                 ownerLabel = ownerLabel(ownerScore),
-                isVerifiedOwn = isVerifiedOwn
+                isVerifiedOwn = isVerifiedOwn,
+                isLost = isLost
             )
         }
     }
@@ -270,7 +288,15 @@ class ProximityScanner(private val context: Context) {
         if (key == KEY_PREF) handler.post(::reloadIdentity)
     }
     private var ownerFingerprint: OwnerFingerprint? = loadOwnerFingerprint()
-    private var rightHereEnter: Float = loadRightHereEnter()
+    private var offsetDb: Float = sharedPreferences.getFloat(PREF_OFFSET, 0f)
+    private var adjustment =
+        if (sharedPreferences.contains(PREF_OFFSET)) Adjustment.DONE else Adjustment.NONE
+    private var adjustmentEndsAtMs = 0L
+    private val adjustmentReadings = mutableListOf<Int>()
+    private val turnScan = TurnScan()
+    private var turnPhase = TurnState.Phase.IDLE
+    private var turnEndsAtMs = 0L
+    private val heading = HeadingSensor(context) { if (turnPhase == TurnState.Phase.FOUND) publish() }
     private var calibrationEndsAt: Long = 0L
     private val calibrationSamples = linkedMapOf<String, CalibrationSample>()
 
@@ -297,6 +323,8 @@ class ProximityScanner(private val context: Context) {
             cleanup()
             finishCalibrationIfNeeded()
             pollBatchScan()
+            finishAdjustmentIfNeeded()
+            finishTurnIfNeeded()
             publish()
             handler.postDelayed(this, CLEANUP_INTERVAL_MS)
         }
@@ -370,6 +398,8 @@ class ProximityScanner(private val context: Context) {
             Log.e(TAG, "Unable to stop proximity scanner", throwable)
         } finally {
             stopBatchScan()
+            stopTurn()
+            if (adjustment == Adjustment.MEASURING) cancelAdjustment()
             settings.unregisterOnSharedPreferenceChangeListener(keyListener)
             callback = null
             scanner = null
@@ -453,6 +483,94 @@ class ProximityScanner(private val context: Context) {
         publish()
     }
 
+    private fun lostAfterMs(): Long {
+        val batchIsSource = batchCallback != null &&
+            SystemClock.elapsedRealtime() - lastLiveAirPodsAtMs > LIVE_SILENCE_MS
+        return if (batchIsSource) LOST_AFTER_BATCH_MS else LOST_AFTER_LIVE_MS
+    }
+
+    /** A reading of the signal being followed, for a measurement in progress. */
+    private fun recordFollowedReading(rssi: Int, observedAtMs: Long) {
+        if (adjustment == Adjustment.MEASURING && observedAtMs >= adjustmentEndsAtMs - ADJUST_MS) {
+            adjustmentReadings += rssi
+        }
+        if (turnPhase == TurnState.Phase.TURNING) {
+            heading.at(observedAtMs)?.let { turnScan.add(it, rssi) }
+        }
+    }
+
+    /** Learn how strongly this phone hears the AirPods when they are right beside it. */
+    fun startAdjustment() {
+        if (!_state.value.isScanning) start()
+        adjustmentReadings.clear()
+        adjustmentEndsAtMs = SystemClock.elapsedRealtime() + ADJUST_MS
+        adjustment = Adjustment.MEASURING
+        publish()
+    }
+
+    fun resetAdjustment() {
+        sharedPreferences.edit { remove(PREF_OFFSET) }
+        applyOffset(0f)
+        adjustment = Adjustment.NONE
+        publish()
+    }
+
+    private fun cancelAdjustment() {
+        adjustment = if (sharedPreferences.contains(PREF_OFFSET)) Adjustment.DONE else Adjustment.NONE
+    }
+
+    private fun finishAdjustmentIfNeeded() {
+        if (adjustment != Adjustment.MEASURING || SystemClock.elapsedRealtime() < adjustmentEndsAtMs) return
+        val beside = DeviceSignalTracker.medianOf(adjustmentReadings)
+        if (beside == null || adjustmentReadings.size < ADJUST_MIN_READINGS || beside < ADJUST_MIN_RSSI) {
+            adjustment = Adjustment.FAILED
+            return
+        }
+        val offset = ProximityBands.offsetFrom(beside)
+        sharedPreferences.edit { putFloat(PREF_OFFSET, offset) }
+        applyOffset(offset)
+        adjustment = Adjustment.DONE
+    }
+
+    private fun applyOffset(offset: Float) {
+        offsetDb = offset
+        devices.values.forEach { it.signalTracker.offsetDb = offset }
+    }
+
+    val canTurn: Boolean get() = heading.isAvailable
+
+    /** The user turns on the spot; their body weakens the signal when it is behind them. */
+    fun startTurn() {
+        if (!_state.value.isScanning) start()
+        turnScan.clear()
+        heading.start()
+        turnPhase = TurnState.Phase.TURNING
+        turnEndsAtMs = SystemClock.elapsedRealtime() + TURN_TIMEOUT_MS
+        publish()
+    }
+
+    fun cancelTurn() {
+        stopTurn()
+        publish()
+    }
+
+    private fun stopTurn() {
+        heading.stop()
+        turnScan.clear()
+        turnPhase = TurnState.Phase.IDLE
+    }
+
+    private fun finishTurnIfNeeded() {
+        if (turnPhase != TurnState.Phase.TURNING) return
+        if (turnScan.progress < 1f && SystemClock.elapsedRealtime() < turnEndsAtMs) return
+        if (turnScan.progress >= 1f && turnScan.result() != null) {
+            turnPhase = TurnState.Phase.FOUND // the heading stays on, to keep the arrow right
+        } else {
+            turnPhase = TurnState.Phase.UNCLEAR
+            heading.stop()
+        }
+    }
+
     /** Also list the AirPods that aren't ours, to choose one by hand. */
     fun setShowOthers(show: Boolean) {
         showOthers = show
@@ -516,16 +634,13 @@ class ProximityScanner(private val context: Context) {
 
     fun clearOwnerFingerprint() {
         ownerFingerprint = null
-        rightHereEnter = ProximityBands.RIGHT_HERE_ENTER
         sharedPreferences.edit {
             remove(PREF_KIND)
             remove(PREF_NAME)
             remove(PREF_MODEL)
             remove(PREF_PREFIXES)
             remove(PREF_SERVICE_UUIDS)
-            remove(PREF_RIGHT_HERE_ENTER)
         }
-        devices.values.forEach { it.signalTracker.setRightHereEnter(rightHereEnter) }
         publish()
     }
 
@@ -552,7 +667,7 @@ class ProximityScanner(private val context: Context) {
         // iPhones, Macs and watches: never AirPods, unless the key says so.
         if (classification.kind == DeviceKind.APPLE_NEARBY && !isOwn) return false
         val id = stableId(address, classification.kind, isOwn)
-        val txPower = result.txPower.takeUnless { it == Int.MIN_VALUE }
+        val txPower = ProximityBands.validTxPower(result.txPower)
 
         val existing = devices[id]
         if (existing != null && observedAt <= existing.observedAtMs) return false
@@ -575,16 +690,16 @@ class ProximityScanner(private val context: Context) {
                 serviceUuids = serviceUuids,
                 txPower = txPower,
                 isVerifiedOwn = isOwn,
-                observedAtMs = observedAt
+                observedAtMs = observedAt,
+                signalTracker = DeviceSignalTracker(offsetDb)
             )
-            devices[id]!!.signalTracker.setRightHereEnter(rightHereEnter)
-            devices[id]!!.applySignal(result.rssi, txPower, now)
+            devices[id]!!.applySignal(result.rssi, txPower, observedAt)
         } else {
             existing.name = name ?: existing.name
             existing.kind = classification.kind
             existing.confidence = classification.confidence
             existing.rssi = result.rssi
-            existing.applySignal(result.rssi, existing.txPower, now)
+            existing.applySignal(result.rssi, existing.txPower, observedAt)
             existing.lastSeen = now
             existing.observedAtMs = observedAt
             existing.seenCount += 1
@@ -596,7 +711,9 @@ class ProximityScanner(private val context: Context) {
             existing.txPower = txPower ?: existing.txPower
         }
 
-        devices[id]?.snapshot(ownerFingerprint)?.let(::recordCalibrationSample)
+        if (isOwn) LastHeard.heard(context)
+        if (id == _state.value.focusedDevice?.id) recordFollowedReading(result.rssi, observedAt)
+        devices[id]?.snapshot(ownerFingerprint, lostAfterMs())?.let(::recordCalibrationSample)
         return true
     }
 
@@ -621,7 +738,7 @@ class ProximityScanner(private val context: Context) {
         }
 
         val allSnapshots = devices.values
-            .map { it.snapshot(ownerFingerprint) }
+            .map { it.snapshot(ownerFingerprint, lostAfterMs()) }
             .sortedWith(
                 compareByDescending<ProximityDevice> { it.id == focusedId }
                     .thenByDescending { it.ownerScore }
@@ -659,10 +776,10 @@ class ProximityScanner(private val context: Context) {
             else -> allSnapshots
         }
 
-        // Fire proximity pulse from room band (primary), score only gates silence.
+        // Pulse whenever the signal is heard, slowest when far: that is when it helps most.
         val focusedBand = focused?.band ?: RoomBand.SEARCHING
         val focusedScore = focused?.score ?: 0
-        if (isScanning && focused != null && focusedBand != RoomBand.SEARCHING && focusedScore >= 15) {
+        if (isScanning && focused != null && focusedBand != RoomBand.SEARCHING) {
             val interval = pulseInterval(focusedBand)
             if (now - lastPulseAt >= interval) {
                 lastPulseAt = now
@@ -686,7 +803,14 @@ class ProximityScanner(private val context: Context) {
             calibrationMessage = calibrationMessage(isCalibrating),
             error = error,
             lastUpdated = now,
-            feedbackMode = feedbackMode
+            feedbackMode = feedbackMode,
+            adjustment = adjustment,
+            turn = TurnState(
+                phase = turnPhase,
+                progress = turnScan.progress,
+                relativeBearing = turnScan.result()?.takeIf { turnPhase == TurnState.Phase.FOUND }
+                    ?.let { best -> heading.current?.let { TurnScan.relative(best, it) } }
+            )
         )
     }
 
@@ -811,13 +935,6 @@ class ProximityScanner(private val context: Context) {
             )
             saveOwnerFingerprint(ownerFingerprint!!)
             focusedId = bestSample.id
-            val nearbyRssi = devices[bestSample.id]?.smoothedRssi
-            if (nearbyRssi != null && nearbyRssi > -65f) {
-                // TODO: optional dedicated 10s "Near me" calibrate UI; for now piggyback owner calibrate.
-                rightHereEnter = (nearbyRssi - 3f).coerceIn(-60f, -40f)
-                saveRightHereEnter(rightHereEnter)
-                devices.values.forEach { it.signalTracker.setRightHereEnter(rightHereEnter) }
-            }
         }
 
         calibrationEndsAt = 0L
@@ -941,14 +1058,6 @@ class ProximityScanner(private val context: Context) {
         return take(8).joinToString("") { "%02X".format(it) }
     }
 
-    private fun loadRightHereEnter(): Float {
-        return sharedPreferences.getFloat(PREF_RIGHT_HERE_ENTER, ProximityBands.RIGHT_HERE_ENTER)
-    }
-
-    private fun saveRightHereEnter(enter: Float) {
-        sharedPreferences.edit { putFloat(PREF_RIGHT_HERE_ENTER, enter) }
-    }
-
     private fun loadOwnerFingerprint(): OwnerFingerprint? {
         val kind = sharedPreferences.getString(PREF_KIND, null)?.let {
             runCatching { DeviceKind.valueOf(it) }.getOrNull()
@@ -993,7 +1102,16 @@ class ProximityScanner(private val context: Context) {
         private const val PREF_PREFIXES = "owner.prefixes"
         private const val PREF_SERVICE_UUIDS = "owner.service_uuids"
         private const val PREF_FEEDBACK_MODE = "feedback.mode"
-        private const val PREF_RIGHT_HERE_ENTER = "near_me.right_here_enter"
+        private const val PREF_OFFSET = "zones.offset_db"
+        /** Silence after which the last reading is no longer shown as current. */
+        private const val LOST_AFTER_LIVE_MS = 4_000L
+        /** Batched results can arrive ~5.5 s apart. */
+        private const val LOST_AFTER_BATCH_MS = 8_000L
+        private const val ADJUST_MS = 8_000L
+        private const val ADJUST_MIN_READINGS = 5
+        /** Weaker than this isn't "beside the phone". */
+        private const val ADJUST_MIN_RSSI = -65f
+        private const val TURN_TIMEOUT_MS = 60_000L
 
         private val modelNames = mapOf(
             0x0E20 to "AirPods Pro",

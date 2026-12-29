@@ -148,6 +148,23 @@ fun ProximityFinderScreen(navController: NavController) {
                     onForget = scanner::clearOwnerFingerprint
                 )
             }
+            if (state.hasOwnerKey || state.hasOwnerFingerprint) {
+                item(key = "adjust") {
+                    AdjustCard(state.adjustment, scanner::startAdjustment, scanner::resetAdjustment)
+                }
+            }
+            if (scanner.canTurn) {
+                item(key = "turn") {
+                    TurnCard(
+                        turn = state.turn,
+                        enabled = state.focusedDevice?.isLost == false,
+                        onStart = scanner::startTurn,
+                        onCancel = scanner::cancelTurn
+                    )
+                }
+            }
+            item(key = "chirp") { ChirpCard() }
+            item(key = "last_heard") { LastHeardCard(refreshKey = state.focusedDevice?.isLost) }
             item(key = "controls") {
                 FinderControls(
                     isScanning = state.isScanning,
@@ -218,12 +235,14 @@ private fun WarmthCard(
 
     val primary = when {
         error != null -> error
+        device?.isLost == true -> stringResource(R.string.finder_signal_lost)
         device != null -> roomBandLabel(device.band)
         isScanning -> stringResource(R.string.proximity_band_searching)
         else -> stringResource(R.string.scan_paused)
     }
     val secondary = when {
         error != null -> stringResource(R.string.no_signal_selected)
+        device?.isLost == true -> stringResource(R.string.proximity_band_searching)
         device != null -> roomTrendLabel(device.trend)
         else -> stringResource(R.string.no_signal_selected)
     }
@@ -237,7 +256,7 @@ private fun WarmthCard(
     ) {
         WarmthPulse(
             score = device?.score ?: 0,
-            hasSignal = device != null,
+            hasSignal = device != null && !device.isLost,
             accentColor = accentColor,
         )
 

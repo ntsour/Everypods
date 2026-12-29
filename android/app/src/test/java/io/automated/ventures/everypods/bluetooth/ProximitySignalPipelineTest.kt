@@ -54,10 +54,11 @@ class ProximitySignalPipelineTest {
             "single spike should be rejected or heavily limited",
             kotlin.math.abs(spiked.smoothedRssi - before) < 15f
         )
-        t += 200L
-        val confirmed = tracker.push(-25, null, t) // confirms spike
-        t += 200L
-        val settled = tracker.push(-25, null, t)
+        var settled = spiked
+        repeat(5) { // the change lasts a second: it is real
+            t += 200L
+            settled = tracker.push(-25, null, t)
+        }
         assertTrue(
             "confirmed spike should pull smoothed RSSI upward",
             settled.smoothedRssi > before + 5f
@@ -156,5 +157,48 @@ class ProximitySignalPipelineTest {
             pathLossDb = 40f,
         )
         assertEquals(RoomBand.RIGHT_HERE, closer)
+    }
+
+    @Test
+    fun missingTxPower_isNotAPower() {
+        assertEquals(null, ProximityBands.validTxPower(127))
+        assertEquals(-7, ProximityBands.validTxPower(-7))
+        // Near the edge of two zones, where a bogus path loss used to push it one zone out.
+        val snap = DeviceSignalTracker().push(-47, 127, 1_000L)
+        assertEquals(null, snap.pathLossDb)
+        assertEquals(RoomBand.RIGHT_HERE, snap.band)
+    }
+
+    @Test
+    fun trend_staysStableInNoiseWhileStandingStill() {
+        val random = java.util.Random(7)
+        val tracker = DeviceSignalTracker()
+        val total = 4_000
+        val moving = (1..total).count {
+            tracker.push((-65 + 4 * random.nextGaussian()).toInt(), null, it * 250L).trend != SignalTrend.STABLE
+        }
+        assertTrue("showed a direction $moving of $total times", moving < total / 10)
+    }
+
+    @Test
+    fun smoothing_lagsTheSameAtAnyReportRate() {
+        fun lagMs(periodMs: Long): Long {
+            val tracker = DeviceSignalTracker()
+            var t = 0L
+            repeat(30) { t += periodMs; tracker.push(-70, null, t) }
+            val changed = t
+            do { t += periodMs } while (tracker.push(-58, null, t).smoothedRssi < -60f)
+            return t - changed
+        }
+        assertTrue(lagMs(150L) <= 2_000L)
+        assertTrue(lagMs(1_000L) <= 3_000L)
+    }
+
+    @Test
+    fun offset_movesTheZonesToThisPhone() {
+        // This phone hears AirPods beside it at -54, 12 dB weaker than the reference one.
+        val tracker = DeviceSignalTracker(ProximityBands.offsetFrom(-54f))
+        assertEquals(RoomBand.RIGHT_HERE, tracker.push(-56, null, 1_000L).band)
+        assertEquals(RoomBand.NEXT_ROOM, DeviceSignalTracker().push(-58, null, 1_000L).band)
     }
 }

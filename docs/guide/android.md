@@ -188,6 +188,15 @@ Before that first connection, tap **These are mine** on yours in the list. That
 remembers the model, so another pair of the same model can still be confused with
 yours.
 
+The same screen can also:
+
+- **Adjust distances to this phone**: measure once with the open case beside it.
+- **Find the direction**: turn slowly all the way round, and an arrow shows where
+  the signal was strongest. It is a hint, not an exact direction.
+- **Play a sound on the AirPods**, when they are out of the case and connected.
+- Show when they were **last heard** and, if you turn it on, where. That helps with
+  a closed case, which sends no signal the app can recognize.
+
 ## Widget and Quick Settings
 
 - A home screen widget for the listening mode.

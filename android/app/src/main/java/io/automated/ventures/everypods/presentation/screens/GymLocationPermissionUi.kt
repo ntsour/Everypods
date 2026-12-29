@@ -26,7 +26,13 @@ import io.automated.ventures.everypods.automation.GymLocationPermission.Action
  * [onResult] runs after every system round-trip so callers re-read the grant state.
  */
 @Composable
-fun rememberGymLocationPermissionAction(onResult: (fineGranted: Boolean) -> Unit): () -> Unit {
+fun rememberGymLocationPermissionAction(
+    /** Why this feature needs location; the background one takes the system's "all the time" label. */
+    foregroundBody: Int = R.string.gym_perm_fg_body,
+    backgroundBody: Int = R.string.gym_perm_bg_dialog_body,
+    settingsBody: Int = R.string.gym_perm_settings_body,
+    onResult: (fineGranted: Boolean) -> Unit,
+): () -> Unit {
     val context = LocalContext.current
     val asked = remember { booleanArrayOf(false, false) } // [foreground, background] this session
     var dialog by rememberSaveable { mutableStateOf<Action?>(null) }
@@ -56,13 +62,13 @@ fun rememberGymLocationPermissionAction(onResult: (fineGranted: Boolean) -> Unit
     dialog?.let { d ->
         val (title, body, confirm) = when (d) {
             Action.EXPLAIN_FOREGROUND -> Triple(
-                stringResource(R.string.gym_perm_fg_title), stringResource(R.string.gym_perm_fg_body),
+                stringResource(R.string.gym_perm_fg_title), stringResource(foregroundBody),
                 stringResource(R.string.gym_perm_continue))
             Action.EXPLAIN_BACKGROUND -> Triple(
-                stringResource(R.string.gym_perm_bg_dialog_title), stringResource(R.string.gym_perm_bg_dialog_body, allowAll),
+                stringResource(R.string.gym_perm_bg_dialog_title), stringResource(backgroundBody, allowAll),
                 stringResource(R.string.gym_perm_continue))
             else -> Triple(
-                stringResource(R.string.gym_perm_bg_dialog_title), stringResource(R.string.gym_perm_settings_body, allowAll),
+                stringResource(R.string.gym_perm_bg_dialog_title), stringResource(settingsBody, allowAll),
                 stringResource(R.string.gym_auto_grant_background))
         }
         AlertDialog(

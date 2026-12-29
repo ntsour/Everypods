@@ -814,6 +814,7 @@ class BLEManager(private val context: Context) {
             }
 
             processedAddresses.add(address)
+            if (address in verifiedAddresses) LastHeard.heard(context)
             lastBroadcastTime = System.currentTimeMillis()
             lastBroadcastElapsedMs = receivedAt
             consecutiveEmptyProbes = 0
@@ -961,6 +962,7 @@ class BLEManager(private val context: Context) {
         if (staleDevices.isNotEmpty()) refreshLatestStatus()
 
         if (hadDevices && deviceStatusMap.isEmpty()) {
+            LastHeard.silent(context)
             airPodsStatusListener?.onDeviceDisappeared()
         }
     }
