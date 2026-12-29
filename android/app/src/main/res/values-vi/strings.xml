@@ -700,7 +700,12 @@
     <string name="profile_edit">Sửa hồ sơ</string>
     <string name="calibration_saved_title">Đã nhận dạng AirPods</string>
     <string name="calibration_learn_title">Nhận dạng AirPods của bạn</string>
-    <string name="calibration_hint">Mở hộp cạnh điện thoại rồi hiệu chỉnh một lần.</string>
+    <string name="calibration_hint">Kết nối AirPods với điện thoại này một lần, sau đó chúng sẽ được nhận ra tự động. Hoặc chọn AirPods của bạn trong danh sách bên dưới, hoặc mở hộp cạnh điện thoại rồi hiệu chỉnh.</string>
+    <string name="finder_key_description">EveryPods nhận ra AirPods của bạn bằng khóa đã lưu khi kết nối. AirPods của người khác sẽ bị bỏ qua.</string>
+    <string name="finder_show_others">Hiện AirPods khác</string>
+    <string name="finder_show_only_mine">Chỉ hiện của tôi</string>
+    <string name="finder_owner_verified">Của bạn</string>
+    <string name="finder_choose_mine">Đây là của tôi</string>
     <string name="calibration_start">Hiệu chỉnh</string>
     <string name="calibration_wait">Giữ hộp mở cạnh điện thoại trong %1$d giây.</string>
     <string name="calibration_saved">Đã lưu mẫu tín hiệu AirPods. Thiết bị phù hợp hiển thị trước.</string>

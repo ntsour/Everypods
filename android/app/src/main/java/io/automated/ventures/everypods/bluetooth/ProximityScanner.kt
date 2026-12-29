@@ -22,10 +22,12 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import io.automated.ventures.everypods.R
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -39,6 +41,7 @@ import androidx.core.content.edit
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,7 +81,9 @@ class ProximityScanner(private val context: Context) {
         val trend: SignalTrend,
         val pathLossDb: Float?,
         val ownerScore: Int,
-        val ownerLabel: String
+        val ownerLabel: String,
+        /** Recognized by the AirPods' own key, so certainly ours. */
+        val isVerifiedOwn: Boolean
     ) {
         val displayName: String
             get() = name ?: model ?: kind.label
@@ -108,6 +113,9 @@ class ProximityScanner(private val context: Context) {
         val focusedDevice: ProximityDevice? = null,
         val focusedId: String? = null,
         val hasOwnerFingerprint: Boolean = false,
+        /** The AirPods' key is saved, so they are recognized without calibrating. */
+        val hasOwnerKey: Boolean = false,
+        val showOthers: Boolean = false,
         val isCalibrating: Boolean = false,
         val calibrationProgress: Float = 0f,
         val calibrationMessage: String? = null,
@@ -140,6 +148,9 @@ class ProximityScanner(private val context: Context) {
         var appleManufacturerPrefix: String?,
         var serviceUuids: List<String>,
         var txPower: Int?,
+        val isVerifiedOwn: Boolean,
+        /** When the newest report was received over the air (elapsed realtime). */
+        var observedAtMs: Long,
         val signalTracker: DeviceSignalTracker = DeviceSignalTracker(),
         var band: RoomBand = RoomBand.SEARCHING,
         var trend: SignalTrend = SignalTrend.STABLE,
@@ -156,7 +167,7 @@ class ProximityScanner(private val context: Context) {
         }
 
         fun snapshot(ownerFingerprint: OwnerFingerprint?): ProximityDevice {
-            val ownerScore = ownerFingerprint?.matchScore(
+            val ownerScore = if (isVerifiedOwn) 100 else ownerFingerprint?.matchScore(
                 kind = kind,
                 name = name,
                 model = model,
@@ -185,7 +196,8 @@ class ProximityScanner(private val context: Context) {
                 trend = trend,
                 pathLossDb = pathLossDb,
                 ownerScore = ownerScore,
-                ownerLabel = ownerLabel(ownerScore)
+                ownerLabel = ownerLabel(ownerScore),
+                isVerifiedOwn = isVerifiedOwn
             )
         }
     }
@@ -241,7 +253,22 @@ class ProximityScanner(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private var scanner: BluetoothLeScanner? = null
     private var callback: ScanCallback? = null
+    private var batchCallback: ScanCallback? = null
+    private var scanStartedAtMs = 0L
+    private var lastLiveAirPodsAtMs = 0L
+    private var lastBatchAttemptAtMs = 0L
+    private var lastBatchFlushAtMs = 0L
+    /** The signal the user chose; null to follow our AirPods automatically. */
     private var focusedId: String? = null
+    /** The signal of our AirPods followed automatically. */
+    private var followedOwnId: String? = null
+    private var showOthers = false
+    private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private var identity: AirPodsIdentity? = loadIdentity()
+    /** The key arrives when the AirPods connect, which can happen with the finder open. */
+    private val keyListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == KEY_PREF) handler.post(::reloadIdentity)
+    }
     private var ownerFingerprint: OwnerFingerprint? = loadOwnerFingerprint()
     private var rightHereEnter: Float = loadRightHereEnter()
     private var calibrationEndsAt: Long = 0L
@@ -269,6 +296,7 @@ class ProximityScanner(private val context: Context) {
         override fun run() {
             cleanup()
             finishCalibrationIfNeeded()
+            pollBatchScan()
             publish()
             handler.postDelayed(this, CLEANUP_INTERVAL_MS)
         }
@@ -308,11 +336,8 @@ class ProximityScanner(private val context: Context) {
 
             callback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
-                    process(result)
-                }
-
-                override fun onBatchScanResults(results: List<ScanResult>) {
-                    results.forEach(::process)
+                    if (isAirPodsAdvert(result)) lastLiveAirPodsAtMs = SystemClock.elapsedRealtime()
+                    if (process(result)) publish(error = null)
                 }
 
                 override fun onScanFailed(errorCode: Int) {
@@ -320,6 +345,10 @@ class ProximityScanner(private val context: Context) {
                 }
             }
 
+            reloadIdentity()
+            settings.registerOnSharedPreferenceChangeListener(keyListener)
+            scanStartedAtMs = SystemClock.elapsedRealtime()
+            lastLiveAirPodsAtMs = 0L
             scanner?.startScan(null, scanSettings, callback)
             handler.removeCallbacks(cleanupRunnable)
             handler.postDelayed(cleanupRunnable, CLEANUP_INTERVAL_MS)
@@ -340,11 +369,110 @@ class ProximityScanner(private val context: Context) {
         } catch (throwable: Throwable) {
             Log.e(TAG, "Unable to stop proximity scanner", throwable)
         } finally {
+            stopBatchScan()
+            settings.unregisterOnSharedPreferenceChangeListener(keyListener)
             callback = null
             scanner = null
             handler.removeCallbacks(cleanupRunnable)
             publish(isScanning = false)
         }
+    }
+
+    /**
+     * HyperOS never delivers AirPods adverts to a live scan, only to a batched one (see
+     * BLEManager.startBatchScan). When the live scan hears no AirPods, run a batched scan
+     * too and pull its results often enough to follow someone walking.
+     */
+    @SuppressLint("MissingPermission")
+    private fun pollBatchScan() {
+        val bleScanner = scanner ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - maxOf(scanStartedAtMs, lastLiveAirPodsAtMs) < LIVE_SILENCE_MS) return
+        batchCallback?.let {
+            if (now - lastBatchFlushAtMs >= BATCH_FLUSH_INTERVAL_MS) {
+                lastBatchFlushAtMs = now
+                runCatching { bleScanner.flushPendingScanResults(it) }
+            }
+            return
+        }
+        // Android refuses more than 5 scan starts in 30 s, so don't retry a refused one sooner.
+        if (lastBatchAttemptAtMs > 0L && now - lastBatchAttemptAtMs < BATCH_RETRY_MS) return
+        lastBatchAttemptAtMs = now
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val batch = object : ScanCallback() {
+            override fun onBatchScanResults(results: List<ScanResult>) {
+                if (batchCallback !== this) return
+                // The live scan works after all: these are copies of what it delivered.
+                if (lastLiveAirPodsAtMs > 0L &&
+                    SystemClock.elapsedRealtime() - lastLiveAirPodsAtMs < LIVE_SILENCE_MS) return
+                val changed = results.sortedBy { it.timestampNanos }.count(::process) > 0
+                if (changed) publish(error = null)
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                Log.w(TAG, "Batched scan failed: $errorCode")
+                if (batchCallback === this) batchCallback = null
+            }
+        }
+        runCatching {
+            if (!adapter.isOffloadedScanBatchingSupported) return
+            val filter = ScanFilter.Builder()
+                .setManufacturerData(APPLE_COMPANY_ID, byteArrayOf(0x07, 0x19), byteArrayOf(-1, -1))
+                .build()
+            val batchSettings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setReportDelay(BATCH_REPORT_DELAY_MS)
+                .build()
+            batchCallback = batch
+            bleScanner.startScan(listOf(filter), batchSettings, batch)
+        }.onFailure {
+            Log.w(TAG, "Batched scan could not start", it)
+            batchCallback = null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBatchScan() {
+        val batch = batchCallback ?: return
+        batchCallback = null
+        runCatching { scanner?.stopScan(batch) }
+    }
+
+    private fun isAirPodsAdvert(result: ScanResult): Boolean =
+        result.scanRecord?.getManufacturerSpecificData(APPLE_COMPANY_ID)
+            ?.let { it.size > 1 && it[0].toInt() == 0x07 && it[1].toInt() == 0x19 } == true
+
+    private fun loadIdentity(): AirPodsIdentity? =
+        AirPodsIdentity.fromStoredKey(settings.getString(KEY_PREF, null))
+
+    private fun reloadIdentity() {
+        identity = loadIdentity()
+        if (identity != null) cancelCalibration()
+        // Drop signals whose ownership changed; their next advert lists them again correctly.
+        devices.values.removeAll { it.isVerifiedOwn != (identity?.matches(it.address) == true) }
+        publish()
+    }
+
+    /** Also list the AirPods that aren't ours, to choose one by hand. */
+    fun setShowOthers(show: Boolean) {
+        showOthers = show
+        if (!show) focusedId = null
+        publish()
+    }
+
+    /** Without the AirPods' key: follow this signal and remember what it looks like. */
+    fun chooseAsMine(deviceId: String) {
+        val device = devices[deviceId] ?: return
+        ownerFingerprint = OwnerFingerprint(
+            kind = device.kind,
+            name = device.name,
+            model = device.model,
+            appleManufacturerPrefixes = setOfNotNull(device.appleManufacturerPrefix),
+            serviceUuids = device.serviceUuids.toSet()
+        ).also(::saveOwnerFingerprint)
+        focusedId = deviceId
+        showOthers = false
+        publish()
     }
 
     fun setFeedbackMode(mode: FeedbackMode) {
@@ -356,6 +484,7 @@ class ProximityScanner(private val context: Context) {
     fun clear() {
         devices.clear()
         focusedId = null
+        followedOwnId = null
         publish()
     }
 
@@ -365,8 +494,8 @@ class ProximityScanner(private val context: Context) {
     }
 
     fun focusStrongest() {
-        focusedId = devices.values
-            .map { it.snapshot(ownerFingerprint) }
+        // Following our own AirPods is automatic, and keeps up when their address changes.
+        focusedId = if (devices.values.any { it.isVerifiedOwn }) null else _state.value.devices
             .maxWithOrNull(compareBy<ProximityDevice> { it.ownerScore }.thenBy { it.score }.thenBy { it.confidence })
             ?.id
         publish()
@@ -400,22 +529,33 @@ class ProximityScanner(private val context: Context) {
         publish()
     }
 
+    /** Returns whether the result was used; the caller publishes. */
     @SuppressLint("MissingPermission")
-    private fun process(result: ScanResult) {
-        val scanRecord = result.scanRecord ?: return
+    private fun process(result: ScanResult): Boolean {
+        val scanRecord = result.scanRecord ?: return false
         val appleData = scanRecord.getManufacturerSpecificData(APPLE_COMPANY_ID)
         val serviceUuids = serviceUuids(scanRecord.serviceUuids, scanRecord.serviceData?.keys)
         val name = scanRecord.deviceName ?: runCatching { result.device.name }.getOrNull()
-        val classification = classify(name, appleData, serviceUuids) ?: return
+        val classification = classify(name, appleData, serviceUuids) ?: return false
 
-        val now = System.currentTimeMillis()
+        // Batched results arrive seconds late, so use the time each one was heard.
+        val observedAt = result.timestampNanos / 1_000_000L
+        val ageMs = (SystemClock.elapsedRealtime() - observedAt).coerceAtLeast(0L)
+        if (ageMs > STALE_AFTER_MS) return false
+        val now = System.currentTimeMillis() - ageMs
         val address = result.device.address ?: "unknown"
         val manufacturerHex = appleData?.toHexString()
         val manufacturerPrefix = appleData?.manufacturerPrefix()
-        val id = stableId(address, classification.kind, appleData)
+        // The key covers the address, not the content, so one check per address is enough.
+        val isOwn = devices.values.firstOrNull { it.address == address }?.isVerifiedOwn
+            ?: (identity?.matches(address) == true)
+        // iPhones, Macs and watches: never AirPods, unless the key says so.
+        if (classification.kind == DeviceKind.APPLE_NEARBY && !isOwn) return false
+        val id = stableId(address, classification.kind, isOwn)
         val txPower = result.txPower.takeUnless { it == Int.MIN_VALUE }
 
         val existing = devices[id]
+        if (existing != null && observedAt <= existing.observedAtMs) return false
         if (existing == null) {
             devices[id] = MutableDevice(
                 id = id,
@@ -433,7 +573,9 @@ class ProximityScanner(private val context: Context) {
                 appleManufacturerHex = manufacturerHex,
                 appleManufacturerPrefix = manufacturerPrefix,
                 serviceUuids = serviceUuids,
-                txPower = txPower
+                txPower = txPower,
+                isVerifiedOwn = isOwn,
+                observedAtMs = observedAt
             )
             devices[id]!!.signalTracker.setRightHereEnter(rightHereEnter)
             devices[id]!!.applySignal(result.rssi, txPower, now)
@@ -444,6 +586,7 @@ class ProximityScanner(private val context: Context) {
             existing.rssi = result.rssi
             existing.applySignal(result.rssi, existing.txPower, now)
             existing.lastSeen = now
+            existing.observedAtMs = observedAt
             existing.seenCount += 1
             existing.model = classification.model ?: existing.model
             existing.hints = classification.hints
@@ -454,7 +597,7 @@ class ProximityScanner(private val context: Context) {
         }
 
         devices[id]?.snapshot(ownerFingerprint)?.let(::recordCalibrationSample)
-        publish(error = null)
+        return true
     }
 
     private fun cleanup() {
@@ -491,14 +634,27 @@ class ProximityScanner(private val context: Context) {
             .filter { it.ownerScore >= 45 }
             .maxWithOrNull(compareBy<ProximityDevice> { it.ownerScore }.thenBy { it.score }.thenBy { it.confidence })
 
+        followedOwnId = ProximityTargeting.chooseOwn(
+            own = allSnapshots.filter { it.isVerifiedOwn }
+                .map { ProximityTargeting.Candidate(it.id, it.score, it.lastSeen) },
+            current = followedOwnId,
+            now = now
+        )
+
+        // Once we know which AirPods are ours, never follow someone else's in their place:
+        // no signal is the honest answer.
         val focused = focusedId?.let { id -> allSnapshots.firstOrNull { it.id == id } }
-            ?: bestOwnerMatch
-            ?: allSnapshots.maxWithOrNull(compareBy<ProximityDevice> { it.score }.thenBy { it.confidence })
+            ?: when {
+                identity != null -> allSnapshots.firstOrNull { it.id == followedOwnId }
+                ownerFingerprint != null -> bestOwnerMatch
+                else -> allSnapshots.maxWithOrNull(compareBy<ProximityDevice> { it.score }.thenBy { it.confidence })
+            }
 
         // During calibration: show all. After calibration with saved fingerprint: show only matches.
-        // Without a fingerprint: show all Apple devices so the user can calibrate.
+        // Without a key or fingerprint: show all AirPods so the user can choose theirs.
         val visibleDevices = when {
-            isCalibrating -> allSnapshots
+            isCalibrating || showOthers -> allSnapshots
+            identity != null -> allSnapshots.filter { it.isVerifiedOwn }
             ownerFingerprint != null -> allSnapshots.filter { it.ownerScore >= 45 }
             else -> allSnapshots
         }
@@ -523,6 +679,8 @@ class ProximityScanner(private val context: Context) {
             focusedDevice = focused,
             focusedId = focusedId,
             hasOwnerFingerprint = ownerFingerprint != null,
+            hasOwnerKey = identity != null,
+            showOthers = showOthers,
             isCalibrating = isCalibrating,
             calibrationProgress = calibrationProgress,
             calibrationMessage = calibrationMessage(isCalibrating),
@@ -762,13 +920,9 @@ class ProximityScanner(private val context: Context) {
         return modelNames[modelId] ?: "AirPods model 0x${modelId.toString(16).uppercase()}"
     }
 
-    private fun stableId(address: String, kind: DeviceKind, appleData: ByteArray?): String {
-        val fingerprint = appleData
-            ?.take(6)
-            ?.joinToString("") { "%02X".format(it) }
-            ?: "no-apple-data"
-        return "$address-${kind.name}-$fingerprint"
-    }
+    /** Not the advert's content: it changes with the battery and the lid. */
+    private fun stableId(address: String, kind: DeviceKind, isOwn: Boolean): String =
+        if (isOwn) "$address-own" else "$address-${kind.name}"
 
     private fun serviceUuids(
         advertisedUuids: List<ParcelUuid>?,
@@ -824,6 +978,13 @@ class ProximityScanner(private val context: Context) {
         private const val APPLE_COMPANY_ID = 0x004C
         private const val CLEANUP_INTERVAL_MS = 1000L
         private const val STALE_AFTER_MS = 12_000L
+        /** Live silence after which AirPods are also looked for with a batched scan. */
+        private const val LIVE_SILENCE_MS = 4_000L
+        private const val BATCH_REPORT_DELAY_MS = 1_000L
+        private const val BATCH_FLUSH_INTERVAL_MS = 2_000L
+        private const val BATCH_RETRY_MS = 30_000L
+        /** Where the service saves the key the AirPods gave this phone. */
+        private val KEY_PREF = AACPManager.Companion.ProximityKeyType.IRK.name
         private const val RSSI_SMOOTHING = 0.72f
         private const val CALIBRATION_DURATION_MS = 20_000L
         private const val PREF_KIND = "owner.kind"

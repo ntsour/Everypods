@@ -700,7 +700,12 @@
     <string name="profile_edit">Profili düzenle</string>
     <string name="calibration_saved_title">AirPods tanındı</string>
     <string name="calibration_learn_title">AirPods’unuzu tanımlayın</string>
-    <string name="calibration_hint">Kutuyu telefonun yanında açın ve bir kez kalibre edin.</string>
+    <string name="calibration_hint">AirPods’unuzu bu telefona bir kez bağlayın, sonra otomatik olarak tanınır. Ya da aşağıdaki listeden sizinkini seçin veya kutuyu telefonun yanında açıp kalibre edin.</string>
+    <string name="finder_key_description">EveryPods, AirPods’unuzu bağlandıklarında kaydettiği anahtarla tanır. Başkalarının AirPods’ları yok sayılır.</string>
+    <string name="finder_show_others">Diğer AirPods’ları göster</string>
+    <string name="finder_show_only_mine">Yalnızca benimkileri göster</string>
+    <string name="finder_owner_verified">Sizin</string>
+    <string name="finder_choose_mine">Bunlar benim</string>
     <string name="calibration_start">Kalibre et</string>
     <string name="calibration_wait">Açık kutuyu %1$d sn telefonun yanında tutun.</string>
     <string name="calibration_saved">AirPods sinyal deseni kaydedildi. Eşleşen cihazlar önce görünür.</string>

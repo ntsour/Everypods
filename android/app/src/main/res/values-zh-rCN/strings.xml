@@ -699,7 +699,12 @@
     <string name="profile_edit">编辑配置</string>
     <string name="calibration_saved_title">已识别 AirPods</string>
     <string name="calibration_learn_title">识别你的 AirPods</string>
-    <string name="calibration_hint">在手机旁打开充电盒，然后校准一次。</string>
+    <string name="calibration_hint">将 AirPods 与此手机连接一次，之后会自动识别。你也可以在下方列表中选择自己的，或在手机旁打开充电盒进行校准。</string>
+    <string name="finder_key_description">EveryPods 通过连接时保存的密钥识别你的 AirPods，并忽略其他人的 AirPods。</string>
+    <string name="finder_show_others">显示其他 AirPods</string>
+    <string name="finder_show_only_mine">仅显示我的</string>
+    <string name="finder_owner_verified">你的</string>
+    <string name="finder_choose_mine">这是我的</string>
     <string name="calibration_start">校准</string>
     <string name="calibration_wait">将打开的充电盒放在手机旁 %1$d 秒。</string>
     <string name="calibration_saved">已保存 AirPods 信号特征。匹配的设备优先显示。</string>

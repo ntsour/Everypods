@@ -663,7 +663,12 @@
     <string name="profile_edit">Επεξεργασία προφίλ</string>
     <string name="calibration_saved_title">Τα AirPods αναγνωρίστηκαν</string>
     <string name="calibration_learn_title">Αναγνώριση των AirPods σας</string>
-    <string name="calibration_hint">Ανοίξτε τη θήκη δίπλα στο τηλέφωνο και κάντε βαθμονόμηση μία φορά.</string>
+    <string name="calibration_hint">Συνδέστε τα AirPods σας μία φορά με αυτό το τηλέφωνο και θα αναγνωρίζονται αυτόματα. Ή επιλέξτε τα δικά σας στην παρακάτω λίστα, ή ανοίξτε τη θήκη δίπλα στο τηλέφωνο και κάντε βαθμονόμηση.</string>
+    <string name="finder_key_description">Το EveryPods αναγνωρίζει τα AirPods σας από το κλειδί που αποθήκευσε κατά τη σύνδεση. Τα AirPods άλλων αγνοούνται.</string>
+    <string name="finder_show_others">Εμφάνιση άλλων AirPods</string>
+    <string name="finder_show_only_mine">Εμφάνιση μόνο των δικών μου</string>
+    <string name="finder_owner_verified">Δικά σας</string>
+    <string name="finder_choose_mine">Αυτά είναι τα δικά μου</string>
     <string name="calibration_start">Βαθμονόμηση</string>
     <string name="calibration_wait">Κρατήστε την ανοιχτή θήκη δίπλα στο τηλέφωνο για %1$d δευτ.</string>
     <string name="calibration_saved">Το μοτίβο σήματος των AirPods αποθηκεύτηκε. Οι συσκευές που ταιριάζουν εμφανίζονται πρώτες.</string>

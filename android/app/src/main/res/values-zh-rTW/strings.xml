@@ -700,7 +700,12 @@
     <string name="profile_edit">編輯設定檔</string>
     <string name="calibration_saved_title">已識別 AirPods</string>
     <string name="calibration_learn_title">識別你的 AirPods</string>
-    <string name="calibration_hint">在手機旁打開充電盒，然後校正一次。</string>
+    <string name="calibration_hint">將 AirPods 與此手機連線一次，之後會自動識別。你也可以在下方清單中選擇自己的，或在手機旁打開充電盒進行校正。</string>
+    <string name="finder_key_description">EveryPods 透過連線時儲存的金鑰識別你的 AirPods，並忽略其他人的 AirPods。</string>
+    <string name="finder_show_others">顯示其他 AirPods</string>
+    <string name="finder_show_only_mine">僅顯示我的</string>
+    <string name="finder_owner_verified">你的</string>
+    <string name="finder_choose_mine">這是我的</string>
     <string name="calibration_start">校正</string>
     <string name="calibration_wait">將打開的充電盒放在手機旁 %1$d 秒。</string>
     <string name="calibration_saved">已儲存 AirPods 訊號特徵。相符的裝置優先顯示。</string>

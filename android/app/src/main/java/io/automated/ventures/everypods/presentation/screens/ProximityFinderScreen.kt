@@ -138,7 +138,7 @@ fun ProximityFinderScreen(navController: NavController) {
                 }
             }
             item(key = "calibration") {
-                CalibrationCard(
+                if (state.hasOwnerKey) RecognizedCard() else CalibrationCard(
                     hasOwnerFingerprint = state.hasOwnerFingerprint,
                     isCalibrating = state.isCalibrating,
                     calibrationProgress = state.calibrationProgress,
@@ -165,6 +165,9 @@ fun ProximityFinderScreen(navController: NavController) {
                         )
                     },
                     onToggleSignalDetails = { showSignalDetails = !showSignalDetails },
+                    // Without a key or a choice, the list already shows every AirPods.
+                    showOthers = state.showOthers.takeIf { state.hasOwnerKey || state.hasOwnerFingerprint },
+                    onToggleOthers = { scanner.setShowOthers(!state.showOthers) },
                 )
             }
             if (state.devices.isEmpty()) {
@@ -181,9 +184,17 @@ fun ProximityFinderScreen(navController: NavController) {
                 ) { device ->
                     CandidateCard(
                         device = device,
-                        focused = state.focusedId == device.id,
+                        focused = state.focusedDevice?.id == device.id,
+                        choosesOwner = !state.hasOwnerKey,
                         showSignalDetails = showSignalDetails,
-                        onFocus = { scanner.focus(device.id) }
+                        onFocus = {
+                            when {
+                                // Followed automatically, also when their address changes.
+                                device.isVerifiedOwn -> scanner.focus(null)
+                                state.hasOwnerKey -> scanner.focus(device.id)
+                                else -> scanner.chooseAsMine(device.id)
+                            }
+                        }
                     )
                 }
             }
@@ -419,6 +430,8 @@ private fun FinderControls(
     onFocusStrongest: () -> Unit,
     onToggleFeedback: () -> Unit,
     onToggleSignalDetails: () -> Unit,
+    showOthers: Boolean?,
+    onToggleOthers: () -> Unit,
 ) {
     val sfPro = FontFamily(Font(R.font.sf_pro))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -503,6 +516,22 @@ private fun FinderControls(
                 )
             )
         }
+
+        if (showOthers != null) {
+            StyledButton(
+                onClick = onToggleOthers,
+                backdrop = rememberLayerBackdrop(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                maxScale = 0.05f
+            ) {
+                Text(
+                    text = stringResource(if (showOthers) R.string.finder_show_only_mine else R.string.finder_show_others),
+                    style = buttonTextStyle()
+                )
+            }
+        }
     }
 }
 
@@ -510,6 +539,7 @@ private fun FinderControls(
 private fun CandidateCard(
     device: ProximityScanner.ProximityDevice,
     focused: Boolean,
+    choosesOwner: Boolean,
     showSignalDetails: Boolean,
     onFocus: () -> Unit
 ) {
@@ -558,7 +588,7 @@ private fun CandidateCard(
                 Text(
                     text = stringResource(
                         R.string.ui_proximity_summary,
-                        ownerLabel(device.ownerScore),
+                        if (device.isVerifiedOwn) stringResource(R.string.finder_owner_verified) else ownerLabel(device.ownerScore),
                         proximityKindLabel(device.kind),
                         roomBandLabel(device.band)
                     ),
@@ -660,12 +690,16 @@ private fun CandidateCard(
                 onClick = onFocus,
                 backdrop = rememberLayerBackdrop(),
                 modifier = Modifier.heightIn(min = 42.dp),
-                isInteractive = !focused,
+                isInteractive = !focused || choosesOwner,
                 surfaceColor = if (focused) accentColor.copy(alpha = 0.22f) else Color.Unspecified,
                 maxScale = 0.04f
             ) {
                 Text(
-                    text = if (focused) stringResource(R.string.focused) else stringResource(R.string.focus),
+                    text = stringResource(when {
+                        focused && !choosesOwner -> R.string.focused
+                        choosesOwner -> R.string.finder_choose_mine
+                        else -> R.string.focus
+                    }),
                     style = TextStyle(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -675,6 +709,38 @@ private fun CandidateCard(
                 )
             }
         }
+    }
+}
+
+/** Our AirPods are recognized by their key: there is nothing to calibrate. */
+@Composable
+private fun RecognizedCard() {
+    val isDarkTheme = isSystemInDarkTheme()
+    val textColor = if (isDarkTheme) Color.White else Color.Black
+    val sfPro = FontFamily(Font(R.font.sf_pro))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isDarkTheme) Color(0xFF1C1C1E) else Color.White, RoundedCornerShape(28.dp))
+            .padding(16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.calibration_saved_title),
+            style = TextStyle(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                fontFamily = sfPro
+            )
+        )
+        Text(
+            text = stringResource(R.string.finder_key_description),
+            style = TextStyle(
+                fontSize = 13.sp,
+                color = textColor.copy(alpha = 0.62f),
+                fontFamily = sfPro
+            )
+        )
     }
 }
 

@@ -181,6 +181,13 @@ add your own ElevenLabs API key.
 AirPods, based on their Bluetooth signal. Open the case briefly if it isn't
 found. It gives a rough distance, not a direction or a location on a map.
 
+It follows your own AirPods: once they have connected to this phone, EveryPods
+recognizes them by the key they gave it, and ignores other AirPods nearby. If
+several of your AirPods use this phone, it follows the last pair that connected.
+Before that first connection, tap **These are mine** on yours in the list. That
+remembers the model, so another pair of the same model can still be confused with
+yours.
+
 ## Widget and Quick Settings
 
 - A home screen widget for the listening mode.

@@ -700,7 +700,12 @@
     <string name="profile_edit">Редагувати профіль</string>
     <string name="calibration_saved_title">AirPods розпізнано</string>
     <string name="calibration_learn_title">Розпізнати ваші AirPods</string>
-    <string name="calibration_hint">Відкрийте футляр біля телефону та виконайте калібрування.</string>
+    <string name="calibration_hint">Підключіть AirPods до цього телефону один раз, і вони розпізнаватимуться автоматично. Або виберіть свої у списку нижче, або відкрийте футляр біля телефону та виконайте калібрування.</string>
+    <string name="finder_key_description">EveryPods розпізнає ваші AirPods за ключем, збереженим під час підключення. Чужі AirPods ігноруються.</string>
+    <string name="finder_show_others">Показати інші AirPods</string>
+    <string name="finder_show_only_mine">Показати лише мої</string>
+    <string name="finder_owner_verified">Ваші</string>
+    <string name="finder_choose_mine">Це мої</string>
     <string name="calibration_start">Калібрувати</string>
     <string name="calibration_wait">Тримайте відкритий футляр біля телефону протягом %1$d с.</string>
     <string name="calibration_saved">Сигнатуру сигналу AirPods збережено. Відповідні пристрої показуються першими.</string>

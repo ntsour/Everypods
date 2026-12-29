@@ -699,7 +699,12 @@
     <string name="profile_edit">Profil bearbeiten</string>
     <string name="calibration_saved_title">AirPods erkannt</string>
     <string name="calibration_learn_title">AirPods identifizieren</string>
-    <string name="calibration_hint">Öffne das Case neben dem Telefon und kalibriere einmal.</string>
+    <string name="calibration_hint">Verbinde deine AirPods einmal mit diesem Telefon, dann werden sie automatisch erkannt. Oder wähle deine unten in der Liste aus, oder öffne das Case neben dem Telefon und kalibriere.</string>
+    <string name="finder_key_description">EveryPods erkennt deine AirPods an dem Schlüssel, der beim Verbinden gespeichert wurde. AirPods anderer Personen werden ignoriert.</string>
+    <string name="finder_show_others">Andere AirPods anzeigen</string>
+    <string name="finder_show_only_mine">Nur meine anzeigen</string>
+    <string name="finder_owner_verified">Deine</string>
+    <string name="finder_choose_mine">Das sind meine</string>
     <string name="calibration_start">Kalibrieren</string>
     <string name="calibration_wait">Lass das offene Case für %1$d s neben dem Telefon.</string>
     <string name="calibration_saved">AirPods-Signalmuster gespeichert. Passende Geräte erscheinen zuerst.</string>
