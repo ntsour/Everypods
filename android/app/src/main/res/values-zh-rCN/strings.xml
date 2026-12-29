@@ -710,7 +710,9 @@
     <string name="finder_adjust_hint">将打开的充电盒放在手机旁边，然后点按“测量”，使区域适合此手机和这副 AirPods。</string>
     <string name="finder_adjust_running">正在测量。请将打开的充电盒保持在手机旁边。</string>
     <string name="finder_adjust_done">区域已根据此手机和这副 AirPods 调整。</string>
-    <string name="finder_adjust_failed">信号太弱或已丢失。请将打开的充电盒放在手机旁边，然后重试。</string>
+    <string name="finder_adjust_weak">信号太弱。请将打开的充电盒放在手机旁边，然后重试。</string>
+    <string name="finder_adjust_few">收到的读数不足。请合上再打开充电盒，让它在手机旁边保持打开，然后重试。</string>
+    <string name="finder_open_case">请打开充电盒或取出一只 AirPod。合上的充电盒不会发送应用能识别的信号。</string>
     <string name="finder_adjust_start">测量</string>
     <string name="finder_adjust_reset">使用默认区域</string>
     <string name="finder_turn_title">查找方向</string>

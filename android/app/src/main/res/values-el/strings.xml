@@ -674,7 +674,9 @@
     <string name="finder_adjust_hint">Βάλτε την ανοιχτή θήκη ακριβώς δίπλα στο τηλέφωνο και πατήστε Μέτρηση, ώστε οι ζώνες να ταιριάζουν σε αυτό το τηλέφωνο και σε αυτά τα AirPods.</string>
     <string name="finder_adjust_running">Γίνεται μέτρηση. Κρατήστε την ανοιχτή θήκη δίπλα στο τηλέφωνο.</string>
     <string name="finder_adjust_done">Οι ζώνες προσαρμόστηκαν σε αυτό το τηλέφωνο και σε αυτά τα AirPods.</string>
-    <string name="finder_adjust_failed">Το σήμα ήταν πολύ αδύναμο ή χάθηκε. Βάλτε την ανοιχτή θήκη ακριβώς δίπλα στο τηλέφωνο και δοκιμάστε ξανά.</string>
+    <string name="finder_adjust_weak">Το σήμα ήταν πολύ αδύναμο. Βάλτε την ανοιχτή θήκη ακριβώς δίπλα στο τηλέφωνο και δοκιμάστε ξανά.</string>
+    <string name="finder_adjust_few">Δεν ελήφθησαν αρκετές μετρήσεις. Κλείστε και ανοίξτε τη θήκη, αφήστε την ανοιχτή δίπλα στο τηλέφωνο και δοκιμάστε ξανά.</string>
+    <string name="finder_open_case">Ανοίξτε τη θήκη ή βγάλτε ένα AirPod. Η κλειστή θήκη δεν στέλνει σήμα που μπορεί να αναγνωρίσει η εφαρμογή.</string>
     <string name="finder_adjust_start">Μέτρηση</string>
     <string name="finder_adjust_reset">Χρήση προεπιλεγμένων ζωνών</string>
     <string name="finder_turn_title">Εύρεση κατεύθυνσης</string>

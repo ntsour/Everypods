@@ -3987,7 +3987,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun logPacket(packet: ByteArray, @Suppress("SameParameterValue") source: String) {
-        val packetHex = packet.joinToString(" ") { "%02X".format(it) }
+        val packetHex = AACPManager.traceHex(packet)
         val logEntry = "$source: $packetHex"
 
         synchronized(inMemoryLogs) {
@@ -4005,6 +4005,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val logs =
                 sharedPreferencesLogs.getStringSet(packetLogKey, mutableSetOf())?.toMutableSet()
                     ?: mutableSetOf()
+            // Earlier versions saved the AirPods' keys here.
+            logs.removeAll { AACPManager.KEYS_FRAME_HEX in it }
             logs.add(logEntry)
 
             if (logs.size > maxLogEntries) {
@@ -6984,7 +6986,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                     putExtra("data", data)
                                     setPackage(packageName)
                                 })
-                                val formattedHex = data.joinToString(" ") { "%02X".format(it) }
+                                val formattedHex = AACPManager.traceHex(data)
                                 if (!BluetoothConnectionManager.isLive(myConnectionGeneration)) break
                                 // Processed on the inbox thread; no lock is held while AACP callbacks run.
                                 aacpInbox.submitPacket(myConnectionGeneration, data) { aacpManager.receivePacket(it) }

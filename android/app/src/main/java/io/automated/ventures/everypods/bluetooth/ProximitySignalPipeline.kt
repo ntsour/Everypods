@@ -61,14 +61,19 @@ object ProximityBands {
      */
     const val MEDIAN_WINDOW_MS = 1_200L
     const val MEDIAN_MIN_SAMPLES = 3
+    const val MEDIAN_MAX_AGE_MS = 6_000L
     const val EMA_TAU_MS = 500f
 
     /**
      * Trend: a line fitted through the last seconds of raw reports. It must have moved this
      * much, and by clearly more than the reports scatter around it. Standing still in noise
      * of 2 to 6 dB, a simulation shows a direction 2 to 7% of the time.
+     *
+     * A Pixel 10 heard AirPods in an open case only about once every 2 to 3 seconds. Then the
+     * last reports are used even if older, so a direction appears later instead of never.
      */
     const val TREND_WINDOW_MS = 5_000L
+    const val TREND_MAX_AGE_MS = 15_000L
     const val TREND_MIN_SPAN_MS = 2_000L
     const val TREND_MIN_SAMPLES = 6
     const val TREND_MIN_DB = 3f
@@ -77,10 +82,16 @@ object ProximityBands {
     const val TURN_BACK_WINDOW_MS = 2_500L
     const val TURN_BACK_MIN_SPAN_MS = 1_500L
     const val TURN_BACK_MIN_SAMPLES = 5
+    /** With fewer reports than that, these are enough to doubt the direction, not to set one. */
+    const val TURN_BACK_DOUBT_SAMPLES = 4
     const val TURN_BACK_MIN_DB = 4f
     const val TURN_BACK_MIN_CONFIDENCE = 3.5f
     /** Once shown, a direction needs less evidence to stay, so it doesn't flicker. */
     const val TREND_KEEP_FACTOR = 0.6f
+
+    const val LOST_AFTER_INTERVALS = 5
+    const val LOST_AFTER_MIN_MS = 4_000L
+    const val LOST_AFTER_MAX_MS = 10_000L
 
     const val HYSTERESIS_DB = 3f
 
@@ -156,11 +167,12 @@ class DeviceSignalTracker(
 
     fun push(rawRssi: Int, txPower: Int?, nowMs: Long): SignalSnapshot {
         samples.addLast(Sample(nowMs, rawRssi))
-        while (nowMs - samples.first().atMs > ProximityBands.TREND_WINDOW_MS) samples.removeFirst()
+        while (nowMs - samples.first().atMs > ProximityBands.TREND_MAX_AGE_MS) samples.removeFirst()
 
         val recent = samples.filter { nowMs - it.atMs <= ProximityBands.MEDIAN_WINDOW_MS }
             .takeIf { it.size >= ProximityBands.MEDIAN_MIN_SAMPLES }
             ?: samples.takeLast(ProximityBands.MEDIAN_MIN_SAMPLES)
+                .filter { nowMs - it.atMs <= ProximityBands.MEDIAN_MAX_AGE_MS }
         val median = medianOf(recent.map { it.rssi }) ?: rawRssi.toFloat()
         val previous = smoothed
         val nextSmoothed = if (previous == null) {
@@ -183,6 +195,15 @@ class DeviceSignalTracker(
             score = ProximityBands.scoreFromRssi(reference),
             pathLossDb = pathLoss,
         )
+    }
+
+    /** Silence that means the signal is gone, given how often this one is heard. */
+    fun lostAfterMs(): Long {
+        val n = samples.size
+        if (n < 3) return ProximityBands.LOST_AFTER_MAX_MS
+        val interval = (samples.last().atMs - samples.first().atMs) / (n - 1)
+        return (interval * ProximityBands.LOST_AFTER_INTERVALS)
+            .coerceIn(ProximityBands.LOST_AFTER_MIN_MS, ProximityBands.LOST_AFTER_MAX_MS)
     }
 
     /** A line fitted through reports: how far it moved, and how clearly, signed. */
@@ -215,10 +236,15 @@ class DeviceSignalTracker(
             ProximityBands.TURN_BACK_MIN_SAMPLES, ProximityBands.TURN_BACK_MIN_SPAN_MS)
         recent?.direction(ProximityBands.TURN_BACK_MIN_DB, ProximityBands.TURN_BACK_MIN_CONFIDENCE)
             ?.takeIf { it != SignalTrend.STABLE }?.let { return it }
-        val whole = fit(samples, ProximityBands.TREND_MIN_SAMPLES, ProximityBands.TREND_MIN_SPAN_MS)
+        val wholeWindow = samples.filter { now - it.atMs <= ProximityBands.TREND_WINDOW_MS }
+            .takeIf { it.size >= ProximityBands.TREND_MIN_SAMPLES }
+            ?: samples.takeLast(ProximityBands.TREND_MIN_SAMPLES)
+        val whole = fit(wholeWindow, ProximityBands.TREND_MIN_SAMPLES, ProximityBands.TREND_MIN_SPAN_MS)
             ?: return SignalTrend.STABLE
         // The last seconds already point the other way: the user turned back.
-        if (recent != null && recent.movedDb * whole.movedDb < 0) return SignalTrend.STABLE
+        val doubt = recent ?: fit(samples.takeLast(ProximityBands.TURN_BACK_DOUBT_SAMPLES),
+            ProximityBands.TURN_BACK_DOUBT_SAMPLES, ProximityBands.TURN_BACK_MIN_SPAN_MS)
+        if (doubt != null && doubt.movedDb * whole.movedDb < 0) return SignalTrend.STABLE
         return whole.direction(ProximityBands.TREND_MIN_DB, ProximityBands.TREND_MIN_CONFIDENCE)
     }
 

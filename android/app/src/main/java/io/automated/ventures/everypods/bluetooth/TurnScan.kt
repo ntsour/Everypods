@@ -25,7 +25,14 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Finds where a signal is strongest while the user turns on the spot.
@@ -34,33 +41,61 @@ import kotlin.math.floor
  * from behind, so the strongest reading tends to be the one taken facing the AirPods.
  */
 class TurnScan {
-    private val sectors = List(SECTORS) { mutableListOf<Int>() }
+    private val readings = mutableListOf<Pair<Float, Int>>()
 
-    /** Share of the full turn heard so far. */
-    val progress: Float get() = sectors.count { it.isNotEmpty() } / SECTORS.toFloat()
-
-    fun add(headingDeg: Float, rssi: Int) {
-        sectors[floor(normalize(headingDeg) / SECTOR_DEG).toInt().coerceIn(0, SECTORS - 1)] += rssi
+    /** Share of what a result needs: readings all the way round, and enough of them. */
+    val progress: Float get() {
+        val heard = BooleanArray(SECTORS)
+        readings.forEach { heard[floor(it.first / SECTOR_DEG).toInt().coerceIn(0, SECTORS - 1)] = true }
+        val covered = heard.indices.count { heard[it] || heard[(it + 1) % SECTORS] || heard[(it + SECTORS - 1) % SECTORS] }
+        return minOf(covered / SECTORS.toFloat(), readings.size / MIN_READINGS.toFloat())
     }
 
-    fun clear() = sectors.forEach { it.clear() }
+    fun add(headingDeg: Float, rssi: Int) {
+        readings += normalize(headingDeg) to rssi
+    }
 
-    /** Heading of the strongest direction, or null when none stands out. */
+    fun clear() = readings.clear()
+
+    /**
+     * Heading of the strongest direction, or null when none stands out. Fits one smooth rise
+     * and fall over the whole turn, which works with the few readings some phones get.
+     */
     fun result(): Float? {
-        val means = sectors.map { if (it.isEmpty()) return null else it.average() }
-        // Neighbours count too: reflections make single sectors unreliable.
-        val smooth = means.indices.map { i ->
-            (means[(i + SECTORS - 1) % SECTORS] + 2 * means[i] + means[(i + 1) % SECTORS]) / 4
+        if (progress < 1f) return null
+        // Least squares for rssi = a + b·cos(heading) + c·sin(heading).
+        val m = Array(3) { DoubleArray(4) }
+        val points = readings.map { (deg, rssi) ->
+            val rad = Math.toRadians(deg.toDouble())
+            doubleArrayOf(1.0, cos(rad), sin(rad)) to rssi.toDouble()
         }
-        val best = smooth.indices.maxBy { smooth[it] }
-        if (smooth[best] - smooth.min() < MIN_CONTRAST_DB) return null
-        return (best + 0.5f) * SECTOR_DEG
+        for ((v, y) in points) for (i in 0..2) {
+            for (k in 0..2) m[i][k] += v[i] * v[k]
+            m[i][3] += v[i] * y
+        }
+        for (i in 0..2) {
+            val pivot = m[i][i]
+            if (abs(pivot) < 1e-6) return null
+            for (k in 0..3) m[i][k] /= pivot
+            for (row in 0..2) if (row != i) {
+                val f = m[row][i]
+                for (k in 0..3) m[row][k] -= f * m[i][k]
+            }
+        }
+        val (a, b, c) = m.map { it[3] }
+        val amplitude = hypot(b, c)
+        val scatter = points.sumOf { (v, y) -> (y - a - b * v[1] - c * v[2]).pow(2) } / (points.size - 3)
+        val error = sqrt(2 * maxOf(scatter, 1.0) / points.size)
+        if (2 * amplitude < MIN_CONTRAST_DB || amplitude < MIN_CONFIDENCE * error) return null
+        return normalize(Math.toDegrees(atan2(c, b)).toFloat())
     }
 
     companion object {
         const val SECTORS = 12
         private const val SECTOR_DEG = 360f / SECTORS
-        const val MIN_CONTRAST_DB = 4.0
+        private const val MIN_READINGS = 12
+        private const val MIN_CONTRAST_DB = 4.0
+        private const val MIN_CONFIDENCE = 3.0
 
         fun normalize(deg: Float): Float = ((deg % 360f) + 360f) % 360f
 

@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Coloca o estojo aberto mesmo ao lado do telefone e toca em Medir, para as zonas se ajustarem a este telefone e a estes AirPods.</string>
     <string name="finder_adjust_running">A medir. Mantém o estojo aberto ao lado do telefone.</string>
     <string name="finder_adjust_done">As zonas estão ajustadas a este telefone e a estes AirPods.</string>
-    <string name="finder_adjust_failed">O sinal era demasiado fraco ou perdeu-se. Coloca o estojo aberto mesmo ao lado do telefone e tenta novamente.</string>
+    <string name="finder_adjust_weak">O sinal era demasiado fraco. Coloca o estojo aberto mesmo ao lado do telefone e tenta novamente.</string>
+    <string name="finder_adjust_few">Não chegaram leituras suficientes. Fecha e abre o estojo, deixa-o aberto ao lado do telefone e tenta novamente.</string>
+    <string name="finder_open_case">Abre o estojo ou tira um AirPod. O estojo fechado não envia nenhum sinal que a app reconheça.</string>
     <string name="finder_adjust_start">Medir</string>
     <string name="finder_adjust_reset">Usar as zonas predefinidas</string>
     <string name="finder_turn_title">Encontrar a direção</string>

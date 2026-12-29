@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Placez le boîtier ouvert juste à côté du téléphone et touchez Mesurer pour adapter les zones à ce téléphone et à ces AirPods.</string>
     <string name="finder_adjust_running">Mesure en cours. Gardez le boîtier ouvert à côté du téléphone.</string>
     <string name="finder_adjust_done">Les zones sont adaptées à ce téléphone et à ces AirPods.</string>
-    <string name="finder_adjust_failed">Le signal était trop faible ou a été perdu. Placez le boîtier ouvert juste à côté du téléphone et réessayez.</string>
+    <string name="finder_adjust_weak">Le signal était trop faible. Placez le boîtier ouvert juste à côté du téléphone et réessayez.</string>
+    <string name="finder_adjust_few">Trop peu de mesures reçues. Fermez puis ouvrez le boîtier, laissez-le ouvert à côté du téléphone et réessayez.</string>
+    <string name="finder_open_case">Ouvrez le boîtier ou sortez un AirPod. Un boîtier fermé n’envoie aucun signal reconnaissable par l’app.</string>
     <string name="finder_adjust_start">Mesurer</string>
     <string name="finder_adjust_reset">Utiliser les zones par défaut</string>
     <string name="finder_turn_title">Trouver la direction</string>

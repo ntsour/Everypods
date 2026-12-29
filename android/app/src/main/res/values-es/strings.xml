@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Pon el estuche abierto justo al lado del teléfono y pulsa Medir para que las zonas se ajusten a este teléfono y a estos AirPods.</string>
     <string name="finder_adjust_running">Midiendo. Mantén el estuche abierto al lado del teléfono.</string>
     <string name="finder_adjust_done">Las zonas están ajustadas a este teléfono y a estos AirPods.</string>
-    <string name="finder_adjust_failed">La señal era demasiado débil o se perdió. Pon el estuche abierto justo al lado del teléfono e inténtalo de nuevo.</string>
+    <string name="finder_adjust_weak">La señal era demasiado débil. Pon el estuche abierto justo al lado del teléfono e inténtalo de nuevo.</string>
+    <string name="finder_adjust_few">No llegaron suficientes lecturas. Cierra y abre el estuche, déjalo abierto al lado del teléfono e inténtalo de nuevo.</string>
+    <string name="finder_open_case">Abre el estuche o saca un AirPod. El estuche cerrado no envía ninguna señal que la app pueda reconocer.</string>
     <string name="finder_adjust_start">Medir</string>
     <string name="finder_adjust_reset">Usar las zonas predeterminadas</string>
     <string name="finder_turn_title">Encontrar la dirección</string>

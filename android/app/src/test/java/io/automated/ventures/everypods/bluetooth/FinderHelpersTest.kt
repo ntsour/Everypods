@@ -23,10 +23,17 @@ class FinderHelpersTest {
     fun turn_findsNothingInAFlatSignal() = assertNull(turn { -65 }.result())
 
     @Test
+    fun turn_worksWithFewReadings() {
+        val scan = TurnScan()
+        for (deg in 0 until 360 step 30) scan.add(deg.toFloat(), (-60 + 5 * cos(Math.toRadians(deg - 200.0))).toInt())
+        assertTrue(abs(TurnScan.relative(scan.result()!!, 200f)) <= 30f)
+    }
+
+    @Test
     fun turn_needsTheWholeTurn() {
         val scan = TurnScan()
         for (deg in 0 until 180 step 5) scan.add(deg.toFloat(), -60)
-        assertEquals(0.5f, scan.progress)
+        assertTrue(scan.progress < 1f)
         assertNull(scan.result())
     }
 
@@ -44,6 +51,13 @@ class FinderHelpersTest {
         assertEquals(AirPodsChirp.State.NOT_CONNECTED, AirPodsChirp.obstacleFor(listOf(1, 1), false))
         assertNull(AirPodsChirp.obstacleFor(listOf(1, 2), true))
         assertTrue(AirPodsChirp.rampVolume(0L) < 0.1f)
+    }
+
+    @Test
+    fun trace_neverShowsTheKeys() {
+        val header = byteArrayOf(4, 0, 4, 0)
+        assertFalse("AB" in AACPManager.traceHex(header + byteArrayOf(0x31, 0, 2) + ByteArray(40) { 0xAB.toByte() }))
+        assertEquals("04 00 04 00 06 00", AACPManager.traceHex(header + byteArrayOf(6, 0)))
     }
 
     @Test

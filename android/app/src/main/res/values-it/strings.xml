@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Metti la custodia aperta proprio accanto al telefono e tocca Misura, così le zone si adattano a questo telefono e a questi AirPods.</string>
     <string name="finder_adjust_running">Misurazione in corso. Tieni la custodia aperta accanto al telefono.</string>
     <string name="finder_adjust_done">Le zone sono adattate a questo telefono e a questi AirPods.</string>
-    <string name="finder_adjust_failed">Il segnale era troppo debole o si è perso. Metti la custodia aperta proprio accanto al telefono e riprova.</string>
+    <string name="finder_adjust_weak">Il segnale era troppo debole. Metti la custodia aperta proprio accanto al telefono e riprova.</string>
+    <string name="finder_adjust_few">Non sono arrivate abbastanza letture. Chiudi e apri la custodia, lasciala aperta accanto al telefono e riprova.</string>
+    <string name="finder_open_case">Apri la custodia o estrai un AirPod. La custodia chiusa non invia segnali che l’app possa riconoscere.</string>
     <string name="finder_adjust_start">Misura</string>
     <string name="finder_adjust_reset">Usa le zone predefinite</string>
     <string name="finder_turn_title">Trova la direzione</string>

@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Đặt hộp đang mở ngay cạnh điện thoại rồi chạm Đo để các vùng phù hợp với điện thoại và AirPods này.</string>
     <string name="finder_adjust_running">Đang đo. Giữ hộp mở cạnh điện thoại.</string>
     <string name="finder_adjust_done">Các vùng đã được điều chỉnh cho điện thoại và AirPods này.</string>
-    <string name="finder_adjust_failed">Tín hiệu quá yếu hoặc bị mất. Đặt hộp đang mở ngay cạnh điện thoại rồi thử lại.</string>
+    <string name="finder_adjust_weak">Tín hiệu quá yếu. Đặt hộp đang mở ngay cạnh điện thoại rồi thử lại.</string>
+    <string name="finder_adjust_few">Chưa nhận đủ số lần đo. Đóng rồi mở hộp, để hộp mở cạnh điện thoại rồi thử lại.</string>
+    <string name="finder_open_case">Mở hộp hoặc lấy một AirPod ra. Hộp đóng không gửi tín hiệu mà ứng dụng nhận ra được.</string>
     <string name="finder_adjust_start">Đo</string>
     <string name="finder_adjust_reset">Dùng các vùng mặc định</string>
     <string name="finder_turn_title">Tìm hướng</string>

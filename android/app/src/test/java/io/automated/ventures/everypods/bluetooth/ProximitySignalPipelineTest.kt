@@ -201,4 +201,26 @@ class ProximitySignalPipelineTest {
         assertEquals(RoomBand.RIGHT_HERE, tracker.push(-56, null, 1_000L).band)
         assertEquals(RoomBand.NEXT_ROOM, DeviceSignalTracker().push(-58, null, 1_000L).band)
     }
+
+    @Test
+    fun sparseReports_stillShowADirectionAndStayFound() {
+        // As a Pixel 10 hears AirPods in an open case: about one report every 2.3 s.
+        val tracker = DeviceSignalTracker()
+        var t = 0L
+        repeat(6) { t += 2_300L; tracker.push(-74, null, t) }
+        assertTrue(tracker.lostAfterMs() > 2 * 2_300L)
+        var last = SignalTrend.STABLE
+        for (rssi in listOf(-71, -68, -65, -62, -59)) {
+            t += 2_300L
+            last = tracker.push(rssi, null, t).trend
+        }
+        assertEquals(SignalTrend.CLOSER, last)
+    }
+
+    @Test
+    fun frequentReports_areLostSooner() {
+        val tracker = DeviceSignalTracker()
+        repeat(20) { tracker.push(-60, null, it * 200L) }
+        assertEquals(ProximityBands.LOST_AFTER_MIN_MS, tracker.lostAfterMs())
+    }
 }

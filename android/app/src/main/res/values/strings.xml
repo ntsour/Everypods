@@ -741,7 +741,9 @@
     <string name="finder_adjust_hint">Place the open case right beside the phone and tap Measure, so the zones fit this phone and these AirPods.</string>
     <string name="finder_adjust_running">Measuring. Keep the open case beside the phone.</string>
     <string name="finder_adjust_done">The zones are adjusted to this phone and these AirPods.</string>
-    <string name="finder_adjust_failed">The signal was too weak or was lost. Place the open case right beside the phone and try again.</string>
+    <string name="finder_adjust_weak">The signal was too weak. Place the open case right beside the phone and try again.</string>
+    <string name="finder_adjust_few">Not enough readings arrived. Open and close the case, leave it open beside the phone and try again.</string>
+    <string name="finder_open_case">Open the case or take an AirPod out. A closed case sends no signal the app can recognize.</string>
     <string name="finder_adjust_start">Measure</string>
     <string name="finder_adjust_reset">Use the default zones</string>
     <string name="finder_turn_title">Find the direction</string>

@@ -129,7 +129,7 @@ class ProximityScanner(private val context: Context) {
     )
 
     /** Fitting the zones to this phone and these AirPods. */
-    enum class Adjustment { NONE, MEASURING, DONE, FAILED }
+    enum class Adjustment { NONE, MEASURING, DONE, TOO_WEAK, TOO_FEW }
 
     data class TurnState(
         val phase: Phase = Phase.IDLE,
@@ -167,6 +167,8 @@ class ProximityScanner(private val context: Context) {
         val isVerifiedOwn: Boolean,
         /** When the newest report was received over the air (elapsed realtime). */
         var observedAtMs: Long,
+        /** The same, counting readings shared by our other signal in the same place. */
+        var lastReadingAtMs: Long,
         val signalTracker: DeviceSignalTracker,
         var band: RoomBand = RoomBand.SEARCHING,
         var trend: SignalTrend = SignalTrend.STABLE,
@@ -174,6 +176,7 @@ class ProximityScanner(private val context: Context) {
         var score: Int = 0
     ) {
         fun applySignal(rawRssi: Int, txPowerAt: Int?, nowMs: Long) {
+            lastReadingAtMs = maxOf(lastReadingAtMs, nowMs)
             val snap = signalTracker.push(rawRssi, txPowerAt, nowMs)
             smoothedRssi = snap.smoothedRssi
             band = snap.band
@@ -182,8 +185,9 @@ class ProximityScanner(private val context: Context) {
             score = snap.score
         }
 
-        fun snapshot(ownerFingerprint: OwnerFingerprint?, lostAfterMs: Long): ProximityDevice {
-            val isLost = SystemClock.elapsedRealtime() - observedAtMs > lostAfterMs
+        fun snapshot(ownerFingerprint: OwnerFingerprint?, minLostAfterMs: Long): ProximityDevice {
+            val lostAfterMs = maxOf(signalTracker.lostAfterMs(), minLostAfterMs)
+            val isLost = SystemClock.elapsedRealtime() - lastReadingAtMs > lostAfterMs
             val ownerScore = if (isVerifiedOwn) 100 else ownerFingerprint?.matchScore(
                 kind = kind,
                 name = name,
@@ -291,7 +295,7 @@ class ProximityScanner(private val context: Context) {
     private var offsetDb: Float = sharedPreferences.getFloat(PREF_OFFSET, 0f)
     private var adjustment =
         if (sharedPreferences.contains(PREF_OFFSET)) Adjustment.DONE else Adjustment.NONE
-    private var adjustmentEndsAtMs = 0L
+    private var adjustmentStartedAtMs = 0L
     private val adjustmentReadings = mutableListOf<Int>()
     private val turnScan = TurnScan()
     private var turnPhase = TurnState.Phase.IDLE
@@ -483,15 +487,25 @@ class ProximityScanner(private val context: Context) {
         publish()
     }
 
-    private fun lostAfterMs(): Long {
+    private fun minLostAfterMs(): Long {
         val batchIsSource = batchCallback != null &&
             SystemClock.elapsedRealtime() - lastLiveAirPodsAtMs > LIVE_SILENCE_MS
-        return if (batchIsSource) LOST_AFTER_BATCH_MS else LOST_AFTER_LIVE_MS
+        return if (batchIsSource) LOST_AFTER_BATCH_MS else 0L
+    }
+
+    /** See [ProximityTargeting.areTogether]. */
+    private fun shareReading(fromId: String, rssi: Int, observedAtMs: Long) {
+        devices.values.forEach { other ->
+            if (other.isVerifiedOwn && other.id != fromId && observedAtMs >= other.lastReadingAtMs &&
+                ProximityTargeting.areTogether(rssi.toFloat(), other.smoothedRssi)) {
+                other.applySignal(rssi, other.txPower, observedAtMs)
+            }
+        }
     }
 
     /** A reading of the signal being followed, for a measurement in progress. */
     private fun recordFollowedReading(rssi: Int, observedAtMs: Long) {
-        if (adjustment == Adjustment.MEASURING && observedAtMs >= adjustmentEndsAtMs - ADJUST_MS) {
+        if (adjustment == Adjustment.MEASURING && observedAtMs >= adjustmentStartedAtMs) {
             adjustmentReadings += rssi
         }
         if (turnPhase == TurnState.Phase.TURNING) {
@@ -503,7 +517,7 @@ class ProximityScanner(private val context: Context) {
     fun startAdjustment() {
         if (!_state.value.isScanning) start()
         adjustmentReadings.clear()
-        adjustmentEndsAtMs = SystemClock.elapsedRealtime() + ADJUST_MS
+        adjustmentStartedAtMs = SystemClock.elapsedRealtime()
         adjustment = Adjustment.MEASURING
         publish()
     }
@@ -520,10 +534,18 @@ class ProximityScanner(private val context: Context) {
     }
 
     private fun finishAdjustmentIfNeeded() {
-        if (adjustment != Adjustment.MEASURING || SystemClock.elapsedRealtime() < adjustmentEndsAtMs) return
+        if (adjustment != Adjustment.MEASURING) return
+        val elapsed = SystemClock.elapsedRealtime() - adjustmentStartedAtMs
+        val enough = adjustmentReadings.size >= ADJUST_MIN_READINGS
+        // As long as it takes: some phones hear the AirPods only every 2 to 3 seconds.
+        if (elapsed < ADJUST_MIN_MS || (!enough && elapsed < ADJUST_TIMEOUT_MS)) return
         val beside = DeviceSignalTracker.medianOf(adjustmentReadings)
-        if (beside == null || adjustmentReadings.size < ADJUST_MIN_READINGS || beside < ADJUST_MIN_RSSI) {
-            adjustment = Adjustment.FAILED
+        if (beside == null || !enough) {
+            adjustment = Adjustment.TOO_FEW
+            return
+        }
+        if (beside < ADJUST_MIN_RSSI) {
+            adjustment = Adjustment.TOO_WEAK
             return
         }
         val offset = ProximityBands.offsetFrom(beside)
@@ -691,6 +713,7 @@ class ProximityScanner(private val context: Context) {
                 txPower = txPower,
                 isVerifiedOwn = isOwn,
                 observedAtMs = observedAt,
+                lastReadingAtMs = observedAt,
                 signalTracker = DeviceSignalTracker(offsetDb)
             )
             devices[id]!!.applySignal(result.rssi, txPower, observedAt)
@@ -712,8 +735,13 @@ class ProximityScanner(private val context: Context) {
         }
 
         if (isOwn) LastHeard.heard(context)
-        if (id == _state.value.focusedDevice?.id) recordFollowedReading(result.rssi, observedAt)
-        devices[id]?.snapshot(ownerFingerprint, lostAfterMs())?.let(::recordCalibrationSample)
+        val followed = _state.value.focusedDevice
+        if (id == followed?.id || (isOwn && followed?.isVerifiedOwn == true &&
+                ProximityTargeting.areTogether(result.rssi.toFloat(), followed.smoothedRssi))) {
+            recordFollowedReading(result.rssi, observedAt)
+        }
+        if (isOwn) shareReading(id, result.rssi, observedAt)
+        devices[id]?.snapshot(ownerFingerprint, minLostAfterMs())?.let(::recordCalibrationSample)
         return true
     }
 
@@ -738,7 +766,7 @@ class ProximityScanner(private val context: Context) {
         }
 
         val allSnapshots = devices.values
-            .map { it.snapshot(ownerFingerprint, lostAfterMs()) }
+            .map { it.snapshot(ownerFingerprint, minLostAfterMs()) }
             .sortedWith(
                 compareByDescending<ProximityDevice> { it.id == focusedId }
                     .thenByDescending { it.ownerScore }
@@ -774,6 +802,13 @@ class ProximityScanner(private val context: Context) {
             identity != null -> allSnapshots.filter { it.isVerifiedOwn }
             ownerFingerprint != null -> allSnapshots.filter { it.ownerScore >= 45 }
             else -> allSnapshots
+        }.let { visible ->
+            // One entry for our pair, unless its signals come from different places.
+            val own = allSnapshots.firstOrNull { it.id == followedOwnId } ?: return@let visible
+            visible.filter {
+                it.id == own.id || !it.isVerifiedOwn ||
+                    !(it.isLost || ProximityTargeting.areTogether(it.smoothedRssi, own.smoothedRssi))
+            }
         }
 
         // Pulse whenever the signal is heard, slowest when far: that is when it helps most.
@@ -1103,15 +1138,14 @@ class ProximityScanner(private val context: Context) {
         private const val PREF_SERVICE_UUIDS = "owner.service_uuids"
         private const val PREF_FEEDBACK_MODE = "feedback.mode"
         private const val PREF_OFFSET = "zones.offset_db"
-        /** Silence after which the last reading is no longer shown as current. */
-        private const val LOST_AFTER_LIVE_MS = 4_000L
         /** Batched results can arrive ~5.5 s apart. */
         private const val LOST_AFTER_BATCH_MS = 8_000L
-        private const val ADJUST_MS = 8_000L
+        private const val ADJUST_MIN_MS = 5_000L
+        private const val ADJUST_TIMEOUT_MS = 40_000L
         private const val ADJUST_MIN_READINGS = 5
         /** Weaker than this isn't "beside the phone". */
         private const val ADJUST_MIN_RSSI = -65f
-        private const val TURN_TIMEOUT_MS = 60_000L
+        private const val TURN_TIMEOUT_MS = 90_000L
 
         private val modelNames = mapOf(
             0x0E20 to "AirPods Pro",

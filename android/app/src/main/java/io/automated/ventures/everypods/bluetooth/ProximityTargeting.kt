@@ -51,6 +51,15 @@ object ProximityTargeting {
     /** Longer than the gap between batched scan results (~5.5 s on HyperOS). */
     const val FRESH_MS = 7_000L
 
+    /** Two of our signals this close in strength come from the same place. */
+    private const val TOGETHER_DB = 10f
+
+    /**
+     * One pair can send two signals. While they are together, each one's readings count for
+     * both; with one bud lost elsewhere, their strengths differ and they stay apart.
+     */
+    fun areTogether(aDbm: Float, bDbm: Float): Boolean = kotlin.math.abs(aDbm - bDbm) <= TOGETHER_DB
+
     data class Candidate(val id: String, val score: Int, val lastSeen: Long)
 
     /**

@@ -130,6 +130,7 @@ fun ProximityFinderScreen(navController: NavController) {
                     isScanning = state.isScanning,
                     error = state.error,
                     showSignalDetails = showSignalDetails,
+                    expectsOwn = state.hasOwnerKey,
                 )
             }
             if (showWalkTip) {
@@ -226,6 +227,8 @@ private fun WarmthCard(
     isScanning: Boolean,
     error: String?,
     showSignalDetails: Boolean,
+    /** We know which AirPods are ours, so silence means they aren't sending. */
+    expectsOwn: Boolean,
 ) {
     val isDarkTheme = isSystemInDarkTheme()
     val backgroundColor = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
@@ -242,7 +245,7 @@ private fun WarmthCard(
     }
     val secondary = when {
         error != null -> stringResource(R.string.no_signal_selected)
-        device?.isLost == true -> stringResource(R.string.proximity_band_searching)
+        isScanning && expectsOwn && device?.isLost != false -> stringResource(R.string.finder_open_case)
         device != null -> roomTrendLabel(device.trend)
         else -> stringResource(R.string.no_signal_selected)
     }

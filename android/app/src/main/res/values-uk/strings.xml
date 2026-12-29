@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Покладіть відкритий футляр поруч із телефоном і натисніть «Виміряти», щоб зони відповідали цьому телефону й цим AirPods.</string>
     <string name="finder_adjust_running">Вимірювання. Тримайте відкритий футляр поруч із телефоном.</string>
     <string name="finder_adjust_done">Зони налаштовано для цього телефону й цих AirPods.</string>
-    <string name="finder_adjust_failed">Сигнал був заслабкий або зник. Покладіть відкритий футляр поруч із телефоном і спробуйте ще раз.</string>
+    <string name="finder_adjust_weak">Сигнал був заслабкий. Покладіть відкритий футляр поруч із телефоном і спробуйте ще раз.</string>
+    <string name="finder_adjust_few">Надійшло замало вимірів. Закрийте й відкрийте футляр, залиште його відкритим поруч із телефоном і спробуйте ще раз.</string>
+    <string name="finder_open_case">Відкрийте футляр або вийміть AirPod. Закритий футляр не надсилає сигналу, який може розпізнати додаток.</string>
     <string name="finder_adjust_start">Виміряти</string>
     <string name="finder_adjust_reset">Використати типові зони</string>
     <string name="finder_turn_title">Знайти напрямок</string>

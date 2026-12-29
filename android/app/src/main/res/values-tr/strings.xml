@@ -711,7 +711,9 @@
     <string name="finder_adjust_hint">Bölgelerin bu telefona ve bu AirPods’a uyması için açık kutuyu telefonun hemen yanına koyup Ölç’e dokunun.</string>
     <string name="finder_adjust_running">Ölçülüyor. Açık kutuyu telefonun yanında tutun.</string>
     <string name="finder_adjust_done">Bölgeler bu telefona ve bu AirPods’a göre ayarlandı.</string>
-    <string name="finder_adjust_failed">Sinyal çok zayıftı veya kayboldu. Açık kutuyu telefonun hemen yanına koyup yeniden deneyin.</string>
+    <string name="finder_adjust_weak">Sinyal çok zayıftı. Açık kutuyu telefonun hemen yanına koyup yeniden deneyin.</string>
+    <string name="finder_adjust_few">Yeterince ölçüm gelmedi. Kutuyu kapatıp açın, telefonun yanında açık bırakın ve yeniden deneyin.</string>
+    <string name="finder_open_case">Kutuyu açın veya bir AirPod çıkarın. Kapalı kutu, uygulamanın tanıyabileceği bir sinyal göndermez.</string>
     <string name="finder_adjust_start">Ölç</string>
     <string name="finder_adjust_reset">Varsayılan bölgeleri kullan</string>
     <string name="finder_turn_title">Yönü bul</string>

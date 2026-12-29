@@ -114,7 +114,8 @@ internal fun AdjustCard(adjustment: ProximityScanner.Adjustment, onMeasure: () -
             ProximityScanner.Adjustment.NONE -> R.string.finder_adjust_hint
             ProximityScanner.Adjustment.MEASURING -> R.string.finder_adjust_running
             ProximityScanner.Adjustment.DONE -> R.string.finder_adjust_done
-            ProximityScanner.Adjustment.FAILED -> R.string.finder_adjust_failed
+            ProximityScanner.Adjustment.TOO_WEAK -> R.string.finder_adjust_weak
+            ProximityScanner.Adjustment.TOO_FEW -> R.string.finder_adjust_few
         })
     ) {
         CardButton(stringResource(R.string.finder_adjust_start), enabled = !measuring, onClick = onMeasure)

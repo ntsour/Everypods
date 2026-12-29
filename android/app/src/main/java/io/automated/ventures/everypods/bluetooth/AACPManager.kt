@@ -126,6 +126,15 @@ class AACPManager {
             }
         }
 
+        /** Header and opcode of the frame that carries the AirPods' keys, as [traceHex] writes it. */
+        const val KEYS_FRAME_HEX = "04 00 04 00 31"
+
+        /** A packet for logs and traces, without the AirPods' keys. */
+        fun traceHex(packet: ByteArray): String {
+            val hex = packet.joinToString(" ") { "%02X".format(it) }
+            return if (KEYS_FRAME_HEX in hex) "[AirPods keys, ${packet.size} bytes, not logged]" else hex
+        }
+
         enum class ProximityKeyType(val value: Byte) {
             IRK(0x01), ENC_KEY(0x04);
 
@@ -407,9 +416,8 @@ class AACPManager {
     }
 
     fun parseProximityKeysResponse(data: ByteArray): Map<ProximityKeyType, ByteArray> {
-        Log.d(
-            TAG, "Parsing Proximity Keys Response: ${data.joinToString(" ") { "%02X".format(it) }}"
-        )
+        // These keys identify and decrypt the user's AirPods: never log their bytes.
+        Log.d(TAG, "Parsing Proximity Keys Response: ${data.size} bytes")
         if (data.size < 4) {
             throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
         }
@@ -437,14 +445,11 @@ class AACPManager {
                 keys[ProximityKeyType.fromByte(keyType)] = key
             } catch (e: Exception) {
                 Log.e(
-                    TAG, "incorrect key type received: $keyType, ${key.toHexString()}"
+                    TAG, "incorrect key type received: $keyType"
                 )
             }
             offset += keyLength
-            Log.d(
-                TAG, "Parsed Proximity Key: Type: ${keyType}, Length: $keyLength, Key: ${
-                key.joinToString(" ") { "%02X".format(it) }
-            }")
+            Log.d(TAG, "Parsed Proximity Key: Type: ${keyType}, Length: $keyLength")
         }
         return keys
     }
@@ -470,7 +475,7 @@ class AACPManager {
         // Raw RX trace — every inbound AACP frame, byte for byte. Used to diff a
         // failing cold-connect session against a healthy handover session.
         if (packet.size >= 6 && packet.take(4) == HEADER_BYTES.toList() && packet[4] != Opcodes.HEADTRACKING) {
-            Log.d(TAG, "RX: ${packet.joinToString(" ") { "%02X".format(it) }}")
+            Log.d(TAG, "RX: ${traceHex(packet)}")
         }
         if (!packet.toHexString().startsWith("04000400")) {
             Log.w(
