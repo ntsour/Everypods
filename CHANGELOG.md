@@ -3,6 +3,11 @@
 Dates are when each version was prepared. Google Play may offer an Android
 version a few days later.
 
+## Unreleased · Android
+
+- Removed Find my Case. A closed case stops the signal it relied on, so it
+  couldn't find AirPods that were put away.
+
 ## 1.3.1 · 28 December 2026 · Android
 
 - Opening the case no longer takes the AirPods from another of your devices that

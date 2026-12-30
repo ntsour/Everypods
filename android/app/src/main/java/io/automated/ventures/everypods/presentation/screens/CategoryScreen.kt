@@ -696,9 +696,6 @@ private fun SmartContent(state: AirPodsUiState, viewModel: AirPodsViewModel, nav
         MenuNavRow(stringResource(R.string.hrs_title), dark) { navController.navigate("heart_rate_screen") }
         MenuDivider()
         MenuNavRow(stringResource(R.string.ui_notification_announcements), dark) { navController.navigate("notification_announcements") }
-        MenuDivider()
-        MenuNavRow(stringResource(R.string.ui_find_my_case), dark, subtitle = stringResource(R.string.ui_find_my_case_description)) { navController.navigate("proximity_finder") }
-
     } }
     AnchorWrapper("automation") { modifier -> SettingsSection(stringResource(R.string.ui_automation), modifier) {
         MenuNavRow(stringResource(R.string.gym_auto_title), dark, subtitle = stringResource(R.string.gym_auto_summary)) { navController.navigate("gym_automation") }

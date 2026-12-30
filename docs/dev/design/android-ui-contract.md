@@ -4,8 +4,8 @@ Agreed with the user on 18 October 2026. This is the implementation target; the 
 
 ## Accepted decisions
 
-1. Connected Home uses six category tiles: **Controls, Audio, Connection, Smart features, App settings, Help**. Disconnected Home keeps its existing status/reconnect, peer, battery, connection, handover, Finder and support layout; normalize its headings and group surfaces to the shared style without replacing it with category tiles.
-2. Settings are edited inline in their category. Dedicated screens remain for complex tools: notification announcements/app selection, gym timer/actions, finder, head gestures, equalizer, device naming, permissions, connected devices, support and diagnostics/legal information.
+1. Connected Home uses six category tiles: **Controls, Audio, Connection, Smart features, App settings, Help**. Disconnected Home keeps its existing status/reconnect, peer, battery, connection, handover and support layout; normalize its headings and group surfaces to the shared style without replacing it with category tiles.
+2. Settings are edited inline in their category. Dedicated screens remain for complex tools: notification announcements/app selection, gym timer/actions, head gestures, equalizer, device naming, permissions, connected devices, support and diagnostics/legal information.
 3. Sentence case; section headings outside cards; one 18dp rounded surface per group; no nested settings cards. Keep SF Pro. Primary setting labels are 16sp Normal; supporting text 13sp Normal. Screen title 20sp Medium; section title 13sp Semibold and accessibility heading semantics. Essential instructions must not use 12sp Light.
 4. Head gestures lives under Controls. Everyday action assignments are inline, including Shake to stop spoken announcements. Head gesture configuration opens directly below Call actions and before other Controls configuration. Orientation/velocity, tracking packets and gesture tests are behind a collapsed Advanced and diagnostics disclosure. Head tracking is automatic; there is no manual Enable head tracking setting.
 5. Canonical category content owns state/actions and grouping. Old navigation routes remain compatible and resolve to that content. ANC profiles remains hidden. No incidental feature launch.
@@ -38,7 +38,7 @@ Connection
 └─ Wear detection: automatic ear detection, disconnect when not wearing / permission reason
 Smart features
 ├─ Gym mode and links to gym tools
-├─ Tools: Announcements, Find My case
+├─ Tools: Announcements
 ├─ Automation [one group]
 │  ├─ Sleep detection [where supported]
 │  ├─ Sleep timer: duration presets, remaining time, cancel
@@ -62,7 +62,7 @@ Help
 
 ## Component ownership
 
-`SettingsSection` owns the external semantic heading and one `SettingsGroup` surface. A group provides `LocalSettingsGroup`; shared toggles, sliders, choice lists and navigation rows render inline under it. Row-specific help stays inside the row; explanations for the whole section may appear as a footer outside its card. Menus/dialogs are modal surfaces rather than nested page cards. Live timer/finder/tracking displays and support heroes retain purpose-specific visualization styles.
+`SettingsSection` owns the external semantic heading and one `SettingsGroup` surface. A group provides `LocalSettingsGroup`; shared toggles, sliders, choice lists and navigation rows render inline under it. Row-specific help stays inside the row; explanations for the whole section may appear as a footer outside its card. Menus/dialogs are modal surfaces rather than nested page cards. Live timer/tracking displays and support heroes retain purpose-specific visualization styles.
 
 Search opens the canonical location without changing settings, granting permission, starting a timer, disconnecting or purchasing. Old route aliases share the canonical category implementation. Search retains English technical aliases while using localized titles/categories.
 

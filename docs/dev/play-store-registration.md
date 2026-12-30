@@ -34,7 +34,6 @@ Full description:
 >
 > - Smart mute and unmute controls for calls.
 > - Gym Mode for a better workout experience.
-> - Find your AirPods when they are nearby.
 > - View AirPods and charging-case battery levels.
 >
 > Make your AirPods your own with powerful controls and configuration:

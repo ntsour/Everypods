@@ -271,7 +271,6 @@ private fun buildSearchIndex(context: Context): List<SearchableItem> = listOf(
     SearchableItem(context.getString(R.string.ui_disconnect),               "AirPods Settings", "settings", "bluetooth_control", keywords = listOf("bluetooth", "turn off")),
     // Smart Features
     SearchableItem(context.getString(R.string.ui_notification_announcements), "Smart Features", "smart", "notification_announcements", keywords = listOf("tts", "read", "speak", "siri")),
-    SearchableItem(context.getString(R.string.ui_find_my_case), "Smart Features", "smart", "proximity_finder", keywords = listOf("Find My Case", "Find my Case", "locate", "nearby", "radar", "buscar mi estuche", "encontrar")),
     SearchableItem(context.getString(R.string.ui_head_gestures),            "AirPods Controls", "controls", "category/controls", anchor = "head_gestures", keywords = listOf("nod", "shake", "tilt", "answer call", "head gestures", "head gesture actions", "gestos de cabeza", "gestos con la cabeza")),
     SearchableItem(context.getString(R.string.hg_stop_announcements), "AirPods Controls", "controls", "category/controls", anchor = "head_gestures", keywords = listOf("shake stop speech", "stop spoken notification", "cancel announcement", "detener anuncios")),
     SearchableItem(context.getString(R.string.hg_configuration), "AirPods Controls", "controls", "head_tracking", keywords = listOf("head gesture configuration", "sensitivity", "accidental gestures")),
@@ -353,7 +352,6 @@ private fun buildSearchIndex(context: Context): List<SearchableItem> = listOf(
     SearchableItem("Announcement Content", "Smart Features", "smart", "notification_announcements", keywords = listOf("notification title body", "notification content", "contenido de notificación")),
     SearchableItem("Choose Announced Apps", "Smart Features", "smart", "announcement_app_picker", keywords = listOf("per app announcements", "app whitelist", "choose apps", "elegir aplicaciones")),
     SearchableItem("Quiet Hours Schedule", "Smart Features", "smart", "notification_announcements?target=quiet_hours", keywords = listOf("quiet schedule", "quiet start", "quiet end", "horario silencioso")),
-    SearchableItem("Finder", "Smart Features", "smart", "proximity_finder", keywords = listOf("find case", "locate airpods", "finder", "localizador")),
     SearchableItem("Adaptive Audio Strength", "Smart Features", "smart", "adaptive_audio", keywords = listOf("adaptive noise strength", "anc strength", "intensidad de audio adaptativo")),
     SearchableItem("Gym Timer Configuration", "Smart Features", "smart", "gym_timer", keywords = listOf("gym timer duration", "countdown timer", "hiit", "temporizador gym")),
     SearchableItem("Gym Timer Announcements", "Smart Features", "smart", "gym_timer", keywords = listOf("timer voice", "gym speech", "anuncios del temporizador")),
@@ -1343,7 +1341,7 @@ private fun DisconnectedScreen(
             )
         }
 
-        // Keep the disconnected hub's connection, handover, finder, and support tools.
+        // Keep the disconnected hub's connection, handover, and support tools.
         // Their headings and group surfaces follow the shared settings hierarchy.
         item(key = "connections") {
             io.automated.ventures.everypods.presentation.components.SettingsSection(
@@ -1419,23 +1417,6 @@ private fun DisconnectedScreen(
                         enabled = handoverUnlocked && !handoverTemporarilyPaused
                     )
                     if ((appState.takeoverWhenRingingCall || appState.takeoverWhenVoipAnswered) && handoverUnlocked) io.automated.ventures.everypods.presentation.components.CompanionPairingNotice()
-                }
-            }
-        }
-
-        item(key = "find_nearby") {
-            io.automated.ventures.everypods.presentation.components.SettingsSection(
-                title = stringResource(R.string.find_my_airpods_title)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.find_my_airpods_guide), style = TextStyle(fontSize = 13.sp, fontFamily = SfPro, color = textColor.copy(0.55f)))
-                    StyledButton(
-                        onClick = { navController.navigate("proximity_finder") },
-                        backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.find_nearby), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = SfPro, color = textColor))
-                    }
                 }
             }
         }

@@ -160,7 +160,6 @@ import io.automated.ventures.everypods.presentation.screens.RenameScreen
 import io.automated.ventures.everypods.presentation.screens.AnnouncementAppPickerScreen
 import io.automated.ventures.everypods.presentation.screens.AppPermissionsScreen
 import io.automated.ventures.everypods.presentation.screens.NotificationAnnouncementsScreen
-import io.automated.ventures.everypods.presentation.screens.ProximityFinderScreen
 import io.automated.ventures.everypods.presentation.screens.VersionScreen
 import io.automated.ventures.everypods.presentation.screens.CategoryScreen
 import io.automated.ventures.everypods.presentation.screens.PressActionsScreen
@@ -727,9 +726,6 @@ fun Main(gymTimerNavigationRequest: Int = 0, heartRateNavigationRequest: Int = 0
                     }
                     composable("announcement_app_picker") {
                         AnnouncementAppPickerScreen(navController)
-                    }
-                    composable("proximity_finder") {
-                        ProximityFinderScreen(navController = navController)
                     }
                     composable("smart_features") {
                         androidx.compose.runtime.LaunchedEffect(Unit) {
