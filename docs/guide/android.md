@@ -12,7 +12,7 @@ devices. It needs Android 13 or newer. It never needs root.
 | Other phones with Android 13 to 16 | **Basic mode** |
 
 Basic mode has battery levels and alerts, handover, automatic connection, spoken
-notifications and callers, Wi-Fi playback, Find my Case and the sleep timer. Stem
+notifications and callers, Wi-Fi playback and the sleep timer. Stem
 and head controls, listening modes, the equalizer, ear detection, heart rate and
 Gym Mode controls need full control. The app marks settings your phone can't use.
 
@@ -44,7 +44,7 @@ open one of six sections:
 | **Controls** | Stem presses, listening mode cycle, head gestures, call controls |
 | **Audio** | Equalizer, volume, conversation awareness, adaptive audio, microphone |
 | **Connection** | Handover, your other devices, automatic connection, ear detection |
-| **Smart features** | Gym Mode, heart rate, spoken notifications, Find my Case, sleep timer |
+| **Smart features** | Gym Mode, heart rate, spoken notifications, sleep timer |
 | **App settings** | Language, pop-ups, permissions |
 | **Help** | Email support, privacy policy, app and AirPods versions |
 
@@ -174,12 +174,6 @@ In **Smart features → Notification Announcements**, turn on **Announce
 notifications**, then choose the apps, the voice, quiet hours, and whether to
 read the title only or the full text. Speech uses Android's own voice unless you
 add your own ElevenLabs API key.
-
-## Find my Case
-
-**Smart features → Find my Case** shows whether you are getting closer to the
-AirPods, based on their Bluetooth signal. Open the case briefly if it isn't
-found. It gives a rough distance, not a direction or a location on a map.
 
 ## Widget and Quick Settings
 

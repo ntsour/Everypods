@@ -17,7 +17,6 @@ internal fun localizeSearchItem(context: Context, item: SearchableItem): Searcha
         "Conversation Awareness" to R.string.conversational_awareness,
         "Disconnect" to R.string.disconnect,
         "Notification Announcements" to R.string.ui_notification_announcements,
-        "Find my Case" to R.string.ui_find_my_case,
         "Head Gestures" to R.string.head_gestures,
         "Adaptive Audio" to R.string.adaptive_audio,
         "Sleep Detection" to R.string.ui_sleep_detection,

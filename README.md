@@ -129,7 +129,7 @@ your phone gets the fix, the rest of the features become available.
 | **Everyday** | | | |
 | Spoken notifications from the apps you choose, ★ with ElevenLabs voices | ✓ | ✓ | All |
 | Battery for each bud and the case, ★ with spoken low-battery alerts | ✓ | ✓ | All |
-| Find my Case and sleep timer | ✓ | ✓ | All |
+| Sleep timer | ✓ | ✓ | All |
 
 The table lists what the app offers for each model. AirPods Pro 2 are the main
 tested model, and not every phone and model has been tested. AirPods firmware can

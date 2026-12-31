@@ -37,7 +37,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun complex_tools_keep_their_dedicated_destinations() {
-        listOf("notification_announcements?target=quiet_hours", "gym_timer", "head_tracking", "proximity_finder", "equalizer_screen", "anc_profiles").forEach {
+        listOf("notification_announcements?target=quiet_hours", "gym_timer", "head_tracking", "equalizer_screen", "anc_profiles").forEach {
             assertEquals(it, canonicalSettingsRoute(it))
         }
     }
