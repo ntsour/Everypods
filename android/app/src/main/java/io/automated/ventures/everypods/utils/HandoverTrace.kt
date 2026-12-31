@@ -36,7 +36,8 @@ import java.util.Locale
  * from the redacted case/connection journal.
  *
  * While enabled, it streams this process's own logcat (every tag and level,
- * unredacted, so peer addresses can be matched with the Windows trace) into
+ * unredacted, so peer addresses can be matched with the Windows trace; the
+ * AirPods' keys are never logged, see [AirPodsKeyRedaction]) into
  * `<external app files>/handover-trace/android-<yyyyMMdd>.log`. Files are
  * append-only and never rotated while running; old files are pruned only when
  * recording starts: older than [RETENTION_DAYS], then oldest first above
@@ -55,6 +56,9 @@ object HandoverTrace {
     @Volatile private var logcat: java.lang.Process? = null
     @Volatile private var running = false
     @Volatile private var generation = 0
+    private const val PREF_KEYS_REMOVED = "handover_trace_airpods_keys_removed"
+    private val cleaning = Any()
+    private var cleaned: Boolean? = null
 
     fun directory(context: Context): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "handover-trace")
@@ -72,11 +76,46 @@ object HandoverTrace {
     @Synchronized
     fun apply(context: Context) {
         val app = context.applicationContext
-        if (isEnabled(app)) start(app) else stop()
+        if (isEnabled(app)) start(app) else {
+            stop()
+            Thread({ removeSavedKeys(app) }, "handover-trace-clean").apply { isDaemon = true; start() }
+        }
+    }
+
+    /**
+     * Traces to share, all without the AirPods' keys. Waits while [removeSavedKeys] runs and leaves out a file it
+     * could not clean, so call it off the main thread.
+     */
+    fun files(context: Context): List<File> {
+        val allClean = removeSavedKeys(context)
+        return savedFiles(context).filter { file ->
+            allClean || runCatching {
+                file.bufferedReader(Charsets.ISO_8859_1).useLines { lines ->
+                    lines.none { AirPodsKeyRedaction.redactLine(it) != it }
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Builds up to 1.3.1 wrote the AirPods' keys into the traces, and so did the Windows app into those it uploads
+     * ([TraceUploadReceiver] cleans new ones). Removes them once, before recording appends to a trace.
+     * True when every trace is clean.
+     */
+    private fun removeSavedKeys(context: Context): Boolean = synchronized(cleaning) {
+        cleaned ?: run {
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val done = prefs.getBoolean(PREF_KEYS_REMOVED, false) || savedFiles(context).map { file ->
+                runCatching { AirPodsKeyRedaction.redactFile(file) }
+                    .onFailure { Log.w(TAG, "Could not clean ${file.name}: ${it.message}") }.isSuccess
+            }.all { it }
+            if (done) prefs.edit().putBoolean(PREF_KEYS_REMOVED, true).apply()
+            done.also { cleaned = it }
+        }
     }
 
     /** Android traces, then traces uploaded by the Windows client. */
-    fun files(context: Context): List<File> {
+    private fun savedFiles(context: Context): List<File> {
         fun logs(dir: File, prefix: String) = dir.listFiles()
             ?.filter { it.isFile && it.name.startsWith(prefix) && it.extension == "log" }
             ?.sortedBy { it.name }
@@ -96,8 +135,13 @@ object HandoverTrace {
         prune(File(dir, "windows"))
         running = true
         val gen = ++generation
-        worker = Thread({ pump(dir, gen) }, "handover-trace").apply { isDaemon = true; start() }
-        TraceUploadReceiver.start(context)
+        worker = Thread({
+            removeSavedKeys(context)
+            val active = synchronized(this) {
+                (running && generation == gen).also { if (it) TraceUploadReceiver.start(context) }
+            }
+            if (active) pump(dir, gen)
+        }, "handover-trace").apply { isDaemon = true; start() }
     }
 
     private fun stop() {

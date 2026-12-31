@@ -1908,7 +1908,7 @@ object CrossDevice {
                 return
             }
         }
-        Log.d(TAG, "[$sourceMac] received: ${raw.joinToString("") { "%02x".format(it) }}")
+        Log.d(TAG, "[$sourceMac] received: ${AirPodsKeyRedaction.hex(raw, "", "%02x")}")
         when {
             raw.contentEquals(CrossDevicePackets.REQUEST_HANDOVER.packet) ->
                 handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.HANDOVER, sourceMac)
@@ -2056,7 +2056,7 @@ object CrossDevice {
     private val legacyWriteLocks = java.util.WeakHashMap<BluetoothSocket, Any>()
 
     private fun sendToSocket(socket: BluetoothSocket, data: ByteArray, onFail: (() -> Unit)? = null): Boolean {
-        val hex = data.joinToString("") { "%02x".format(it) }
+        val hex = AirPodsKeyRedaction.hex(data, "", "%02x")
         try {
             val writeLock = synchronized(legacyWriteLocks) { legacyWriteLocks.getOrPut(socket) { Any() } }
             synchronized(writeLock) {

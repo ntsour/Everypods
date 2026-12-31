@@ -25,6 +25,7 @@ import io.automated.ventures.everypods.bluetooth.connection.DeferredHandshakeAck
 import io.automated.ventures.everypods.bluetooth.hrm.BuddyFrameDecoder
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateProtocol
 import io.automated.ventures.everypods.data.CustomEq
+import io.automated.ventures.everypods.utils.AirPodsKeyRedaction
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
@@ -407,9 +408,8 @@ class AACPManager {
     }
 
     fun parseProximityKeysResponse(data: ByteArray): Map<ProximityKeyType, ByteArray> {
-        Log.d(
-            TAG, "Parsing Proximity Keys Response: ${data.joinToString(" ") { "%02X".format(it) }}"
-        )
+        // These keys identify the user's AirPods and decrypt their beacons: never log the bytes.
+        Log.d(TAG, "Parsing Proximity Keys Response: ${data.size} bytes")
         if (data.size < 4) {
             throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
         }
@@ -436,15 +436,10 @@ class AACPManager {
             try {
                 keys[ProximityKeyType.fromByte(keyType)] = key
             } catch (e: Exception) {
-                Log.e(
-                    TAG, "incorrect key type received: $keyType, ${key.toHexString()}"
-                )
+                Log.e(TAG, "incorrect key type received: $keyType")
             }
             offset += keyLength
-            Log.d(
-                TAG, "Parsed Proximity Key: Type: ${keyType}, Length: $keyLength, Key: ${
-                key.joinToString(" ") { "%02X".format(it) }
-            }")
+            Log.d(TAG, "Parsed Proximity Key: Type: ${keyType}, Length: $keyLength")
         }
         return keys
     }
@@ -470,15 +465,10 @@ class AACPManager {
         // Raw RX trace — every inbound AACP frame, byte for byte. Used to diff a
         // failing cold-connect session against a healthy handover session.
         if (packet.size >= 6 && packet.take(4) == HEADER_BYTES.toList() && packet[4] != Opcodes.HEADTRACKING) {
-            Log.d(TAG, "RX: ${packet.joinToString(" ") { "%02X".format(it) }}")
+            Log.d(TAG, "RX: ${AirPodsKeyRedaction.hex(packet)}")
         }
         if (!packet.toHexString().startsWith("04000400")) {
-            Log.w(
-                TAG, "Received packet does not start with expected header: ${
-                packet.joinToString(" ") {
-                    "%02X".format(it)
-                }
-            }")
+            Log.w(TAG, "Received packet does not start with expected header: ${AirPodsKeyRedaction.hex(packet)}")
             return
         }
         if (packet.size < 6) {

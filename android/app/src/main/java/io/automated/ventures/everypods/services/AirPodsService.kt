@@ -22,6 +22,7 @@ package io.automated.ventures.everypods.services
 
 import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
+import io.automated.ventures.everypods.utils.AirPodsKeyRedaction
 import io.automated.ventures.everypods.utils.CallMuteResync
 import io.automated.ventures.everypods.utils.CallMuteToggle
 import io.automated.ventures.everypods.utils.concurrentCopy
@@ -1782,9 +1783,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         sharedPreferencesLogs = getSharedPreferences("packet_logs", MODE_PRIVATE)
 
-        inMemoryLogs.addAll(
-            sharedPreferencesLogs.getStringSet(packetLogKey, emptySet()) ?: emptySet()
-        )
+        // Builds up to 1.3.1 saved the AirPods' keys here: remove them before anything can show the log.
+        val savedLogs = sharedPreferencesLogs.getStringSet(packetLogKey, emptySet()) ?: emptySet()
+        val cleanLogs = AirPodsKeyRedaction.withoutKeys(savedLogs)
+        if (cleanLogs.size != savedLogs.size) sharedPreferencesLogs.edit { putStringSet(packetLogKey, cleanLogs) }
+        inMemoryLogs.addAll(cleanLogs)
         _packetLogsFlow.value = inMemoryLogs.toSet()
 
         sharedPreferences = getSharedPreferences("settings", MODE_PRIVATE)
@@ -3987,6 +3990,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun logPacket(packet: ByteArray, @Suppress("SameParameterValue") source: String) {
+        if (AirPodsKeyRedaction.hasKeys(packet)) return
         val packetHex = packet.joinToString(" ") { "%02X".format(it) }
         val logEntry = "$source: $packetHex"
 
@@ -6984,7 +6988,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                     putExtra("data", data)
                                     setPackage(packageName)
                                 })
-                                val formattedHex = data.joinToString(" ") { "%02X".format(it) }
+                                val formattedHex = AirPodsKeyRedaction.hex(data)
                                 if (!BluetoothConnectionManager.isLive(myConnectionGeneration)) break
                                 // Processed on the inbox thread; no lock is held while AACP callbacks run.
                                 aacpInbox.submitPacket(myConnectionGeneration, data) { aacpManager.receivePacket(it) }
