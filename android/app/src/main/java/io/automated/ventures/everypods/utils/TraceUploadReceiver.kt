@@ -150,6 +150,8 @@ object TraceUploadReceiver {
                     val partial = File(dir, "$name.partial")
                     if (accepted) partial.outputStream().use { out -> copy(input, out, size, touch) }
                     else copy(input, null, size, touch)
+                    // The Windows app may have logged the AirPods' keys that this phone sent it.
+                    if (accepted) AirPodsKeyRedaction.redactFile(partial, touch)
                     val ok = accepted && partial.renameTo(File(dir, name).also { it.delete() })
                     if (!ok) partial.delete()
                     output.writeByte(if (ok) 1 else 0)

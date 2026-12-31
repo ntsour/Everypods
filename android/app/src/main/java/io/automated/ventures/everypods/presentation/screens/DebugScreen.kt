@@ -494,20 +494,24 @@ fun DebugScreen(navController: NavController) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = {
-                            val files = io.automated.ventures.everypods.utils.HandoverTrace.files(context)
-                            if (files.isEmpty()) {
-                                Toast.makeText(context, traceEmptyLabel, Toast.LENGTH_SHORT).show()
-                            } else {
-                                val uris = ArrayList(files.map {
-                                    FileProvider.getUriForFile(context, "${context.packageName}.provider", it)
-                                })
-                                val share = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                    type = "text/plain"
-                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                                    putExtra(Intent.EXTRA_SUBJECT, "EveryPods handover trace")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            coroutineScope.launch {
+                                val files = withContext(Dispatchers.IO) {
+                                    io.automated.ventures.everypods.utils.HandoverTrace.files(context)
                                 }
-                                context.startActivity(Intent.createChooser(share, shareTraceLabel))
+                                if (files.isEmpty()) {
+                                    Toast.makeText(context, traceEmptyLabel, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val uris = ArrayList(files.map {
+                                        FileProvider.getUriForFile(context, "${context.packageName}.provider", it)
+                                    })
+                                    val share = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                        type = "text/plain"
+                                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                                        putExtra(Intent.EXTRA_SUBJECT, "EveryPods handover trace")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, shareTraceLabel))
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
