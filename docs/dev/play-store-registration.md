@@ -78,7 +78,8 @@ These are the intended answers; confirm them against the exact uploaded build.
 - Government app: No.
 - COVID-19 contact tracing/status app: No.
 - Financial features: No.
-- Health features: No medical diagnosis or treatment claims.
+- Health features: Activity and fitness (heart rate and Gym Mode). No medical
+  diagnosis or treatment claims.
 - User-generated content: No public user-generated content.
 - App access: No account required. Core features are available after the
   user grants the relevant Android permissions and connects compatible AirPods.

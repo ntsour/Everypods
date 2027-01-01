@@ -263,9 +263,10 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
             }
 
             // ── Grant all outstanding permissions ────────────────────────
-            val locationNeeded = !locationGranted
+            // Location is left out: only some phones and Gym automation need it, so it is asked for
+            // from its own row or the gym screen, never together with the others.
             val notifNeeded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted
-            val anyCriticalMissing = !btGranted || locationNeeded || notifNeeded || !phoneGranted || !localNetworkGranted
+            val anyCriticalMissing = !btGranted || notifNeeded || !phoneGranted || !localNetworkGranted
             if (anyCriticalMissing) {
                 Button(
                     onClick = {
@@ -281,7 +282,6 @@ fun AppPermissionsScreen(onPermissionsGranted: (() -> Unit)? = null) {
                                 }
                             }
                             if (!localNetworkGranted) add(io.automated.ventures.everypods.relay.RelayNetworkPermission.PERMISSION)
-                            if (locationNeeded) add(Manifest.permission.ACCESS_FINE_LOCATION)
                             if (notifNeeded) add(Manifest.permission.POST_NOTIFICATIONS)
                             if (!phoneGranted) {
                                 add(Manifest.permission.READ_PHONE_STATE)

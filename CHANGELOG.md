@@ -7,6 +7,9 @@ version a few days later.
 
 - Removed Find my Case. A closed case stops the signal it relied on, so it
   couldn't find AirPods that were put away.
+- **Grant required permissions** no longer asks for location. Only Gym automation
+  and some phones need it, and it has its own row in Permissions.
+- The privacy policy now explains how heart rate is used and shared.
 
 ## 1.3.1 · 28 December 2026 · Android
 
