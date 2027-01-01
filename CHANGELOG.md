@@ -3,13 +3,15 @@
 Dates are when each version was prepared. Google Play may offer an Android
 version a few days later.
 
-## Unreleased · Android
+## 1.3.2 · 1 January 2027 · Android
 
 - Removed Find my Case. A closed case stops the signal it relied on, so it
   couldn't find AirPods that were put away.
 - **Grant required permissions** no longer asks for location. Only Gym automation
   and some phones need it, and it has its own row in Permissions.
 - The privacy policy now explains how heart rate is used and shared.
+- The AirPods' keys no longer go into logs, and logs already saved on the phone are
+  cleaned.
 
 ## 1.3.1 · 28 December 2026 · Android
 
