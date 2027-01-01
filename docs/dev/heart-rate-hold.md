@@ -5,7 +5,8 @@ workout: sharing ended without a word. Two rules since then, both on the Android
 
 1. **Protect heart rate sharing** (on by default, `protect_heart_rate_sharing`): no device takes the AirPods by
    itself while the heart rate is shared, for a sound or for a call. The phone asks: **Release** or **Ignore**.
-2. A shared heart rate that is lost for 5 s raises a warning, whatever the setting says.
+2. **Warn when heart rate is lost** (on by default, `warn_heart_rate_lost`): any loss the user didn't ask for raises
+   an alert, for reading and for sharing.
 
 ## Packets
 
@@ -37,9 +38,21 @@ ACTIVE and IDLE go to each peer on a change, and again on a new link (`HeartRate
 
 ## The warning
 
-`HeartRateLossWatch`: once per loss, not when the user released the AirPods, stopped sharing, put them in the case
-or took them out of their ears. It names the device that has the AirPods and offers **Take AirPods back**, which
-also restarts sharing if it ended meanwhile.
+Nikos, 1 January 2027: it is about losing the heart rate in general, whatever the reason.
+
+| Cause | When |
+|---|---|
+| Another device has the AirPods | 5 s without readings |
+| Out of the ears, or no readings | 5 s without readings |
+| In the case | At once; sharing ends then |
+| Sharing interrupted | 10 s with a failed transport, or after the receiver left |
+| EveryPods restarted | At the next start, if sharing was on (not after a phone restart) |
+| The session ended with an error | At once |
+
+Once per loss (`HeartRateLossWatch`, `HeartRateSendingWatch`). No alert when the user stopped it, tapped Release, or
+left the heart rate screen while only reading, nor for a one-time spoken reading or Gym Mode's own stop. The alert
+offers **Take AirPods back** or **Start again**, which also restarts a session that ended. The heart rate screen shows
+the same as a card, also with the option off. TICKR sharing has no receiver count, so a receiver that leaves isn't seen.
 
 ## Limits
 

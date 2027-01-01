@@ -1033,9 +1033,17 @@
     <string name="hr_request_ignore">忽略</string>
     <string name="hr_alert_channel_name">心率共享提醒</string>
     <string name="hr_lost_title">心率已遺失</string>
-    <string name="hr_lost_text_taken">AirPods 現在在 %1$s 上，因此你的心率未在共享。</string>
-    <string name="hr_lost_text">AirPods 沒有傳來心率，因此沒有共享任何資料。請檢查它們是否已連線並戴在耳中。</string>
     <string name="hr_lost_take_back">取回 AirPods</string>
     <string name="peer_heart_rate_title">%1$s 正在共享心率</string>
     <string name="peer_heart_rate_text">AirPods 會留在那裡。請在該裝置上釋放，或在此處接管。</string>
+    <string name="hr_lost_text_taken">AirPods 現在在 %1$s 上，因此這裡不再收到你的心率。</string>
+    <string name="hr_lost_text">AirPods 沒有傳來心率。請檢查它們是否已連線並戴在耳中。</string>
+    <string name="warn_heart_rate_lost">心率遺失時提醒</string>
+    <string name="warn_heart_rate_lost_desc">如果心率的讀取或共享在你未停止的情況下中斷，提醒會說明原因</string>
+    <string name="hr_lost_text_case">AirPods 在充電盒中，因此不再讀取你的心率。</string>
+    <string name="hr_lost_text_ears">AirPods 未戴在耳中，因此無法讀取你的心率。</string>
+    <string name="hr_lost_title_sharing">心率共享已中斷</string>
+    <string name="hr_lost_text_sharing">你的心率不再傳到接收它的應用程式或裝置。</string>
+    <string name="hr_lost_text_restart">EveryPods 已重新啟動，因此不再共享你的心率。</string>
+    <string name="hr_lost_start_again">重新開始</string>
 </resources>

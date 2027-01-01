@@ -23,7 +23,12 @@ package io.automated.ventures.everypods.services
 import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateLoss
+import io.automated.ventures.everypods.bluetooth.hrm.HeartRateLossCause
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateLossWatch
+import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSendingWatch
+import io.automated.ventures.everypods.bluetooth.hrm.resumeRes
+import io.automated.ventures.everypods.bluetooth.hrm.text
+import io.automated.ventures.everypods.bluetooth.hrm.titleRes
 import io.automated.ventures.everypods.utils.AirPodsKeyRedaction
 import io.automated.ventures.everypods.utils.CallMuteResync
 import io.automated.ventures.everypods.utils.CallMuteToggle
@@ -296,6 +301,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     val heartRateLoss = mutableHeartRateLoss.asStateFlow()
     private var hrLossCheck: kotlinx.coroutines.Job? = null
     private var hrTakeBack: kotlinx.coroutines.Job? = null
+    private val hrSendingWatch = HeartRateSendingWatch()
+    private var hrSendingCheck: kotlinx.coroutines.Job? = null
     /** A takeover here that a peer's heart rate sharing stopped: tried again if that peer releases in time. */
     private data class HeartRateBlockedTakeover(val reason: String, val voip: Boolean, val atMs: Long)
     @Volatile private var heartRateBlockedTakeover: HeartRateBlockedTakeover? = null
@@ -315,6 +322,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             sensorRecoveryActive = hrRecovery?.isActive == true,
         )
         updateHeartRateHold()
+        checkHeartRateSending(transportRecovering)
     }
 
     /** Backgrounding suspends monitor-only acquisition; sharing remains independent. */
@@ -361,7 +369,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return
         }
         hrMonitor.resume()
-        recoverHeartRate(HeartRateFailure.CONNECTION_LOST, false)
+        // Starting the sensor again after the screen was left is not a loss.
+        recoverHeartRate(HeartRateFailure.CONNECTION_LOST, false, expected = true)
     }
 
     fun endHeartRatePreview() {
@@ -823,7 +832,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     /** Records [source] as the owner of the session that is live now (no-op if the start was rejected). */
     private fun recordHeartRateOwner(source: HeartRateSource) {
         if (heartRateActiveNow()) {
-            HeartRateOwnerStore.write(this, HrOwnerRecord(source, hrBootId(), System.currentTimeMillis()))
+            HeartRateOwnerStore.write(this, HrOwnerRecord(source, hrBootId(), System.currentTimeMillis(),
+                sharing = hrSharingIntent.method?.name))
         }
     }
 
@@ -862,6 +872,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Handler(Looper.getMainLooper()).post { startHeartRateFrom(source) }
             return
         }
+        if (!heartRateActiveNow()) clearHeartRateLoss()
         startHeartRate()
         recordHeartRateOwner(source)
     }
@@ -980,8 +991,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return
         }
         if (reason == null) clearHeartRateLoss()
-        // A failing receiver or transport has its own error; this is about the AirPods.
-        else if (hrSharingIntent.method != null && reason != HeartRateFailure.SEND_FAILED) onHeartRateLost(ended = true)
+        else onHeartRateLost(ended = true,
+            cause = HeartRateLossCause.SHARING.takeIf { reason == HeartRateFailure.SEND_FAILED && hrSharingIntent.method != null })
         hrGeneration++
         hrTransportRecovery?.cancel()
         hrTransportRecovery = null
@@ -1029,14 +1040,20 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (heartRateState.value.stopReason == io.automated.ventures.everypods.bluetooth.hrm.HeartRateStopReason.AIRPODS_IN_CASE &&
             !heartRateActiveNow()) return
         Log.i("EveryPodsHRM", "Session ended trigger=airpods_in_case")
+        val wanted = wantedHeartRate()
+        val told = mutableHeartRateLoss.value != null
+        val report = wanted != null && (heartRateLossWatch.outage() || told)
         stopHeartRateInternal(null,
             connectionUsable = heartRateSocket === BluetoothConnectionManager.getCurrentSocket() && heartRateSocket?.isConnected == true,
             allowSensorRecovery = false, manualStop = false,
             stopReason = io.automated.ventures.everypods.bluetooth.hrm.HeartRateStopReason.AIRPODS_IN_CASE)
         HeartRateOwnerStore.write(this, null)
+        // Silent when this loss was already reported, e.g. when they came out of the ears.
+        if (report && wanted != null) showHeartRateLoss(HeartRateLoss(HeartRateLossCause.IN_CASE, wanted.first, wanted.second,
+            held = hrLinkReady(), peerName = null, ended = true), silent = told)
     }
 
-    private fun recoverHeartRate(reason: HeartRateFailure, connectionUsable: Boolean) {
+    private fun recoverHeartRate(reason: HeartRateFailure, connectionUsable: Boolean, expected: Boolean = false) {
         // Silence on a live link means a bud left the ear: hold the session (and its
         // sharing) until the user stops it or the AirPods disconnect.
         if (reason == HeartRateFailure.NO_DATA && connectionUsable) hrSensorContinuity.beginHold()
@@ -1050,10 +1067,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         heartRateWatchdog?.cancel()
         heartRateWatchdog = null
         publishHeartRateSharingState(heartRateSharingState.value.copy(recovering = true))
-        if (hrSharingIntent.method != null) {
-            showHeartRateSharingNotification()
-            onHeartRateLost()
-        }
+        if (hrSharingIntent.method != null) showHeartRateSharingNotification()
+        if (!expected) onHeartRateLost()
         if (hrRecovery?.isActive == true) return
         hrRecovery = hrSharingScope.launch {
             while (hrSharingIntent.method != null || (hrMonitor.requested && !hrMonitor.suspended)) {
@@ -1080,7 +1095,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     Log.i("EveryPodsHRM", "Hold became bounded recovery trigger=link_lost")
                     hrSensorContinuity.beginOutage()
                     hrRecoveryCause = HeartRateFailure.CONNECTION_LOST
-                    if (hrSharingIntent.method != null) onHeartRateLost()
+                    onHeartRateLost()
                 }
                 if (linkReady) {
                     startHeartRate(forSharing = hrSharingIntent.method != null)
@@ -1219,52 +1234,108 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun hrLinkReady() = BluetoothConnectionManager.getCurrentSocket()?.isConnected == true &&
         (aacpManager.owns || isA2dpConnected())
 
-    /** No readings while sharing (main thread). Warns after a moment, or at once when the session [ended]. */
-    private fun onHeartRateLost(ended: Boolean = false) {
-        val method = hrSharingIntent.method ?: return
+    /** Heart rate that the user wants: what is lost if it stops. Null for a one-time spoken reading or none at all. */
+    private fun wantedHeartRate(): Pair<HeartRateSharingMethod?, HeartRateSource>? {
+        val method = hrSharingIntent.method
+        val owner = heartRateOwner()
+        if (method == null && (!hrMonitor.requested || hrMonitor.suspended || owner == null)) return null
+        return method to (owner ?: HeartRateSource.SYSTEM)
+    }
+
+    /** No readings (main thread). Warns after a moment, or at once when the session [ended]. */
+    private fun onHeartRateLost(ended: Boolean = false, cause: HeartRateLossCause? = null) {
         if (hrTakeBack?.isActive == true) return  // it reports itself
-        val source = heartRateOwner() ?: HeartRateSource.SYSTEM
+        val (method, source) = wantedHeartRate() ?: return
+        mutableHeartRateLoss.value?.let {
+            if (ended) mutableHeartRateLoss.value = it.copy(ended = true)
+            return
+        }
         if (!heartRateLossWatch.outage()) return
         hrLossCheck?.cancel()
-        if (ended) warnHeartRateLost(method, source)
+        if (ended) warnHeartRateLost(method, source, ended = true, cause = cause)
         else hrLossCheck = hrSharingScope.launch {
             delay(HeartRateLossWatch.WARN_AFTER_MS)
             warnHeartRateLost(method, source)
         }
     }
 
-    private fun warnHeartRateLost(method: HeartRateSharingMethod, source: HeartRateSource) {
+    private fun warnHeartRateLost(method: HeartRateSharingMethod?, source: HeartRateSource,
+                                  ended: Boolean = false, cause: HeartRateLossCause? = null) {
+        if (!heartRateLossWatch.due()) return
         val held = hrLinkReady()
-        if (!heartRateLossWatch.due(held, resolvedEarState().worn)) return
         val peer = if (held) null else CrossDevice.holders.firstOrNull()?.let(::peerDisplayName)
-        Log.i("EveryPodsHRM", "Shared heart rate lost; held=$held peer=$peer")
+        val ears = resolvedEarState()
+        showHeartRateLoss(HeartRateLoss(cause ?: HeartRateLossCause.of(held, ears.worn, ears.bothInCase, peer != null),
+            method, source, held, peer, ended))
+    }
+
+    private fun showHeartRateLoss(loss: HeartRateLoss, silent: Boolean = false) {
+        Log.i("EveryPodsHRM", "Heart rate lost cause=${loss.cause} ended=${loss.ended} held=${loss.held} sharing=${loss.method != null}")
         dismissHeartRateRequest()
-        mutableHeartRateLoss.value = HeartRateLoss(method, source, held, peer)
+        mutableHeartRateLoss.value = loss
+        if (!HeartRateSharingPrefs.warnWhenLost(this)) return
         fun action(name: String, code: Int) = PendingIntent.getService(this, code,
             Intent(this, AirPodsService::class.java).setPackage(packageName).setAction(name),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = heartRateAlert(getString(R.string.hr_lost_title),
-            if (peer != null) getString(R.string.hr_lost_text_taken, peer) else getString(R.string.hr_lost_text))
-        if (!held) builder.addAction(R.drawable.ic_bluetooth, getString(R.string.hr_lost_take_back), action(ACTION_HR_TAKE_BACK, 735))
-        builder.addAction(R.drawable.ic_bluetooth, getString(R.string.hrm_share_stop),
+        val builder = heartRateAlert(getString(loss.titleRes()), loss.text(this)).setSilent(silent)
+        // Reading without sharing needs the heart rate screen, which a tap on the alert opens.
+        if (loss.canResume && loss.method != null)
+            builder.addAction(R.drawable.ic_bluetooth, getString(loss.resumeRes()), action(ACTION_HR_TAKE_BACK, 735))
+        if (!loss.ended) builder.addAction(R.drawable.ic_bluetooth,
+            getString(if (loss.method != null) R.string.hrm_share_stop else R.string.hrm_stop),
             action("io.automated.ventures.everypods.STOP_HR_SHARING", 736))
         runCatching { getSystemService(NotificationManager::class.java).notify(HR_LOST_NOTIFICATION_ID, builder.build()) }
             .onFailure { Log.w("EveryPodsHRM", "Loss notification failed: ${it.message}") }
     }
 
-    /** Readings are back, or the user started or stopped sharing (main thread). */
-    private fun clearHeartRateLoss() {
+    /** The heart rate is read but may not get out: the transport failed, or the receiver left (main thread). */
+    private fun checkHeartRateSending(transportRecovering: Boolean) {
+        val state = mutableHeartRateSharing.value
+        if (!hrSendingWatch.broken(hrSharingIntent.method, state.advertised, transportRecovering, state.subscriptions)) {
+            hrSendingCheck?.cancel()
+            hrSendingCheck = null
+            if (hrSharingIntent.method != null && mutableHeartRateLoss.value?.cause == HeartRateLossCause.SHARING)
+                clearHeartRateLoss()
+            return
+        }
+        if (hrSendingCheck != null) return
+        hrSendingCheck = hrSharingScope.launch {
+            delay(HeartRateSendingWatch.WARN_AFTER_MS)
+            val (method, source) = wantedHeartRate() ?: return@launch
+            if (mutableHeartRateLoss.value == null)
+                showHeartRateLoss(HeartRateLoss(HeartRateLossCause.SHARING, method, source, hrLinkReady(), null, ended = false))
+        }
+    }
+
+    /** Sharing that was on when Android or an update ended the app: it never starts again by itself. */
+    private fun warnAboutInterruptedSharing() {
+        val left = HeartRateOwnerStore.read(this) ?: return
+        HeartRateOwnerStore.write(this, null)
+        val method = left.sharing?.let { runCatching { HeartRateSharingMethod.valueOf(it) }.getOrNull() } ?: return
+        if (left.bootId != hrBootId()) return
+        showHeartRateLoss(HeartRateLoss(HeartRateLossCause.RESTARTED, method, left.source, held = true, peerName = null, ended = true))
+    }
+
+    /** [readingsBack]: readings arrive again, which says nothing about whether they get out (main thread). */
+    private fun clearHeartRateLoss(readingsBack: Boolean = false) {
         heartRateLossWatch.reset()
         hrLossCheck?.cancel()
         hrLossCheck = null
         hrTakeBack?.cancel()
         hrTakeBack = null
-        if (mutableHeartRateLoss.value == null) return
+        val loss = mutableHeartRateLoss.value ?: return
+        if (readingsBack && loss.cause == HeartRateLossCause.SHARING) return
         mutableHeartRateLoss.value = null
         getSystemService(NotificationManager::class.java).cancel(HR_LOST_NOTIFICATION_ID)
     }
 
-    /** "Take AirPods back": connects them here and goes on sharing, also if the session has ended meanwhile. */
+    /** The user has seen the warning on the heart rate screen. */
+    fun dismissHeartRateLoss() {
+        mutableHeartRateLoss.value = null
+        getSystemService(NotificationManager::class.java).cancel(HR_LOST_NOTIFICATION_ID)
+    }
+
+    /** "Take AirPods back" or "Start again": connects them here if needed and goes on as before. */
     fun takeBackForHeartRate() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             Handler(Looper.getMainLooper()).post { takeBackForHeartRate() }
@@ -1275,15 +1346,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!hrLinkReady()) reconnectFromSavedMac()
         hrTakeBack = hrSharingScope.launch {
             repeat(HR_TAKE_BACK_SECONDS) {
-                delay(1_000)
                 if (hrLinkReady() && !heartRateActiveNow()) {
-                    startHeartRateSharingFrom(loss.method, loss.source)
+                    if (loss.method != null) startHeartRateSharingFrom(loss.method, loss.source)
+                    else startHeartRateFrom(loss.source)
                     if (heartRateActiveNow()) return@launch
                 }
+                delay(1_000)
             }
             // Not back in time: say so again.
             if (heartRateState.value.status != io.automated.ventures.everypods.bluetooth.hrm.HeartRateStatus.LIVE &&
-                heartRateLossWatch.outage()) warnHeartRateLost(loss.method, loss.source)
+                heartRateLossWatch.outage()) warnHeartRateLost(loss.method, loss.source, ended = !heartRateActiveNow())
         }
     }
 
@@ -1984,6 +2056,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(hrProcessObserver)
         WahooDiagnosticBridge.resetInterruptedSession(this)
+        runCatching { warnAboutInterruptedSharing() }
+            .onFailure { Log.w("EveryPodsHRM", "Interrupted session check failed: ${it.message}") }
         getSystemService(NotificationManager::class.java).cancel(731)
         Log.i(
             StartupGate.TAG,
@@ -3112,7 +3186,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     if (previousStatus != io.automated.ventures.everypods.bluetooth.hrm.HeartRateStatus.LIVE)
                         reconcileGymHeartRateReadiness()
                     hrSensorContinuity.sampleAccepted()
-                    clearHeartRateLoss()
+                    clearHeartRateLoss(readingsBack = true)
                     hrRecoveryCause = null
                     hrRecovery?.cancel()
                     hrRecovery = null

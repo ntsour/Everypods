@@ -1032,9 +1032,17 @@ Protokollanfragen: %4$d</string>
     <string name="hr_request_ignore">Ignorieren</string>
     <string name="hr_alert_channel_name">Warnungen zum Teilen der Herzfrequenz</string>
     <string name="hr_lost_title">Herzfrequenz verloren</string>
-    <string name="hr_lost_text_taken">%1$s hat die AirPods, daher wird deine Herzfrequenz nicht geteilt.</string>
-    <string name="hr_lost_text">Von den AirPods kommt keine Herzfrequenz, daher wird nichts geteilt. Prüfe, ob sie verbunden und in deinen Ohren sind.</string>
     <string name="hr_lost_take_back">AirPods zurückholen</string>
     <string name="peer_heart_rate_title">Herzfrequenz wird von %1$s geteilt</string>
     <string name="peer_heart_rate_text">Die AirPods bleiben dort. Gib sie auf dem Gerät frei oder übernimm sie hier.</string>
+    <string name="hr_lost_text_taken">%1$s hat die AirPods, daher kommt deine Herzfrequenz hier nicht mehr an.</string>
+    <string name="hr_lost_text">Von den AirPods kommt keine Herzfrequenz. Prüfe, ob sie verbunden und in deinen Ohren sind.</string>
+    <string name="warn_heart_rate_lost">Warnen, wenn die Herzfrequenz verloren geht</string>
+    <string name="warn_heart_rate_lost_desc">Wenn das Messen oder Teilen deiner Herzfrequenz endet, ohne dass du es beendet hast, sagt dir eine Warnung den Grund</string>
+    <string name="hr_lost_text_case">Die AirPods sind im Case, daher wird deine Herzfrequenz nicht mehr gemessen.</string>
+    <string name="hr_lost_text_ears">Die AirPods sind nicht in deinen Ohren, daher kann deine Herzfrequenz nicht gemessen werden.</string>
+    <string name="hr_lost_title_sharing">Teilen der Herzfrequenz unterbrochen</string>
+    <string name="hr_lost_text_sharing">Deine Herzfrequenz erreicht die App oder das Gerät nicht mehr, das sie empfangen hat.</string>
+    <string name="hr_lost_text_restart">EveryPods wurde neu gestartet, daher wird deine Herzfrequenz nicht mehr geteilt.</string>
+    <string name="hr_lost_start_again">Erneut starten</string>
 </resources>

@@ -30,6 +30,11 @@ object HeartRateSharingPrefs {
     fun protectFromHandover(context: Context) = prefs(context).getBoolean(PROTECT, true)
     fun setProtectFromHandover(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(PROTECT, enabled).apply()
+    /** An alert when reading or sharing stops and the user didn't stop it. On unless turned off. */
+    const val WARN = "warn_heart_rate_lost"
+    fun warnWhenLost(context: Context) = prefs(context).getBoolean(WARN, true)
+    fun setWarnWhenLost(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean(WARN, enabled).apply()
     fun gymAuto(context: Context) = prefs(context).getBoolean(GYM_AUTO, false)
     fun setGymAuto(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(GYM_AUTO, enabled).apply()

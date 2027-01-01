@@ -1033,9 +1033,17 @@ Protokol istekleri: %4$d</string>
     <string name="hr_request_ignore">Yok say</string>
     <string name="hr_alert_channel_name">Nabız paylaşımı uyarıları</string>
     <string name="hr_lost_title">Nabız kayboldu</string>
-    <string name="hr_lost_text_taken">AirPods %1$s cihazında, bu yüzden nabzınız paylaşılmıyor.</string>
-    <string name="hr_lost_text">AirPods\'tan nabız gelmiyor, bu yüzden hiçbir şey paylaşılmıyor. Bağlı ve kulağınızda olduklarını kontrol edin.</string>
     <string name="hr_lost_take_back">AirPods\'u geri al</string>
     <string name="peer_heart_rate_title">Nabız %1$s cihazından paylaşılıyor</string>
     <string name="peer_heart_rate_text">AirPods orada kalıyor. O cihazda bırakın ya da buradan alın.</string>
+    <string name="hr_lost_text_taken">AirPods %1$s cihazında, bu yüzden nabzınız artık buraya gelmiyor.</string>
+    <string name="hr_lost_text">AirPods\'tan nabız gelmiyor. Bağlı ve kulağınızda olduklarını kontrol edin.</string>
+    <string name="warn_heart_rate_lost">Nabız kaybolduğunda uyar</string>
+    <string name="warn_heart_rate_lost_desc">Siz durdurmadan nabız ölçümü veya paylaşımı durursa bir uyarı nedenini söyler</string>
+    <string name="hr_lost_text_case">AirPods kutusunda, bu yüzden nabzınız artık ölçülmüyor.</string>
+    <string name="hr_lost_text_ears">AirPods kulağınızda değil, bu yüzden nabzınız ölçülemiyor.</string>
+    <string name="hr_lost_title_sharing">Nabız paylaşımı kesildi</string>
+    <string name="hr_lost_text_sharing">Nabzınız artık onu alan uygulamaya veya cihaza ulaşmıyor.</string>
+    <string name="hr_lost_text_restart">EveryPods yeniden başlatıldı, bu yüzden nabzınız artık paylaşılmıyor.</string>
+    <string name="hr_lost_start_again">Yeniden başlat</string>
 </resources>
