@@ -156,10 +156,13 @@ holder applies Android's existing rules, plus one guard, in this order:
    was answered. (Decided 22 December 2026.)
    Android's call audio mode alone is not proof of an answer: Viber opens it for
    a moment while ringing. It counts right after a ring ends, or after 3 s.
-4. `call` intent: grant.
-5. `media` intent less than **3 s** after the holder took the AirPods itself:
+4. Heart rate is shared from the holder and *Protect heart rate sharing* is on:
+   deny `HEART_RATE`, except for `manual`; the holder asks its user
+   ([heart-rate-hold.md](heart-rate-hold.md)).
+5. `call` intent: grant.
+6. `media` intent less than **3 s** after the holder took the AirPods itself:
    deny `BUSY` (ping-pong guard, added 2026-11-21).
-6. Otherwise grant: whoever asks wins.
+7. Otherwise grant: whoever asks wins.
 
 There is no "let the AirPods move when" setting. The idle / playing media /
 on a call switches that exist in the Android code are not shown in the app and

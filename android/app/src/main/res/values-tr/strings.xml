@@ -1025,4 +1025,17 @@ Protokol istekleri: %4$d</string>
     <string name="peer_bond_lost_text">%1$s bu telefonla Bluetooth eşleştirmesini kaybetti ve bağlanamıyor. Her iki cihazda da Bluetooth ayarlarından kaldırın, ardından yeniden eşleştirin.</string>
     <string name="peer_classic_only_title">%1$s tam olarak eşleştirilmedi</string>
     <string name="peer_classic_only_text">%1$s bu telefonla tam olarak eşleştirilmedi. Şimdi bağlanabilir, ancak uyku veya yeniden başlatmadan sonra bu telefonu tekrar bulamaz. Mac’te EveryPods’u açıp Tekrar ara’ya basın, ardından eşleştirme isteğini iki cihazda da kabul edin (kodlar eşleşmeli).</string>
+    <string name="protect_heart_rate">Nabız paylaşımını koru</string>
+    <string name="protect_heart_rate_desc">Nabzınızı paylaşırken başka bir cihaz AirPods\'u almadan önce sormalıdır</string>
+    <string name="hr_request_title">%1$s AirPods\'u istiyor</string>
+    <string name="hr_request_text">Nabzınızı paylaşıyorsunuz. Bırakırsanız paylaşım durur.</string>
+    <string name="hr_request_release">Bırak</string>
+    <string name="hr_request_ignore">Yok say</string>
+    <string name="hr_alert_channel_name">Nabız paylaşımı uyarıları</string>
+    <string name="hr_lost_title">Nabız kayboldu</string>
+    <string name="hr_lost_text_taken">AirPods %1$s cihazında, bu yüzden nabzınız paylaşılmıyor.</string>
+    <string name="hr_lost_text">AirPods\'tan nabız gelmiyor, bu yüzden hiçbir şey paylaşılmıyor. Bağlı ve kulağınızda olduklarını kontrol edin.</string>
+    <string name="hr_lost_take_back">AirPods\'u geri al</string>
+    <string name="peer_heart_rate_title">Nabız %1$s cihazından paylaşılıyor</string>
+    <string name="peer_heart_rate_text">AirPods orada kalıyor. O cihazda bırakın ya da buradan alın.</string>
 </resources>

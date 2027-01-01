@@ -33,4 +33,8 @@ class LegacyHandoverRequestTest {
     @Test fun grantYields() {
         assertEquals(Action.Yield, LegacyHandoverRequest.resolve(Kind.DISCONNECT) { GrantDecision.Grant })
     }
+
+    @Test fun requestTakeIsManual() {
+        assertEquals(HandoverIntent.MANUAL, LegacyHandoverRequest.intentFor(Kind.TAKE))
+    }
 }

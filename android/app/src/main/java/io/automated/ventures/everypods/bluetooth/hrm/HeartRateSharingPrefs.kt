@@ -25,6 +25,11 @@ object HeartRateSharingPrefs {
     }
     fun setMethod(context: Context, method: HeartRateSharingMethod) =
         prefs(context).edit().putString(METHOD, method.name).apply()
+    /** Another device must ask before it takes the AirPods while the heart rate is shared. On unless turned off. */
+    const val PROTECT = "protect_heart_rate_sharing"
+    fun protectFromHandover(context: Context) = prefs(context).getBoolean(PROTECT, true)
+    fun setProtectFromHandover(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean(PROTECT, enabled).apply()
     fun gymAuto(context: Context) = prefs(context).getBoolean(GYM_AUTO, false)
     fun setGymAuto(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean(GYM_AUTO, enabled).apply()

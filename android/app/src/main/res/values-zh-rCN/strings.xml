@@ -1024,4 +1024,17 @@
     <string name="peer_bond_lost_text">%1$s 与此手机的蓝牙配对已丢失，无法连接。请在两台设备的蓝牙设置中移除对方，然后重新配对。</string>
     <string name="peer_classic_only_title">%1$s 尚未完全配对</string>
     <string name="peer_classic_only_text">%1$s 尚未与此手机完全配对。它现在可以连接，但在睡眠或重启后将无法再找到此手机。请在 Mac 上打开 EveryPods 并点按“重新查找”，然后在两台设备上接受配对请求（配对码应一致）。</string>
+    <string name="protect_heart_rate">保护心率共享</string>
+    <string name="protect_heart_rate_desc">在你共享心率时，其他设备必须先询问才能接管 AirPods</string>
+    <string name="hr_request_title">%1$s 想使用 AirPods</string>
+    <string name="hr_request_text">你正在共享心率。如果释放 AirPods，共享将停止。</string>
+    <string name="hr_request_release">释放</string>
+    <string name="hr_request_ignore">忽略</string>
+    <string name="hr_alert_channel_name">心率共享提醒</string>
+    <string name="hr_lost_title">心率已丢失</string>
+    <string name="hr_lost_text_taken">AirPods 现在在 %1$s 上，因此你的心率未在共享。</string>
+    <string name="hr_lost_text">AirPods 没有传来心率，因此没有共享任何数据。请检查它们是否已连接并戴在耳中。</string>
+    <string name="hr_lost_take_back">取回 AirPods</string>
+    <string name="peer_heart_rate_title">%1$s 正在共享心率</string>
+    <string name="peer_heart_rate_text">AirPods 会留在那里。请在该设备上释放，或在此处接管。</string>
 </resources>

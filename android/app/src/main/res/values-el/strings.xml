@@ -990,4 +990,17 @@
     <string name="peer_bond_lost_text">Το %1$s έχασε τη σύζευξη Bluetooth με αυτό το τηλέφωνο και δεν μπορεί να συνδεθεί. Αφαιρέστε το από τις ρυθμίσεις Bluetooth και στις δύο συσκευές και κάντε ξανά σύζευξη.</string>
     <string name="peer_classic_only_title">Το %1$s δεν έχει συζευχθεί πλήρως</string>
     <string name="peer_classic_only_text">Το %1$s δεν έχει συζευχθεί πλήρως με αυτό το τηλέφωνο. Μπορεί να συνδεθεί τώρα, αλλά δεν θα βρει ξανά το τηλέφωνο μετά από αναστολή λειτουργίας ή επανεκκίνηση. Στο Mac ανοίξτε το EveryPods και πατήστε «Αναζήτηση ξανά», και μετά αποδεχτείτε το αίτημα σύζευξης και στις δύο συσκευές (οι κωδικοί πρέπει να ταιριάζουν).</string>
+    <string name="protect_heart_rate">Προστασία κοινοποίησης παλμών</string>
+    <string name="protect_heart_rate_desc">Όσο κοινοποιείτε τους παλμούς σας, μια άλλη συσκευή πρέπει να ρωτήσει πριν πάρει τα AirPods</string>
+    <string name="hr_request_title">Το %1$s θέλει τα AirPods</string>
+    <string name="hr_request_text">Κοινοποιείτε τους παλμούς σας. Αν τα αποδεσμεύσετε, η κοινοποίηση σταματά.</string>
+    <string name="hr_request_release">Αποδέσμευση</string>
+    <string name="hr_request_ignore">Αγνόηση</string>
+    <string name="hr_alert_channel_name">Ειδοποιήσεις κοινοποίησης παλμών</string>
+    <string name="hr_lost_title">Οι παλμοί χάθηκαν</string>
+    <string name="hr_lost_text_taken">Το %1$s έχει τα AirPods, οπότε οι παλμοί σας δεν κοινοποιούνται.</string>
+    <string name="hr_lost_text">Δεν έρχονται παλμοί από τα AirPods, οπότε δεν κοινοποιείται τίποτα. Ελέγξτε ότι είναι συνδεδεμένα και στα αυτιά σας.</string>
+    <string name="hr_lost_take_back">Πάρε πίσω τα AirPods</string>
+    <string name="peer_heart_rate_title">Οι παλμοί κοινοποιούνται από το %1$s</string>
+    <string name="peer_heart_rate_text">Τα AirPods μένουν εκεί. Αποδεσμεύστε τα σε εκείνη τη συσκευή ή πάρτε τα εδώ.</string>
 </resources>

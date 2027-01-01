@@ -1025,4 +1025,17 @@ Requêtes du protocole : %4$d</string>
     <string name="peer_bond_lost_text">%1$s a perdu son association Bluetooth avec ce téléphone et ne peut plus se connecter. Supprimez-le dans les réglages Bluetooth des deux appareils, puis associez-les à nouveau.</string>
     <string name="peer_classic_only_title">%1$s n’est pas entièrement associé</string>
     <string name="peer_classic_only_text">%1$s n’est pas entièrement associé à ce téléphone. Il peut se connecter maintenant, mais ne retrouvera plus ce téléphone après une mise en veille ou un redémarrage. Sur le Mac, ouvrez EveryPods et appuyez sur Chercher à nouveau, puis acceptez la demande d’association sur les deux appareils (les codes doivent correspondre).</string>
+    <string name="protect_heart_rate">Protéger le partage du rythme cardiaque</string>
+    <string name="protect_heart_rate_desc">Pendant que vous partagez votre rythme cardiaque, un autre appareil doit demander avant de prendre les AirPods</string>
+    <string name="hr_request_title">%1$s veut les AirPods</string>
+    <string name="hr_request_text">Vous partagez votre rythme cardiaque. Si vous les libérez, le partage s\'arrête.</string>
+    <string name="hr_request_release">Libérer</string>
+    <string name="hr_request_ignore">Ignorer</string>
+    <string name="hr_alert_channel_name">Alertes de partage du rythme cardiaque</string>
+    <string name="hr_lost_title">Rythme cardiaque perdu</string>
+    <string name="hr_lost_text_taken">%1$s a les AirPods, donc votre rythme cardiaque n\'est pas partagé.</string>
+    <string name="hr_lost_text">Les AirPods n\'envoient pas de rythme cardiaque, donc rien n\'est partagé. Vérifiez qu\'ils sont connectés et dans vos oreilles.</string>
+    <string name="hr_lost_take_back">Reprendre les AirPods</string>
+    <string name="peer_heart_rate_title">Le rythme cardiaque est partagé depuis %1$s</string>
+    <string name="peer_heart_rate_text">Les AirPods restent là-bas. Libérez-les sur cet appareil ou prenez-les ici.</string>
 </resources>

@@ -22,6 +22,8 @@ package io.automated.ventures.everypods.services
 
 import io.automated.ventures.everypods.bluetooth.hrm.SharingError
 import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingState
+import io.automated.ventures.everypods.bluetooth.hrm.HeartRateLoss
+import io.automated.ventures.everypods.bluetooth.hrm.HeartRateLossWatch
 import io.automated.ventures.everypods.utils.AirPodsKeyRedaction
 import io.automated.ventures.everypods.utils.CallMuteResync
 import io.automated.ventures.everypods.utils.CallMuteToggle
@@ -284,6 +286,20 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private val hrCaseStorage = io.automated.ventures.everypods.bluetooth.hrm.HeartRateCaseStorage { SystemClock.elapsedRealtime() }
     private var heartRateSharingWakeLock: android.os.PowerManager.WakeLock? = null
 
+    // Heart rate sharing keeps the AirPods here (docs/dev/heart-rate-hold.md).
+    private val heartRateHold = io.automated.ventures.everypods.utils.peer.HeartRateHold { SystemClock.elapsedRealtime() }
+    @Volatile private var heartRateHoldActive = false
+    private var heartRateRequestIsland: IslandWindow? = null
+    private val heartRateLossWatch = HeartRateLossWatch { SystemClock.elapsedRealtime() }
+    private val mutableHeartRateLoss = kotlinx.coroutines.flow.MutableStateFlow<HeartRateLoss?>(null)
+    /** The shared heart rate stopped arriving and the user hasn't decided yet what to do. */
+    val heartRateLoss = mutableHeartRateLoss.asStateFlow()
+    private var hrLossCheck: kotlinx.coroutines.Job? = null
+    private var hrTakeBack: kotlinx.coroutines.Job? = null
+    /** A takeover here that a peer's heart rate sharing stopped: tried again if that peer releases in time. */
+    private data class HeartRateBlockedTakeover(val reason: String, val voip: Boolean, val atMs: Long)
+    @Volatile private var heartRateBlockedTakeover: HeartRateBlockedTakeover? = null
+
     /** Publishes one typed view over the independently owned sensor and transport state. */
     private fun publishHeartRateSharingState(state: HeartRateSharingState) {
         val transportRecovering = when (hrSharingIntent.method) {
@@ -298,6 +314,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             sensor = heartRateState.value,
             sensorRecoveryActive = hrRecovery?.isActive == true,
         )
+        updateHeartRateHold()
     }
 
     /** Backgrounding suspends monitor-only acquisition; sharing remains independent. */
@@ -389,6 +406,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         hrMonitor.clear()
         hrMonitorGraceJob?.cancel()
         hrMonitorGraceJob = null
+        clearHeartRateLoss()
         hrSharingIntent.start(method, gymOwned)
         hrSharingDevice = device?.address
         hrSensorContinuity.clear()
@@ -445,6 +463,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val target = hrSharingDevice
         stopHeartRateTransportOnly()
         hrSharingIntent.stop(manual = false)
+        clearHeartRateLoss()
         hrSharingDevice = null
         hrMonitor.start(target)
         getSystemService(NotificationManager::class.java).cancel(731)
@@ -960,6 +979,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             recoverHeartRate(reason!!, connectionUsable)
             return
         }
+        if (reason == null) clearHeartRateLoss()
+        // A failing receiver or transport has its own error; this is about the AirPods.
+        else if (hrSharingIntent.method != null && reason != HeartRateFailure.SEND_FAILED) onHeartRateLost(ended = true)
         hrGeneration++
         hrTransportRecovery?.cancel()
         hrTransportRecovery = null
@@ -1028,7 +1050,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         heartRateWatchdog?.cancel()
         heartRateWatchdog = null
         publishHeartRateSharingState(heartRateSharingState.value.copy(recovering = true))
-        if (hrSharingIntent.method != null) showHeartRateSharingNotification()
+        if (hrSharingIntent.method != null) {
+            showHeartRateSharingNotification()
+            onHeartRateLost()
+        }
         if (hrRecovery?.isActive == true) return
         hrRecovery = hrSharingScope.launch {
             while (hrSharingIntent.method != null || (hrMonitor.requested && !hrMonitor.suspended)) {
@@ -1055,6 +1080,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     Log.i("EveryPodsHRM", "Hold became bounded recovery trigger=link_lost")
                     hrSensorContinuity.beginOutage()
                     hrRecoveryCause = HeartRateFailure.CONNECTION_LOST
+                    if (hrSharingIntent.method != null) onHeartRateLost()
                 }
                 if (linkReady) {
                     startHeartRate(forSharing = hrSharingIntent.method != null)
@@ -1068,6 +1094,196 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             // into a second recovery window or replace it with a generic send error.
             Log.i("EveryPodsHRM", "Recovery ended trigger=recovery_deadline reason=${hrRecoveryCause ?: reason}")
             stopHeartRateInternal(hrRecoveryCause ?: reason, false, allowSensorRecovery = false)
+        }
+    }
+
+    private fun updateHeartRateHold() {
+        val active = hrSharingIntent.method != null &&
+            HeartRateSharingPrefs.protectFromHandover(this)
+        if (active == heartRateHoldActive) return
+        heartRateHoldActive = active
+        if (!active) {
+            heartRateHold.clear()
+            dismissHeartRateRequest()
+        }
+        CoroutineScope(Dispatchers.IO).launch { CrossDevice.refreshHeartRateHold() }
+    }
+
+    /** Another device that wants the AirPods by itself must wait for the user's answer here. */
+    fun heartRateKeepsAirPodsFrom(peer: String): Boolean = heartRateHoldActive && heartRateHold.protectsFrom(peer)
+
+    /** [peer] asked for the AirPods and was refused because the heart rate is shared from here. */
+    fun askAboutHeartRate(peer: String) {
+        if (!heartRateHold.shouldAsk(peer)) return
+        Handler(Looper.getMainLooper()).post {
+            if (!heartRateKeepsAirPodsFrom(peer)) return@post
+            val name = peerDisplayName(peer)
+            Log.i(TAG, "Heart rate hold: asking whether $name may have the AirPods")
+            fun answer(action: String, code: Int) = PendingIntent.getService(this, code,
+                Intent(this, AirPodsService::class.java).setPackage(packageName).setAction(action)
+                    .putExtra(EXTRA_HR_PEER, peer),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val builder = heartRateAlert(getString(R.string.hr_request_title, name), getString(R.string.hr_request_text))
+                .setTimeoutAfter(HR_REQUEST_TIMEOUT_MS)
+                .addAction(R.drawable.ic_bluetooth, getString(R.string.hr_request_release), answer(ACTION_HR_RELEASE, 733))
+                .addAction(R.drawable.ic_bluetooth, getString(R.string.hr_request_ignore), answer(ACTION_HR_IGNORE, 734))
+            val shown = runCatching { showHeartRateRequestIsland(peer, name) }
+                .onFailure { Log.w(TAG, "heart rate request island failed: ${it.message}") }.getOrDefault(false)
+            runCatching {
+                getSystemService(NotificationManager::class.java).notify(HR_REQUEST_NOTIFICATION_ID, builder.setSilent(shown).build())
+            }.onFailure { Log.w(TAG, "heart rate request notification failed: ${it.message}") }
+        }
+    }
+
+    private fun showHeartRateRequestIsland(peer: String, name: String): Boolean {
+        val surface = PopupPolicy.computerCallSurface(
+            islandOn = sharedPreferences.getBoolean("show_island_popup", true),
+            sheetOn = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
+            inCall = isInAnyCall(),
+            locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked,
+            sinceShownMs = null,
+        )
+        if (surface != PopupSurface.ISLAND || islandOpen || !Settings.canDrawOverlays(this)) return false
+        infoSheet?.close()
+        val island = IslandWindow(applicationContext)
+        island.onRelease = { releaseHeartRateTo(peer) }
+        island.onIgnore = { ignoreHeartRateRequest(peer) }
+        islandWindow = island
+        infoIsland = island
+        heartRateRequestIsland = island
+        island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this,
+            IslandType.HEART_RATE_REQUEST, otherDeviceName = name)
+        popupShownAtMs = SystemClock.elapsedRealtime()
+        return true
+    }
+
+    private fun dismissHeartRateRequest() {
+        Handler(Looper.getMainLooper()).post {
+            getSystemService(NotificationManager::class.java).cancel(HR_REQUEST_NOTIFICATION_ID)
+            heartRateRequestIsland?.takeIf { it.isVisible }?.close()
+            heartRateRequestIsland = null
+        }
+    }
+
+    /**
+     * "Release": [peer] is told that the AirPods are free for it. It asks again if it still wants them, so nothing
+     * is lost when its sound has already stopped.
+     */
+    private fun releaseHeartRateTo(peer: String) {
+        Log.i(TAG, "Heart rate hold: the user released the AirPods to ${peerDisplayName(peer)}")
+        allowHeartRateTakeover(peer)
+        heartRateLossWatch.released()
+    }
+
+    private fun ignoreHeartRateRequest(peer: String) {
+        Log.i(TAG, "Heart rate hold: the user ignored ${peerDisplayName(peer)}")
+        heartRateHold.ignore(peer)
+        dismissHeartRateRequest()
+    }
+
+    /** The user took the AirPods by hand on [peer]. The loss is still reported here. */
+    fun onHeartRateTakenByHand(peer: String) = allowHeartRateTakeover(peer)
+
+    private fun allowHeartRateTakeover(peer: String) {
+        heartRateHold.release(peer)
+        dismissHeartRateRequest()
+        CoroutineScope(Dispatchers.IO).launch {
+            CrossDevice.refreshHeartRateHold()
+            delay(io.automated.ventures.everypods.utils.peer.HeartRateHold.RELEASE_MS + 500L)
+            CrossDevice.refreshHeartRateHold()
+        }
+    }
+
+    private fun heartRateAlert(title: String, text: String): NotificationCompat.Builder {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(HR_ALERT_CHANNEL_ID, getString(R.string.hr_alert_channel_name),
+                NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+        @OptIn(ExperimentalMaterial3Api::class)
+        val open = PendingIntent.getActivity(this, 732, Intent(this, MainActivity::class.java)
+            .putExtra(io.automated.ventures.everypods.EXTRA_OPEN_HEART_RATE, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, HR_ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.airpods)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+    }
+
+    /** The AirPods' control link is up and they belong to this phone. */
+    private fun hrLinkReady() = BluetoothConnectionManager.getCurrentSocket()?.isConnected == true &&
+        (aacpManager.owns || isA2dpConnected())
+
+    /** No readings while sharing (main thread). Warns after a moment, or at once when the session [ended]. */
+    private fun onHeartRateLost(ended: Boolean = false) {
+        val method = hrSharingIntent.method ?: return
+        if (hrTakeBack?.isActive == true) return  // it reports itself
+        val source = heartRateOwner() ?: HeartRateSource.SYSTEM
+        if (!heartRateLossWatch.outage()) return
+        hrLossCheck?.cancel()
+        if (ended) warnHeartRateLost(method, source)
+        else hrLossCheck = hrSharingScope.launch {
+            delay(HeartRateLossWatch.WARN_AFTER_MS)
+            warnHeartRateLost(method, source)
+        }
+    }
+
+    private fun warnHeartRateLost(method: HeartRateSharingMethod, source: HeartRateSource) {
+        val held = hrLinkReady()
+        if (!heartRateLossWatch.due(held, resolvedEarState().worn)) return
+        val peer = if (held) null else CrossDevice.holders.firstOrNull()?.let(::peerDisplayName)
+        Log.i("EveryPodsHRM", "Shared heart rate lost; held=$held peer=$peer")
+        dismissHeartRateRequest()
+        mutableHeartRateLoss.value = HeartRateLoss(method, source, held, peer)
+        fun action(name: String, code: Int) = PendingIntent.getService(this, code,
+            Intent(this, AirPodsService::class.java).setPackage(packageName).setAction(name),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = heartRateAlert(getString(R.string.hr_lost_title),
+            if (peer != null) getString(R.string.hr_lost_text_taken, peer) else getString(R.string.hr_lost_text))
+        if (!held) builder.addAction(R.drawable.ic_bluetooth, getString(R.string.hr_lost_take_back), action(ACTION_HR_TAKE_BACK, 735))
+        builder.addAction(R.drawable.ic_bluetooth, getString(R.string.hrm_share_stop),
+            action("io.automated.ventures.everypods.STOP_HR_SHARING", 736))
+        runCatching { getSystemService(NotificationManager::class.java).notify(HR_LOST_NOTIFICATION_ID, builder.build()) }
+            .onFailure { Log.w("EveryPodsHRM", "Loss notification failed: ${it.message}") }
+    }
+
+    /** Readings are back, or the user started or stopped sharing (main thread). */
+    private fun clearHeartRateLoss() {
+        heartRateLossWatch.reset()
+        hrLossCheck?.cancel()
+        hrLossCheck = null
+        hrTakeBack?.cancel()
+        hrTakeBack = null
+        if (mutableHeartRateLoss.value == null) return
+        mutableHeartRateLoss.value = null
+        getSystemService(NotificationManager::class.java).cancel(HR_LOST_NOTIFICATION_ID)
+    }
+
+    /** "Take AirPods back": connects them here and goes on sharing, also if the session has ended meanwhile. */
+    fun takeBackForHeartRate() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { takeBackForHeartRate() }
+            return
+        }
+        val loss = mutableHeartRateLoss.value ?: return
+        clearHeartRateLoss()
+        if (!hrLinkReady()) reconnectFromSavedMac()
+        hrTakeBack = hrSharingScope.launch {
+            repeat(HR_TAKE_BACK_SECONDS) {
+                delay(1_000)
+                if (hrLinkReady() && !heartRateActiveNow()) {
+                    startHeartRateSharingFrom(loss.method, loss.source)
+                    if (heartRateActiveNow()) return@launch
+                }
+            }
+            // Not back in time: say so again.
+            if (heartRateState.value.status != io.automated.ventures.everypods.bluetooth.hrm.HeartRateStatus.LIVE &&
+                heartRateLossWatch.outage()) warnHeartRateLost(loss.method, loss.source)
         }
     }
 
@@ -1196,6 +1412,17 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val ACTION_CONNECT_LAST_DEVICE = "io.automated.ventures.everypods.CONNECT_LAST_DEVICE"
         private const val ACTION_TAKE_FROM_COMPUTER = "io.automated.ventures.everypods.TAKE_FROM_COMPUTER"
         private const val COMPUTER_CALL_CHANNEL_ID = "computer_in_call"
+        private const val ACTION_HR_RELEASE = "io.automated.ventures.everypods.HR_RELEASE"
+        private const val ACTION_HR_IGNORE = "io.automated.ventures.everypods.HR_IGNORE"
+        private const val ACTION_HR_TAKE_BACK = "io.automated.ventures.everypods.HR_TAKE_BACK"
+        private const val EXTRA_HR_PEER = "hr_peer"
+        private const val HR_ALERT_CHANNEL_ID = "heart_rate_alerts"
+        private const val HR_REQUEST_NOTIFICATION_ID = 7441
+        private const val HR_LOST_NOTIFICATION_ID = 7442
+        private const val HR_REQUEST_TIMEOUT_MS = 30_000L
+        private const val HR_TAKE_BACK_SECONDS = 60
+        /** A start stopped by a peer's heart rate sharing is tried again if that ends within this time. */
+        private const val HR_BLOCKED_RETRY_MS = 60_000L
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS = 60_000L
         /** Desktop apps end a call's report after up to 10 s of quiet. */
@@ -2885,6 +3112,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     if (previousStatus != io.automated.ventures.everypods.bluetooth.hrm.HeartRateStatus.LIVE)
                         reconcileGymHeartRateReadiness()
                     hrSensorContinuity.sampleAccepted()
+                    clearHeartRateLoss()
                     hrRecoveryCause = null
                     hrRecovery?.cancel()
                     hrRecovery = null
@@ -3874,6 +4102,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             "takeover_when_voip_answered" -> config.takeoverWhenVoipAnswered =
                 preferences.getBoolean(key, true)
 
+            HeartRateSharingPrefs.PROTECT -> Handler(Looper.getMainLooper()).post { updateHeartRateHold() }
+
             "takeover_when_media_start" -> config.takeoverWhenMediaStart =
                 preferences.getBoolean(key, true)
 
@@ -4262,7 +4492,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * Says that the AirPods stay in [computer]'s call while media plays here (main thread).
      * Returns false when only the notification should tell it.
      */
-    private fun showComputerCallIsland(computer: String): Boolean {
+    private fun showComputerCallIsland(computer: String, heartRate: Boolean = false): Boolean {
         val now = SystemClock.elapsedRealtime()
         val surface = PopupPolicy.computerCallSurface(
             islandOn = sharedPreferences.getBoolean("show_island_popup", true),
@@ -4279,7 +4509,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // Closed by updatePopupsForCall() when a call comes in here.
         infoIsland = island
         island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this,
-            IslandType.COMPUTER_IN_CALL, otherDeviceName = computer)
+            if (heartRate) IslandType.PEER_SHARES_HEART_RATE else IslandType.COMPUTER_IN_CALL, otherDeviceName = computer)
         computerCallShownAtMs = now
         popupShownAtMs = now
         return true
@@ -4287,6 +4517,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     /** "Take AirPods" on the pop-up or the notification: the user wants them here despite the computer's call. */
     private fun takeFromComputer() {
+        heartRateBlockedTakeover = null
         getSystemService(NotificationManager::class.java).cancel(COMPUTER_CALL_NOTIFICATION_ID)
         takeOver("music", manualTakeOverAfterReversed = true)
     }
@@ -6062,6 +6293,13 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Log.d(TAG, "Take AirPods from the computer's call (user action)")
             takeFromComputer()
         }
+        intent?.getStringExtra(EXTRA_HR_PEER)?.let { peer ->
+            when (intent.action) {
+                ACTION_HR_RELEASE -> releaseHeartRateTo(peer)
+                ACTION_HR_IGNORE -> ignoreHeartRateRequest(peer)
+            }
+        }
+        if (intent?.action == ACTION_HR_TAKE_BACK) takeBackForHeartRate()
         if (intent?.action == "io.automated.ventures.everypods.RECONNECT_AFTER_REVERSE") {
             Log.d(TAG, "reconnect after reversed received, taking over")
             disconnectedBecauseReversed = false
@@ -6183,6 +6421,46 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         LidAutoconnectDiagnostics.logEvent("takeover_skipped_computer_call", mapOf(
             "reason" to takingOverFor, "peers" to peers.joinToString(","), "stage" to stage))
         Log.i(TAG, "takeOver: $peers in a call; leaving the AirPods there ($takingOverFor, $stage)")
+        tellAirPodsStay(peers, takingOverFor, heartRate = false)
+    }
+
+    /**
+     * A peer shares the heart rate and keeps the AirPods: it is asked, and its user decides. Nothing connects here
+     * until that peer says they are free, because the AirPods follow whichever device connects last.
+     */
+    private fun askHeartRateHolders(peers: Set<String>, takingOverFor: String) {
+        val request = if (takingOverFor == "call") CrossDevicePackets.REQUEST_HANDOVER else CrossDevicePackets.REQUEST_DISCONNECT
+        if (takingOverFor == "call") handleIncomingCallOnceConnected = false
+        heartRateBlockedTakeover = HeartRateBlockedTakeover(takingOverFor, callTakeoverIsVoip, SystemClock.elapsedRealtime())
+        Log.i(TAG, "takeOver: $peers share the heart rate; asking and leaving the AirPods there ($takingOverFor)")
+        peers.forEach { CrossDevice.sendTo(it, request.packet) }
+        tellAirPodsStay(peers, takingOverFor, heartRate = true)
+    }
+
+    /** A peer's heart rate no longer keeps the AirPods: take them if what started here still goes on. */
+    fun onPeerHeartRateReleased() {
+        val blocked = heartRateBlockedTakeover ?: return
+        heartRateBlockedTakeover = null
+        if (SystemClock.elapsedRealtime() - blocked.atMs > HR_BLOCKED_RETRY_MS) return
+        val signals = localCallSignals()
+        val rules = io.automated.ventures.everypods.utils.peer.CallTakeoverRules
+        val wanted = when {
+            blocked.reason != "call" -> (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
+            blocked.voip -> rules.inVoipCall(signals)
+            else -> rules.phoneRinging(signals) || isInCall
+        }
+        Log.i(TAG, "takeOver: the peer's heart rate no longer keeps the AirPods; still wanted here=$wanted (${blocked.reason})")
+        if (!wanted) return
+        getSystemService(NotificationManager::class.java).cancel(COMPUTER_CALL_NOTIFICATION_ID)
+        Handler(Looper.getMainLooper()).post { infoIsland?.takeIf { it.isVisible }?.close() }
+        CoroutineScope(Dispatchers.IO).launch {
+            if (blocked.reason == "call") takeOverForCall(blocked.voip, "heart rate released") else takeOver(blocked.reason)
+        }
+    }
+
+    /** Says that the AirPods stay with [peers] and offers to take them. */
+    @SuppressLint("MissingPermission")
+    private fun tellAirPodsStay(peers: Set<String>, takingOverFor: String, heartRate: Boolean) {
         val name = runCatching {
             getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(peers.first()).let { it.alias ?: it.name }
         }.getOrNull() ?: getString(R.string.computer_in_call_generic_name)
@@ -6194,9 +6472,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, COMPUTER_CALL_CHANNEL_ID)
             .setSmallIcon(R.drawable.airpods)
-            .setContentTitle(getString(R.string.computer_in_call_title, name))
+            .setContentTitle(getString(if (heartRate) R.string.peer_heart_rate_title else R.string.computer_in_call_title, name))
             .setContentText(getString(
-                if (takingOverFor == "call") R.string.computer_in_call_text_phone_call else R.string.computer_in_call_text_media))
+                if (heartRate) R.string.peer_heart_rate_text else if (takingOverFor == "call") R.string.computer_in_call_text_phone_call else R.string.computer_in_call_text_media))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
@@ -6204,7 +6482,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             .setTimeoutAfter(COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS)
             .addAction(R.drawable.ic_bluetooth, getString(R.string.computer_in_call_take), take)
         Handler(Looper.getMainLooper()).post {
-            val shown = takingOverFor == "music" && runCatching { showComputerCallIsland(name) }
+            val shown = takingOverFor == "music" && runCatching { showComputerCallIsland(name, heartRate) }
                 .onFailure { Log.w(TAG, "computer-call island failed: ${it.message}") }.getOrDefault(false)
             Log.d(TAG, "computer-call island shown=$shown")
             runCatching { nm.notify(COMPUTER_CALL_NOTIFICATION_ID, builder.setSilent(shown).build()) }
@@ -6411,13 +6689,22 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             skipTakeoverForComputerCall(inCall, takingOverFor, "before request")
                             return
                         }
+                        val sharing = requestedPeers.filter { peer ->
+                            CrossDevice.keepsForHeartRate(peer) && CrossDevice.holders.any { it.equals(peer, ignoreCase = true) }
+                        }.toSet()
+                        if (sharing.isNotEmpty()) {
+                            askHeartRateHolders(sharing, takingOverFor)
+                            return
+                        }
                     }
                     // A call request also passes the holder's 3 s guard against media ping-pong.
                     val request = if (takingOverFor == "call") CrossDevicePackets.REQUEST_HANDOVER
                         else CrossDevicePackets.REQUEST_DISCONNECT
                     Log.d(TAG, "takeOver: sending $request to BT handover peers")
                     requestedPeers.forEach { peer ->
-                        CrossDevice.sendTo(peer, request.packet)
+                        // Only a takeover by hand gets here while that peer shares the heart rate.
+                        CrossDevice.sendTo(peer, if (manualTakeOverAfterReversed && CrossDevice.keepsForHeartRate(peer))
+                            CrossDevicePackets.REQUEST_TAKE.packet else request.packet)
                     }
                 }
 
@@ -7193,7 +7480,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     /** Holder-side grant decision for a legacy peer request (docs/dev/peer-mesh-spec.md §4.3). */
-    fun peerHandoverDecision(intent: HandoverIntent): GrantDecision {
+    fun peerHandoverDecision(intent: HandoverIntent, peer: String): GrantDecision {
         val now = System.currentTimeMillis()
         val takeoverMs = lastTakeoverIntentMs
         val holder = HolderState(
@@ -7201,6 +7488,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             // callKeepsAirPods() also sees VoIP-notification calls that peerAudioUse() misses.
             audioUse = if (callKeepsAirPods()) PeerAudioUse.CALL else peerAudioUse(),
             msSinceOwnTakeover = if (takeoverMs > 0L) now - takeoverMs else null,
+            heartRateProtected = heartRateKeepsAirPodsFrom(peer),
         )
         val decision = HandoverGrantPolicy.decide(intent, holder)
         Log.d(TAG, "peerHandoverDecision: intent=$intent holder=$holder -> $decision")
@@ -7909,6 +8197,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     @SuppressLint("MissingPermission")
     fun reconnectFromSavedMac() {
+        heartRateBlockedTakeover = null
         val bluetoothAdapter = getSystemService(BluetoothManager::class.java).adapter
         device = bluetoothAdapter.bondedDevices.find {
             it.address == macAddress
@@ -7931,7 +8220,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     Log.d(TAG, "manual reconnect: asking holding peer to release first")
                     val connections = io.automated.ventures.everypods.relay.DeviceConnectionStore(this@AirPodsService)
                     connections.onlineHandoverPeers(CrossDevice.configuredPeers.filter(CrossDevice::isConnectedTo)).forEach { peer ->
-                        CrossDevice.sendTo(peer, CrossDevicePackets.REQUEST_DISCONNECT.packet)
+                        CrossDevice.sendTo(peer, if (CrossDevice.keepsForHeartRate(peer)) CrossDevicePackets.REQUEST_TAKE.packet
+                            else CrossDevicePackets.REQUEST_DISCONNECT.packet)
                     }
                     delay(MANUAL_HANDOVER_PEER_RELEASE_MS)
                     if (!takeoverAttemptFence.isCurrent(manualToken)) return@launch

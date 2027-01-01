@@ -1024,4 +1024,17 @@ Protokollanfragen: %4$d</string>
     <string name="peer_bond_lost_text">%1$s hat die Bluetooth-Kopplung mit diesem Telefon verloren und kann sich nicht verbinden. Entferne das Gerät auf beiden Geräten in den Bluetooth-Einstellungen und kopple sie dann neu.</string>
     <string name="peer_classic_only_title">%1$s ist nicht vollständig gekoppelt</string>
     <string name="peer_classic_only_text">%1$s ist nicht vollständig mit diesem Telefon gekoppelt. Es kann sich jetzt verbinden, findet dieses Telefon aber nach Ruhezustand oder Neustart nicht wieder. Öffne auf dem Mac EveryPods und tippe auf „Erneut suchen“, dann bestätige die Kopplungsanfrage auf beiden Geräten (die Codes sollten übereinstimmen).</string>
+    <string name="protect_heart_rate">Herzfrequenz-Freigabe schützen</string>
+    <string name="protect_heart_rate_desc">Während du deine Herzfrequenz teilst, muss ein anderes Gerät fragen, bevor es die AirPods übernimmt</string>
+    <string name="hr_request_title">%1$s möchte die AirPods</string>
+    <string name="hr_request_text">Du teilst deine Herzfrequenz. Wenn du sie freigibst, endet das Teilen.</string>
+    <string name="hr_request_release">Freigeben</string>
+    <string name="hr_request_ignore">Ignorieren</string>
+    <string name="hr_alert_channel_name">Warnungen zum Teilen der Herzfrequenz</string>
+    <string name="hr_lost_title">Herzfrequenz verloren</string>
+    <string name="hr_lost_text_taken">%1$s hat die AirPods, daher wird deine Herzfrequenz nicht geteilt.</string>
+    <string name="hr_lost_text">Von den AirPods kommt keine Herzfrequenz, daher wird nichts geteilt. Prüfe, ob sie verbunden und in deinen Ohren sind.</string>
+    <string name="hr_lost_take_back">AirPods zurückholen</string>
+    <string name="peer_heart_rate_title">Herzfrequenz wird von %1$s geteilt</string>
+    <string name="peer_heart_rate_text">Die AirPods bleiben dort. Gib sie auf dem Gerät frei oder übernimm sie hier.</string>
 </resources>

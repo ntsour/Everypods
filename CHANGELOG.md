@@ -5,6 +5,12 @@ version a few days later.
 
 ## Unreleased · Android
 
+- New: while you share your heart rate, another device must ask before it takes
+  the AirPods. A pop-up offers **Release** or **Ignore**, and the other device can
+  still take them by hand. On by default: **Connection → Protect heart rate
+  sharing**. Update EveryPods on all your devices for this.
+- New: a warning when a shared heart rate is lost, which names the device that has
+  the AirPods and offers to take them back.
 - Removed Find my Case. A closed case stops the signal it relied on, so it
   couldn't find AirPods that were put away.
 - **Grant required permissions** no longer asks for location. Only Gym automation

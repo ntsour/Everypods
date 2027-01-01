@@ -84,6 +84,10 @@ enum class IslandType {
     CALL_SOUND_ELSEWHERE,
     /** Playback started here, but the AirPods stay in a computer's call: offers to take them. */
     COMPUTER_IN_CALL,
+    /** Playback started here, but the AirPods stay with the device sharing the heart rate: offers to take them. */
+    PEER_SHARES_HEART_RATE,
+    /** Another device wants the AirPods while the heart rate is shared from here: Release / Ignore. */
+    HEART_RATE_REQUEST,
 }
 
 class IslandWindow(private val context: Context) {
@@ -124,6 +128,10 @@ class IslandWindow(private val context: Context) {
 
     /** The tap on "Take AirPods" ([IslandType.COMPUTER_IN_CALL]). */
     var onTake: (() -> Unit)? = null
+
+    /** The answers to [IslandType.HEART_RATE_REQUEST]. */
+    var onRelease: (() -> Unit)? = null
+    var onIgnore: (() -> Unit)? = null
 
     private var autoCloseMs = AUTO_CLOSE_MS
 
@@ -418,12 +426,15 @@ class IslandWindow(private val context: Context) {
                 }
                 islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
             }
-            IslandType.COMPUTER_IN_CALL -> {
+            IslandType.COMPUTER_IN_CALL, IslandType.PEER_SHARES_HEART_RATE -> {
+                val heartRate = type == IslandType.PEER_SHARES_HEART_RATE
                 autoCloseMs = READ_AND_TAP_MS
                 islandView.findViewById<TextView>(R.id.island_connected_text).text =
-                    context.getString(R.string.computer_in_call_title, otherDeviceName)
+                    context.getString(
+                        if (heartRate) R.string.peer_heart_rate_title else R.string.computer_in_call_title, otherDeviceName)
                 islandView.findViewById<TextView>(R.id.island_device_name).apply {
-                    text = context.getString(R.string.computer_in_call_text_media)
+                    text = context.getString(
+                        if (heartRate) R.string.peer_heart_rate_text else R.string.computer_in_call_text_media)
                     textSize = 17f
                 }
                 islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
@@ -436,6 +447,26 @@ class IslandWindow(private val context: Context) {
                         forceClose()
                         onTake?.invoke()
                     }
+                }
+            }
+            IslandType.HEART_RATE_REQUEST -> {
+                autoCloseMs = READ_AND_TAP_MS
+                islandView.findViewById<TextView>(R.id.island_connected_text).text =
+                    context.getString(R.string.hr_request_title, otherDeviceName)
+                islandView.findViewById<TextView>(R.id.island_device_name).apply {
+                    text = context.getString(R.string.hr_request_text)
+                    textSize = 17f
+                }
+                islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
+                islandView.findViewById<View>(R.id.island_hold_buttons).visibility = View.VISIBLE
+                islandView.findViewById<TextView>(R.id.island_hold_retry).apply {
+                    text = context.getString(R.string.hr_request_release)
+                    setOnClickListener { forceClose(); onRelease?.invoke() }
+                }
+                islandView.findViewById<TextView>(R.id.island_hold_play_on_phone).apply {
+                    visibility = View.VISIBLE
+                    text = context.getString(R.string.hr_request_ignore)
+                    setOnClickListener { forceClose(); onIgnore?.invoke() }
                 }
             }
             IslandType.MOVED_TO_OTHER_DEVICE -> {
