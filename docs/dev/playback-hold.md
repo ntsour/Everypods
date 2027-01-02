@@ -134,8 +134,9 @@ take by hand), so failure is timeout-only.
 ### The AirPods leave just after they connected
 
 The device that had them can take them back within a second. If the audio drops within 5 s of the hold's success, the
-media is not resumed. After 5 s more it resumes if the AirPods are back; otherwise a pop-up says that they didn't
-connect, with **Retry**.
+media is not resumed. It resumes once the AirPods are back for 1 s. After 5 s without them a pop-up
+says that they didn't connect, with **Retry**; a connect that is still running delays it up to 12 s (`LeftAfterHold`).
+If they arrive within 20 s, the pop-up closes and the media goes on.
 
 ### Cancel
 

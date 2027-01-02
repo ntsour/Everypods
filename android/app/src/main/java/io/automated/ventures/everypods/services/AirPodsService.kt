@@ -180,6 +180,7 @@ import io.automated.ventures.everypods.utils.GymTimerAnnouncementText
 import io.automated.ventures.everypods.utils.GymTimerAnnouncementPolicy
 import io.automated.ventures.everypods.utils.GymTimerNotificationText
 import io.automated.ventures.everypods.utils.TtsEngine
+import io.automated.ventures.everypods.utils.LeftAfterHold
 import io.automated.ventures.everypods.utils.MediaController
 import io.automated.ventures.everypods.utils.PlaybackHold
 import io.automated.ventures.everypods.utils.SystemApisUtils
@@ -307,6 +308,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private data class HeartRateBlockedTakeover(val reason: String, val voip: Boolean, val atMs: Long)
     @Volatile private var heartRateBlockedTakeover: HeartRateBlockedTakeover? = null
 
+    private var takeFailedIsland: IslandWindow? = null
     /** When the user last asked for the AirPods by hand, until the reason for a failure was told. */
     private val takeByHandAtMs = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -1514,7 +1516,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val HR_BLOCKED_RETRY_MS = 60_000L
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val TAKE_FAILED_NOTIFICATION_ID = 7432
-        private const val LEFT_AFTER_HOLD_CHECK_MS = 5_000L
         /** Longer than Android's 30 s connect timeout on the other device. */
         private const val MOVED_AWAY_WAIT_MS = 35_000L
         /** A linked device answers a request well within this time. */
@@ -6576,20 +6577,58 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     /**
-     * The AirPods connected for playback and left again within seconds. They may still settle here; if not, say so.
-     * No retry by itself: the other device's Android takes them back each time it is still at it.
+     * The AirPods connected for playback and left again within seconds: the other device's Android took them back.
+     * The connection may still be retried below us, and can succeed after 7 s (2 January 2027), so the pop-up waits
+     * for that, and playback goes on when they arrive, also while the pop-up shows.
      */
     fun onAirPodsLeftAfterHold() {
         if (expectingPeerTakeover) return  // another device asked for them
         CoroutineScope(Dispatchers.IO).launch {
-            delay(LEFT_AFTER_HOLD_CHECK_MS)
-            if (PlaybackHold.isActive || expectingPeerTakeover || areBothPodsInCase()) return@launch
-            if (isA2dpConnected()) {
-                Handler(Looper.getMainLooper()).post {
-                    if (!(getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive)
-                        MediaController.sendPlay(force = true, routeToRelay = false)
+            val start = SystemClock.elapsedRealtime()
+            var hereSince: Long? = null
+            var told = false
+            while (true) {
+                delay(250L)
+                if (PlaybackHold.isActive || expectingPeerTakeover || areBothPodsInCase()) return@launch
+                val now = SystemClock.elapsedRealtime()
+                val since = if (isA2dpConnected()) hereSince ?: now else null
+                hereSince = since
+                when (LeftAfterHold.next(now - start, since?.let { now - it }, connectOutstanding(), told)) {
+                    LeftAfterHold.Step.WAIT -> Unit
+                    LeftAfterHold.Step.RESUME -> {
+                        if (told) dismissTakeFailed()
+                        resumeMediaHere()
+                        return@launch
+                    }
+                    LeftAfterHold.Step.TELL -> {
+                        told = true
+                        tellNotConnected {
+                            if (isA2dpConnected()) resumeMediaHere()
+                            else takeOver("music", manualTakeOverAfterReversed = true)
+                        }
+                    }
+                    LeftAfterHold.Step.STOP -> return@launch
                 }
-            } else tellNotConnected { takeOver("music", manualTakeOverAfterReversed = true) }
+            }
+        }
+    }
+
+    private fun connectOutstanding() = offlineAudioCoordinator.snapshot.let {
+        it.unresolved || it.phase == io.automated.ventures.everypods.bluetooth.audio.AudioConnectionCoordinator.Phase.RETRY_WAIT
+    }
+
+    private fun resumeMediaHere() {
+        Handler(Looper.getMainLooper()).post {
+            if (!(getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive)
+                MediaController.sendPlay(force = true, routeToRelay = false)
+        }
+    }
+
+    private fun dismissTakeFailed() {
+        Handler(Looper.getMainLooper()).post {
+            getSystemService(NotificationManager::class.java).cancel(TAKE_FAILED_NOTIFICATION_ID)
+            takeFailedIsland?.takeIf { it.isVisible }?.close()
+            takeFailedIsland = null
         }
     }
 
@@ -6635,6 +6674,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val island = IslandWindow(applicationContext)
         island.detailText = text
         island.onTake = again
+        takeFailedIsland = island
         islandWindow = island
         infoIsland = island
         island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this, type, otherDeviceName = peerName)
