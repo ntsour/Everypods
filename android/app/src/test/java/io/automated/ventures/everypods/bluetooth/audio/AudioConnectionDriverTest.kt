@@ -338,4 +338,49 @@ class AudioConnectionDriverTest {
         }
     }
 
+    @Test fun `command whose connecting state was never seen is released once Android must have given up`() {
+        val p = Port()
+        val coordinator = AudioConnectionCoordinator()
+        val driver = AudioConnectionDriver(coordinator, p)
+        driver.submit(intent(1).copy(expiresAtMs = 45_000))
+        // Both broadcasts arrive late: each query already says disconnected.
+        p.nowMs = 15_000
+        driver.onProfileBroadcast("headset", AudioConnectionCoordinator.Profile.CONNECTING)
+        p.pending.removeAt(0)(p.evidence("headset", null))
+        assertTrue(coordinator.snapshot.unresolved)
+        p.nowMs = 33_000
+        p.commandDeadlines.single().second.invoke()
+        p.pending.removeAt(0)(p.evidence("headset", null))
+        assertFalse(driver.hasUnresolvedCommand())
+        assertEquals(listOf(1L), p.commands)
+        driver.submit(intent(2).copy(expiresAtMs = 90_000))
+        assertEquals(listOf(1L, 2L), p.commands)
+    }
+
+    @Test fun `press during a lost command connects when that command expires`() {
+        val p = Port()
+        val driver = AudioConnectionDriver(AudioConnectionCoordinator(), p)
+        driver.submit(intent(1).copy(expiresAtMs = 45_000))
+        p.nowMs = 20_000
+        driver.submit(intent(2).copy(expiresAtMs = 65_000, trigger = AudioConnectionCoordinator.Trigger.MANUAL))
+        p.pending.removeAt(0)(p.evidence("headset", null))
+        assertEquals(listOf(1L), p.commands)
+        p.nowMs = 33_000
+        p.commandDeadlines.single().second.invoke()
+        p.pending.removeAt(0)(p.evidence("headset", null))
+        assertEquals(listOf(1L, 2L), p.commands)
+    }
+
+    @Test fun `expired command that Android still reports as connecting is not overlapped`() {
+        val p = Port()
+        val driver = AudioConnectionDriver(AudioConnectionCoordinator(), p)
+        driver.submit(intent(1).copy(expiresAtMs = 45_000))
+        p.nowMs = 33_000
+        p.commandDeadlines.single().second.invoke()
+        p.pending.removeAt(0)(p.evidence("headset", null).copy(profile = AudioConnectionCoordinator.Profile.CONNECTING))
+        assertTrue(driver.hasUnresolvedCommand())
+        driver.submit(intent(2).copy(expiresAtMs = 90_000))
+        assertEquals(listOf(1L), p.commands)
+    }
+
 }

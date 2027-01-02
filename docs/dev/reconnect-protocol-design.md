@@ -36,7 +36,7 @@ Required invariants:
 3. Late callbacks must be matched/reconciled against current adapter and attempt state. Old retries cannot issue commands after cancellation or replacement.
 4. Reservation bookkeeping does not increment ownership revisions. Ownership/audio-use changes do.
 5. While Android reports connecting, observe it rather than repeatedly calling connect. If it later reports disconnected, evaluate a bounded retry immediately; do not depend only on timers that already ran while connecting.
-6. A timeout without a definite OS outcome does not prove release. Reconcile before another attempt or before granting a competing reservation.
+6. A timeout without a definite OS outcome does not prove release. Reconcile before another attempt or before granting a competing reservation. Since 2 January 2027 a command older than 33 s (Android ends its own attempt after 30 s) is released by a fresh DISCONNECTED answer, even if CONNECTING was never seen; a command restored after a restart gets the same time from there.
 7. Case-open reconnection never starts playback by itself.
 
 ## Scheduling and case evidence

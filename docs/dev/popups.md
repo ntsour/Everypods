@@ -17,6 +17,7 @@ Each pop-up has one job. `utils/PopupPolicy.kt` decides; everything else reports
 | **Reconnect to last device** gave up | Island | Island | Island |
 | A peer wants the AirPods while the heart rate is shared here | Island | Island | Island |
 
+- "Moved to another device" waits until the AirPods' audio has left, up to 35 s: the other device can fail to connect.
 - "Case opened" means with the AirPods inside. Putting the first bud back also reads as a lid opening, so
   an opening doesn't count when a bud was worn since the lid last closed (within 10 minutes).
 - The sheet shows at most every 30 s, because the lid signal can flicker.

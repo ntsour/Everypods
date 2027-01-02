@@ -1500,6 +1500,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val HR_BLOCKED_RETRY_MS = 60_000L
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val TAKE_FAILED_NOTIFICATION_ID = 7432
+        /** Longer than Android's 30 s connect timeout on the other device. */
+        private const val MOVED_AWAY_WAIT_MS = 35_000L
         /** A linked device answers a request well within this time. */
         private const val HANDOVER_OFF_ANSWER_MS = 10_000L
         private const val COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS = 60_000L
@@ -7680,7 +7682,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val leftLevel = batteryList.find { it.component == BatteryComponent.LEFT }?.level
         val rightLevel = batteryList.find { it.component == BatteryComponent.RIGHT }?.level
         if (wasAudioHolder && leftLevel != null && rightLevel != null) {
-            showPopupFor(PopupEvent.MOVED_AWAY, IslandType.MOVED_TO_REMOTE)
+            showMovedAwayOnceGone(yieldToken)
         }
         // Pause local playback immediately — don't wait for the A2DP proxy callback.
         // On limited-mode peers we'd never get the privileged disconnect path anyway,
@@ -7730,6 +7732,24 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (takeoverAttemptFence.isCurrent(yieldToken) && offlineAudioDriver.isReleaseCurrent(audioReleaseToken)) {
             CrossDevice.notifyDisconnected()
             AudioLeasePrefs.releaseLease(sharedPreferences, "disconnect_for_cd")
+        }
+    }
+
+    /**
+     * Without BLUETOOTH_PRIVILEGED the audio stays here until the other device connects, which can fail (2 January
+     * 2027). So "moved" shows only once the AirPods have left.
+     */
+    private fun showMovedAwayOnceGone(yieldToken: Long) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val deadline = SystemClock.elapsedRealtime() + MOVED_AWAY_WAIT_MS
+            while (isA2dpConnected()) {
+                if (!takeoverAttemptFence.isCurrent(yieldToken) || SystemClock.elapsedRealtime() >= deadline) {
+                    Log.d(TAG, "disconnectForCD: the AirPods are still here; no moved pop-up")
+                    return@launch
+                }
+                delay(250L)
+            }
+            if (takeoverAttemptFence.isCurrent(yieldToken)) showPopupFor(PopupEvent.MOVED_AWAY, IslandType.MOVED_TO_REMOTE)
         }
     }
 
