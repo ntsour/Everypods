@@ -255,6 +255,14 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
   connect in `MODE_IN_COMMUNICATION`, the island says for up to 15 s to pick them in the call app (a notification
   when the phone is locked or pop-ups are off). The check ends once the sound has stayed there for 2 s. It also
   runs when the ear state is unknown, but not when the AirPods are known to be out of the ears.
+- **Phone call left on the earpiece** (`CallLinkRepair`, Android 17): Android picks a call's output from a list it
+  refreshes when an audio device comes or goes. On 28 Dec 2026 the AirPods joined a ringing Pixel 6 s before the
+  answer, but the list still held only the earpiece and speaker, and the call link never opened. Picking the AirPods
+  in the dialer can't help then either: Android only marks them active, which they already are. An app may not set a
+  phone call's output, but it may drop the AirPods' music link, which makes Android read the list again. If the
+  sound is still on the earpiece 2.5 s into the answered call, EveryPods does that once, and puts the music link back
+  2 s after the call is on the AirPods (or after 6 s, or when the call ends). A chosen speaker is left alone. The
+  drop's own Bluetooth events are ignored, so the control link and the peers don't see the AirPods leave.
 - **Failure (10 s):** "Couldn't connect to {name}" with **Retry** (`takeOver("call")` again)
   and **Use phone** (close the popup; the call stays on the phone). With no choice in 12 s,
   the popup just closes.
@@ -270,6 +278,6 @@ publishes the same `HoldStatus` with `kind = CALL`, and the overlay shows handov
 - **Ringtone stays on the phone:** when the AirPods connect while a call is already
   ringing, Telecom notes them as the active Bluetooth device but doesn't move the ringing
   call there (`routeTo: skip requesting route for non-user request`). The ringtone keeps
-  playing on the phone, and an app can't change that. Answering from the AirPods should
-  bring the call audio onto them (not yet verified). `CONNECTED` means the AirPods are the
+  playing on the phone, and an app can't change that. Answering normally brings the call audio
+  onto them (22 Dec 2026); when it doesn't, see `CallLinkRepair` above. `CONNECTED` means the AirPods are the
   call device, not that the ringtone is in them.
