@@ -1630,6 +1630,16 @@ object CrossDevice {
             shareAirPodsKeys(address)
         }
 
+        override fun onSessionRenewed(address: String) {
+            Log.d(TAG, "[$address] said HELLO again; repeating what it must know")
+            PeerGattServer.send(address,
+                if (ServiceManager.getService()?.holdsAirPods() == true) CrossDevicePackets.AIRPODS_CONNECTED.packet
+                else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
+            announceHeartRateHold(address)
+            callRelay.linkDown(address)
+            refreshCallRelay()
+        }
+
         override fun onLegacyPacket(address: String, packet: ByteArray) = processPacket(packet, address)
 
         override fun onRecord(address: String, type: Int, payload: ByteArray) = PeerLeChannel.onRecord(address, type, payload)

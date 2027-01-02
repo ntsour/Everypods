@@ -1209,7 +1209,21 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             CrossDevice.refreshHeartRateHold()
             delay(io.automated.ventures.everypods.utils.peer.HeartRateHold.RELEASE_MS + 500L)
             CrossDevice.refreshHeartRateHold()
+            Handler(Looper.getMainLooper()).post { resumeHeartRateIfStillHere() }
         }
+    }
+
+    /**
+     * The AirPods were released, but they are here again: the other device failed, or this Android took them back
+     * (2 January 2027). Only EveryPods' own link is gone, so open it and go on; if that fails, the warning shows.
+     */
+    private fun resumeHeartRateIfStillHere() {
+        if (!isA2dpConnected() || hrLinkReady() || hrTakeBack?.isActive == true) return
+        val (method, source) = wantedHeartRate() ?: return
+        Log.i("EveryPodsHRM", "The AirPods are still here after a release; going on with the heart rate")
+        mutableHeartRateLoss.value = HeartRateLoss(HeartRateLossCause.NO_DATA, method, source, held = true,
+            peerName = null, ended = false)
+        takeBackForHeartRate()
     }
 
     private fun heartRateAlert(title: String, text: String): NotificationCompat.Builder {
@@ -1500,6 +1514,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val HR_BLOCKED_RETRY_MS = 60_000L
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
         private const val TAKE_FAILED_NOTIFICATION_ID = 7432
+        private const val LEFT_AFTER_HOLD_CHECK_MS = 5_000L
         /** Longer than Android's 30 s connect timeout on the other device. */
         private const val MOVED_AWAY_WAIT_MS = 35_000L
         /** A linked device answers a request well within this time. */
@@ -6557,13 +6572,36 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     /** A reconnect by hand that started at [askedAt] gave up, and nothing has said why yet. */
     private fun tellReconnectFailed(askedAt: Long) {
         if (!takeByHandAtMs.compareAndSet(askedAt, 0L)) return
+        tellNotConnected(::reconnectFromSavedMac)
+    }
+
+    /**
+     * The AirPods connected for playback and left again within seconds. They may still settle here; if not, say so.
+     * No retry by itself: the other device's Android takes them back each time it is still at it.
+     */
+    fun onAirPodsLeftAfterHold() {
+        if (expectingPeerTakeover) return  // another device asked for them
+        CoroutineScope(Dispatchers.IO).launch {
+            delay(LEFT_AFTER_HOLD_CHECK_MS)
+            if (PlaybackHold.isActive || expectingPeerTakeover || areBothPodsInCase()) return@launch
+            if (isA2dpConnected()) {
+                Handler(Looper.getMainLooper()).post {
+                    if (!(getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive)
+                        MediaController.sendPlay(force = true, routeToRelay = false)
+                }
+            } else tellNotConnected { takeOver("music", manualTakeOverAfterReversed = true) }
+        }
+    }
+
+    private fun tellNotConnected(again: () -> Unit) {
         val holder = CrossDevice.holders.firstOrNull(CrossDevice::isConnectedTo)?.let(::peerDisplayName)
         tellTakeFailed(IslandType.RECONNECT_FAILED, holder,
             getString(R.string.hold_failed, sharedPreferences.getString("name", "AirPods Pro")),
-            if (holder != null) getString(R.string.reconnect_failed_held, holder) else getString(R.string.reconnect_failed_text))
+            if (holder != null) getString(R.string.reconnect_failed_held, holder) else getString(R.string.reconnect_failed_text), again)
     }
 
-    private fun tellTakeFailed(type: IslandType, peerName: String?, title: String, text: String) {
+    private fun tellTakeFailed(type: IslandType, peerName: String?, title: String, text: String,
+                               again: (() -> Unit)? = null) {
         Log.i(TAG, "manual take failed: $type")
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(COMPUTER_CALL_CHANNEL_ID,
@@ -6577,14 +6615,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             .setAutoCancel(true)
             .setTimeoutAfter(COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS)
         Handler(Looper.getMainLooper()).post {
-            val shown = runCatching { showTakeFailedIsland(type, peerName, text) }
+            val shown = runCatching { showTakeFailedIsland(type, peerName, text, again) }
                 .onFailure { Log.w(TAG, "take-failed island failed: ${it.message}") }.getOrDefault(false)
             runCatching { nm.notify(TAKE_FAILED_NOTIFICATION_ID, builder.setSilent(shown).build()) }
                 .onFailure { Log.w(TAG, "take-failed notification failed: ${it.message}") }
         }
     }
 
-    private fun showTakeFailedIsland(type: IslandType, peerName: String?, text: String): Boolean {
+    private fun showTakeFailedIsland(type: IslandType, peerName: String?, text: String, again: (() -> Unit)?): Boolean {
         val surface = PopupPolicy.computerCallSurface(
             islandOn = sharedPreferences.getBoolean("show_island_popup", true),
             sheetOn = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
@@ -6596,6 +6634,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         infoSheet?.close()
         val island = IslandWindow(applicationContext)
         island.detailText = text
+        island.onTake = again
         islandWindow = island
         infoIsland = island
         island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this, type, otherDeviceName = peerName)

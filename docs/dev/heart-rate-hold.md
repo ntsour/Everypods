@@ -27,6 +27,9 @@ ACTIVE and IDLE go to each peer on a change, and again on a new link (`HeartRate
   once a minute per device, or 5 minutes after Ignore (`HeartRateHold`).
 - **Release** sends IDLE to that device and lets it through for 20 s. The device asks again if it still wants the
   AirPods, so nothing is lost when its sound already ended.
+- After a release the AirPods can stay or come back: the phone's own Android redials them when they joined it less
+  than about 30-40 s before. 20 s after the release the phone checks, reopens its link and reads on, or warns.
+- A computer that says HELLO again on a live link has forgotten the state, so it is repeated (`onSessionRenewed`).
 - `REQUEST_TAKE` is granted, unless the phone is in a call.
 
 ## The device that wants them

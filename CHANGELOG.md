@@ -15,6 +15,8 @@ version a few days later.
   rate is lost**, on by default.
 - Fixed: after a connection attempt that Android ended while the phone was busy,
   EveryPods could stop connecting the AirPods altogether, even after a restart.
+- Fixed: when the other device took the AirPods back right after a move, the video
+  went on without them. Now it stays paused and a pop-up offers **Retry**.
 - The "moved to another device" pop-up shows only once the AirPods have left.
 - **Reconnect to last device** says why it can't get the AirPods, for example that
   **Handover to other devices** is off on the device that has them. Update

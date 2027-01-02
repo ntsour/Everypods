@@ -131,6 +131,12 @@ is active, and during a hold it isn't.
 The hold reads no refusal from peers (`COURTESY_DENY` is ignored, `HANDOVER_OFF` only feeds the pop-up after a
 take by hand), so failure is timeout-only.
 
+### The AirPods leave just after they connected
+
+The device that had them can take them back within a second. If the audio drops within 5 s of the hold's success, the
+media is not resumed. After 5 s more it resumes if the AirPods are back; otherwise a pop-up says that they didn't
+connect, with **Retry**.
+
 ### Cancel
 
 - **User presses play in the app during the hold:** the app requests focus and we get

@@ -130,7 +130,7 @@ class IslandWindow(private val context: Context) {
     /** True while this island is showing the connecting/failed hold look. */
     val isHolding: Boolean get() = holdMode
 
-    /** The tap on "Take AirPods" ([IslandType.COMPUTER_IN_CALL]). */
+    /** The tap on "Take AirPods" ([IslandType.COMPUTER_IN_CALL]), or on "Retry" ([IslandType.RECONNECT_FAILED]). */
     var onTake: (() -> Unit)? = null
 
     /** The answers to [IslandType.HEART_RATE_REQUEST]. */
@@ -467,6 +467,14 @@ class IslandWindow(private val context: Context) {
                     textSize = 17f
                 }
                 islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
+                onTake?.let { again ->
+                    islandView.findViewById<View>(R.id.island_hold_buttons).visibility = View.VISIBLE
+                    islandView.findViewById<View>(R.id.island_hold_play_on_phone).visibility = View.GONE
+                    islandView.findViewById<TextView>(R.id.island_hold_retry).apply {
+                        text = context.getString(R.string.hold_retry)
+                        setOnClickListener { forceClose(); again() }
+                    }
+                }
             }
             IslandType.HEART_RATE_REQUEST -> {
                 autoCloseMs = READ_AND_TAP_MS
