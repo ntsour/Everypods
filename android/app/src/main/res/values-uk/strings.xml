@@ -1046,4 +1046,8 @@
     <string name="hr_lost_text_sharing">Ваш пульс більше не надходить до застосунку або пристрою, який його отримував.</string>
     <string name="hr_lost_text_restart">EveryPods перезапущено, тому ваш пульс більше не передається.</string>
     <string name="hr_lost_start_again">Почати знову</string>
+    <string name="peer_handover_off_title">Передачу вимкнено на %1$s</string>
+    <string name="peer_handover_off_text">AirPods залишаються там. Увімкніть «Передача на інші пристрої» в EveryPods на тому пристрої та спробуйте ще раз.</string>
+    <string name="reconnect_failed_held">AirPods досі на %1$s. Спробуйте ще раз або спершу від\'єднайте їх там.</string>
+    <string name="reconnect_failed_text">Надягніть AirPods або відкрийте футляр біля телефона та спробуйте ще раз.</string>
 </resources>

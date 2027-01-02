@@ -28,6 +28,13 @@ object LegacyHandoverRequest {
         is GrantDecision.Deny -> Action.ReplyStillHeld(decision.reason)
     }
 
+    /**
+     * A request that the local switch blocks is answered with HANDOVER_OFF, so that the other device can say why
+     * nothing happens. Only the holder answers, and only a device it has a handover connection with.
+     */
+    fun answersHandoverOff(switchedOn: Boolean, handoverReady: Boolean, holdsAirPods: Boolean): Boolean =
+        !switchedOn && handoverReady && holdsAirPods
+
     /** Intent, then policy decision, then action; [decide] is the holder's policy call. */
     fun resolve(kind: Kind, decide: (HandoverIntent) -> GrantDecision): Action =
         actionFor(decide(intentFor(kind)))

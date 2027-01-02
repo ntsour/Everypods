@@ -1046,4 +1046,8 @@ Yêu cầu giao thức: %4$d</string>
     <string name="hr_lost_text_sharing">Nhịp tim của bạn không còn đến được ứng dụng hoặc thiết bị đang nhận.</string>
     <string name="hr_lost_text_restart">EveryPods đã khởi động lại nên nhịp tim của bạn không còn được chia sẻ.</string>
     <string name="hr_lost_start_again">Bắt đầu lại</string>
+    <string name="peer_handover_off_title">Chuyển giao đang tắt trên %1$s</string>
+    <string name="peer_handover_off_text">Thiết bị đó giữ AirPods. Hãy bật \"Chuyển giao cho các thiết bị khác\" trong EveryPods trên thiết bị đó rồi thử lại.</string>
+    <string name="reconnect_failed_held">%1$s vẫn đang giữ AirPods. Hãy thử lại hoặc ngắt kết nối chúng ở đó trước.</string>
+    <string name="reconnect_failed_text">Hãy đeo AirPods hoặc mở hộp gần điện thoại rồi thử lại.</string>
 </resources>

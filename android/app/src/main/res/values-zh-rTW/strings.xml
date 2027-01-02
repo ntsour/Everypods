@@ -1046,4 +1046,8 @@
     <string name="hr_lost_text_sharing">你的心率不再傳到接收它的應用程式或裝置。</string>
     <string name="hr_lost_text_restart">EveryPods 已重新啟動，因此不再共享你的心率。</string>
     <string name="hr_lost_start_again">重新開始</string>
+    <string name="peer_handover_off_title">%1$s 上的切換功能已關閉</string>
+    <string name="peer_handover_off_text">AirPods 會留在那裡。請在該裝置的 EveryPods 中開啟「切換到其他設備」，然後重試。</string>
+    <string name="reconnect_failed_held">AirPods 仍在 %1$s 上。請重試，或先在那裡中斷連線。</string>
+    <string name="reconnect_failed_text">請戴上 AirPods 或在手機附近打開充電盒，然後重試。</string>
 </resources>

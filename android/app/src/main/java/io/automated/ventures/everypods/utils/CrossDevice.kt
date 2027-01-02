@@ -111,6 +111,8 @@ enum class CrossDevicePackets(val packet: ByteArray) {
     HEART_RATE_HOLD_IDLE(byteArrayOf(0x00, 0x03, 0x00, 0x05)),
     // The user takes the AirPods by hand. Sent only to a peer that announced HEART_RATE_HOLD_ACTIVE.
     REQUEST_TAKE(byteArrayOf(0x00, 0x02, 0x00, 0x06)),
+    // The holder's answer to a request while its "Handover to other devices" is off. Older versions ignore it.
+    HANDOVER_OFF(byteArrayOf(0x00, 0x06, 0x00, 0x02)),
 }
 
 object CrossDevice {
@@ -1938,10 +1940,14 @@ object CrossDevice {
         }
         if (raw.contentEquals(CrossDevicePackets.REQUEST_HANDOVER.packet) || raw.contentEquals(CrossDevicePackets.REQUEST_DISCONNECT.packet) ||
             raw.contentEquals(CrossDevicePackets.REQUEST_TAKE.packet)) {
-            val allowsHandover = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("cross_device_enabled", true) &&
-                io.automated.ventures.everypods.relay.DeviceConnectionStore(context).handoverReady(sourceMac)
-            if (!allowsHandover) {
-                Log.i(TAG, "[$sourceMac] Ignoring handover request: no enabled BT handover connection")
+            val switchedOn = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("cross_device_enabled", true)
+            val ready = io.automated.ventures.everypods.relay.DeviceConnectionStore(context).handoverReady(sourceMac)
+            if (!switchedOn || !ready) {
+                Log.i(TAG, "[$sourceMac] Ignoring handover request: switchedOn=$switchedOn ready=$ready")
+                val holding = ServiceManager.getService()?.holdsAirPods() == true
+                if (LegacyHandoverRequest.answersHandoverOff(switchedOn, ready, holding)) {
+                    sendTo(sourceMac, CrossDevicePackets.HANDOVER_OFF.packet)
+                }
                 return
             }
         }
@@ -1953,6 +1959,10 @@ object CrossDevice {
                 handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.DISCONNECT, sourceMac)
             raw.contentEquals(CrossDevicePackets.REQUEST_TAKE.packet) ->
                 handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.TAKE, sourceMac)
+            raw.contentEquals(CrossDevicePackets.HANDOVER_OFF.packet) -> {
+                Log.i(TAG, "[$sourceMac] keeps the AirPods: its handover is off")
+                ServiceManager.getService()?.onPeerHandoverOff(sourceMac)
+            }
             raw.contentEquals(CrossDevicePackets.HEART_RATE_HOLD_ACTIVE.packet) -> {
                 if (heartRateHolders.add(sourceMac.uppercase())) Log.d(TAG, "[$sourceMac] shares the heart rate and keeps the AirPods")
             }

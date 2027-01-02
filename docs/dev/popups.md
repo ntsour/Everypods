@@ -13,6 +13,8 @@ Each pop-up has one job. `utils/PopupPolicy.kt` decides; everything else reports
 | Any of these during a call | - | - | - |
 | Playback started here, AirPods in a computer's call | Island | Island | Island |
 | Playback started here, a peer shares the heart rate | Island | Island | Island |
+| Taken by hand, but the holder's handover is off | Island | Island | Island |
+| **Reconnect to last device** gave up | Island | Island | Island |
 | A peer wants the AirPods while the heart rate is shared here | Island | Island | Island |
 
 - "Case opened" means with the AirPods inside. Putting the first bud back also reads as a lid opening, so

@@ -307,6 +307,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private data class HeartRateBlockedTakeover(val reason: String, val voip: Boolean, val atMs: Long)
     @Volatile private var heartRateBlockedTakeover: HeartRateBlockedTakeover? = null
 
+    /** When the user last asked for the AirPods by hand, until the reason for a failure was told. */
+    private val takeByHandAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+
     /** Publishes one typed view over the independently owned sensor and transport state. */
     private fun publishHeartRateSharingState(state: HeartRateSharingState) {
         val transportRecovering = when (hrSharingIntent.method) {
@@ -1496,6 +1499,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         /** A start stopped by a peer's heart rate sharing is tried again if that ends within this time. */
         private const val HR_BLOCKED_RETRY_MS = 60_000L
         private const val COMPUTER_CALL_NOTIFICATION_ID = 7431
+        private const val TAKE_FAILED_NOTIFICATION_ID = 7432
+        /** A linked device answers a request well within this time. */
+        private const val HANDOVER_OFF_ANSWER_MS = 10_000L
         private const val COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS = 60_000L
         /** Desktop apps end a call's report after up to 10 s of quiet. */
         private const val CALL_RETRY_WINDOW_MS = 20_000L
@@ -6532,6 +6538,69 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
     }
 
+    /**
+     * [peer] has the AirPods and its handover is switched off. Told only when the user asked for them by hand: a
+     * switch that was turned off on purpose is no news each time something plays here. The attempt goes on, because
+     * the AirPods sometimes come over without the other device's help.
+     */
+    fun onPeerHandoverOff(peer: String) {
+        val askedAt = takeByHandAtMs.get()
+        if (askedAt == 0L || SystemClock.elapsedRealtime() - askedAt > HANDOVER_OFF_ANSWER_MS) return
+        if (!takeByHandAtMs.compareAndSet(askedAt, 0L)) return
+        val name = peerDisplayName(peer)
+        tellTakeFailed(IslandType.PEER_HANDOVER_OFF, name, getString(R.string.peer_handover_off_title, name),
+            getString(R.string.peer_handover_off_text))
+    }
+
+    /** A reconnect by hand that started at [askedAt] gave up, and nothing has said why yet. */
+    private fun tellReconnectFailed(askedAt: Long) {
+        if (!takeByHandAtMs.compareAndSet(askedAt, 0L)) return
+        val holder = CrossDevice.holders.firstOrNull(CrossDevice::isConnectedTo)?.let(::peerDisplayName)
+        tellTakeFailed(IslandType.RECONNECT_FAILED, holder,
+            getString(R.string.hold_failed, sharedPreferences.getString("name", "AirPods Pro")),
+            if (holder != null) getString(R.string.reconnect_failed_held, holder) else getString(R.string.reconnect_failed_text))
+    }
+
+    private fun tellTakeFailed(type: IslandType, peerName: String?, title: String, text: String) {
+        Log.i(TAG, "manual take failed: $type")
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(COMPUTER_CALL_CHANNEL_ID,
+            getString(R.string.computer_in_call_channel_name), NotificationManager.IMPORTANCE_DEFAULT))
+        val builder = NotificationCompat.Builder(this, COMPUTER_CALL_CHANNEL_ID)
+            .setSmallIcon(R.drawable.airpods)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setTimeoutAfter(COMPUTER_CALL_NOTIFICATION_TIMEOUT_MS)
+        Handler(Looper.getMainLooper()).post {
+            val shown = runCatching { showTakeFailedIsland(type, peerName, text) }
+                .onFailure { Log.w(TAG, "take-failed island failed: ${it.message}") }.getOrDefault(false)
+            runCatching { nm.notify(TAKE_FAILED_NOTIFICATION_ID, builder.setSilent(shown).build()) }
+                .onFailure { Log.w(TAG, "take-failed notification failed: ${it.message}") }
+        }
+    }
+
+    private fun showTakeFailedIsland(type: IslandType, peerName: String?, text: String): Boolean {
+        val surface = PopupPolicy.computerCallSurface(
+            islandOn = sharedPreferences.getBoolean("show_island_popup", true),
+            sheetOn = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
+            inCall = isInAnyCall(),
+            locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked,
+            sinceShownMs = null,
+        )
+        if (surface != PopupSurface.ISLAND || islandOpen || !Settings.canDrawOverlays(this)) return false
+        infoSheet?.close()
+        val island = IslandWindow(applicationContext)
+        island.detailText = text
+        islandWindow = island
+        infoIsland = island
+        island.show(sharedPreferences.getString("name", "AirPods Pro").toString(), 0, this, type, otherDeviceName = peerName)
+        popupShownAtMs = SystemClock.elapsedRealtime()
+        return true
+    }
+
     /** Says that the AirPods stay with [peers] and offers to take them. */
     @SuppressLint("MissingPermission")
     private fun tellAirPodsStay(peers: Set<String>, takingOverFor: String, heartRate: Boolean) {
@@ -6636,6 +6705,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     ) {
         // A user/call/media takeover supersedes any queued passive lid reservation.
         CrossDevice.cancelPassiveAcquisition()
+        if (manualTakeOverAfterReversed) takeByHandAtMs.set(SystemClock.elapsedRealtime())
         if (!manualTakeOverAfterReversed && takingOverFor in setOf("music", "call")) {
             val connections = io.automated.ventures.everypods.relay.DeviceConnectionStore(this)
             connections.migrate(CrossDevice.configuredPeers)
@@ -8280,6 +8350,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             // Manual override: stamp intent so X1 does not treat the ensuing A2DP
             // connect as autonomous, and so lease claim on CONNECTED is allowed.
             lastTakeoverIntentMs = System.currentTimeMillis()
+            val askedAt = SystemClock.elapsedRealtime()
+            takeByHandAtMs.set(askedAt)
             val manualToken = takeoverAttemptFence.next()
             offlineAudioDriver.invalidateRelease()
             LidAutoconnectDiagnostics.logEvent("takeover_intent", mapOf("reason" to "manual_reconnect", "generation" to manualToken))
@@ -8309,9 +8381,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // ignoring that setup; without audio the control link is useless anyway.
                 val audioDeadline = SystemClock.elapsedRealtime() + MANUAL_CONTROL_LINK_WAIT_MS
                 while (!isA2dpConnectedTo(target.address)) {
-                    if (!takeoverAttemptFence.isCurrent(manualToken) ||
-                        SystemClock.elapsedRealtime() >= audioDeadline) {
+                    val current = takeoverAttemptFence.isCurrent(manualToken)
+                    if (!current || SystemClock.elapsedRealtime() >= audioDeadline) {
                         Log.d(TAG, "manual reconnect: audio not connected; control link not opened")
+                        if (current) tellReconnectFailed(askedAt)
                         return@launch
                     }
                     delay(250L)

@@ -1046,4 +1046,8 @@ Requêtes du protocole : %4$d</string>
     <string name="hr_lost_text_sharing">Votre rythme cardiaque n\'arrive plus à l\'app ou à l\'appareil qui le recevait.</string>
     <string name="hr_lost_text_restart">EveryPods a redémarré, donc votre rythme cardiaque n\'est plus partagé.</string>
     <string name="hr_lost_start_again">Redémarrer</string>
+    <string name="peer_handover_off_title">Le transfert est désactivé sur %1$s</string>
+    <string name="peer_handover_off_text">Il garde les AirPods. Activez « Transfert vers d\'autres appareils » dans EveryPods sur cet appareil, puis réessayez.</string>
+    <string name="reconnect_failed_held">%1$s a toujours les AirPods. Réessayez ou déconnectez-les d\'abord là-bas.</string>
+    <string name="reconnect_failed_text">Mettez les AirPods ou ouvrez leur boîtier près du téléphone, puis réessayez.</string>
 </resources>

@@ -1011,4 +1011,8 @@
     <string name="hr_lost_text_sharing">Οι παλμοί σας δεν φτάνουν πια στην εφαρμογή ή τη συσκευή που τους λάμβανε.</string>
     <string name="hr_lost_text_restart">Έγινε επανεκκίνηση του EveryPods, οπότε οι παλμοί σας δεν κοινοποιούνται πια.</string>
     <string name="hr_lost_start_again">Έναρξη ξανά</string>
+    <string name="peer_handover_off_title">Η εναλλαγή είναι ανενεργή στο %1$s</string>
+    <string name="peer_handover_off_text">Κρατά τα AirPods. Ενεργοποιήστε την επιλογή «Εναλλαγή σε άλλες συσκευές» στο EveryPods εκείνης της συσκευής και δοκιμάστε ξανά.</string>
+    <string name="reconnect_failed_held">Το %1$s έχει ακόμα τα AirPods. Δοκιμάστε ξανά ή αποσυνδέστε τα πρώτα εκεί.</string>
+    <string name="reconnect_failed_text">Φορέστε τα AirPods ή ανοίξτε τη θήκη τους κοντά στο τηλέφωνο και δοκιμάστε ξανά.</string>
 </resources>

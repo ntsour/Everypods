@@ -88,6 +88,10 @@ enum class IslandType {
     PEER_SHARES_HEART_RATE,
     /** Another device wants the AirPods while the heart rate is shared from here: Release / Ignore. */
     HEART_RATE_REQUEST,
+    /** The user wanted the AirPods here, but the device that has them has its handover switched off. */
+    PEER_HANDOVER_OFF,
+    /** The user wanted the AirPods here, but they didn't connect. */
+    RECONNECT_FAILED,
 }
 
 class IslandWindow(private val context: Context) {
@@ -132,6 +136,9 @@ class IslandWindow(private val context: Context) {
     /** The answers to [IslandType.HEART_RATE_REQUEST]. */
     var onRelease: (() -> Unit)? = null
     var onIgnore: (() -> Unit)? = null
+
+    /** The second line of [IslandType.RECONNECT_FAILED]. */
+    var detailText: String? = null
 
     private var autoCloseMs = AUTO_CLOSE_MS
 
@@ -448,6 +455,18 @@ class IslandWindow(private val context: Context) {
                         onTake?.invoke()
                     }
                 }
+            }
+            IslandType.PEER_HANDOVER_OFF, IslandType.RECONNECT_FAILED -> {
+                val off = type == IslandType.PEER_HANDOVER_OFF
+                autoCloseMs = READ_AND_TAP_MS
+                islandView.findViewById<TextView>(R.id.island_connected_text).text =
+                    if (off) context.getString(R.string.peer_handover_off_title, otherDeviceName)
+                    else context.getString(R.string.hold_failed, name)
+                islandView.findViewById<TextView>(R.id.island_device_name).apply {
+                    text = if (off) context.getString(R.string.peer_handover_off_text) else detailText
+                    textSize = 17f
+                }
+                islandView.findViewById<View>(R.id.island_battery_container).visibility = View.GONE
             }
             IslandType.HEART_RATE_REQUEST -> {
                 autoCloseMs = READ_AND_TAP_MS

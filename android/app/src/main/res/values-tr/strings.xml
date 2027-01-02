@@ -1046,4 +1046,8 @@ Protokol istekleri: %4$d</string>
     <string name="hr_lost_text_sharing">Nabzınız artık onu alan uygulamaya veya cihaza ulaşmıyor.</string>
     <string name="hr_lost_text_restart">EveryPods yeniden başlatıldı, bu yüzden nabzınız artık paylaşılmıyor.</string>
     <string name="hr_lost_start_again">Yeniden başlat</string>
+    <string name="peer_handover_off_title">%1$s cihazında geçiş kapalı</string>
+    <string name="peer_handover_off_text">AirPods orada kalıyor. O cihazda EveryPods\'ta \"Diğer cihazlara geçiş\" seçeneğini açıp tekrar deneyin.</string>
+    <string name="reconnect_failed_held">AirPods hâlâ %1$s cihazında. Tekrar deneyin ya da önce oradan bağlantısını kesin.</string>
+    <string name="reconnect_failed_text">AirPods\'u takın ya da kutusunu telefonun yakınında açıp tekrar deneyin.</string>
 </resources>

@@ -164,6 +164,11 @@ holder applies Android's existing rules, plus one guard, in this order:
    deny `BUSY` (ping-pong guard, added 2026-11-21).
 7. Otherwise grant: whoever asks wins.
 
+With **Handover with other devices** off on the holder, every request is dropped. Since 2 January 2027 the holder
+answers `HANDOVER_OFF` (`00 06 00 02`), and a device whose user asked by hand says so. Its attempt goes on, and if it
+gives up without that answer it says that too. Older versions ignore the packet. Mac and Windows have no such switch
+and don't show the answer.
+
 There is no "let the AirPods move when" setting. The idle / playing media /
 on a call switches that exist in the Android code are not shown in the app and
 are not used.

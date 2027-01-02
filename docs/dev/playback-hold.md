@@ -128,8 +128,8 @@ is active, and during a hold it isn't.
   paused (as on FAILED → stay paused) and `MediaController.iPausedTheMedia` set, so the wear
   detection resumes it when a bud goes in. Nothing plays on the speaker or into unworn pods.
 
-There is no refusal signal from peers today (`COURTESY_DENY` is ignored), so failure is
-timeout-only.
+The hold reads no refusal from peers (`COURTESY_DENY` is ignored, `HANDOVER_OFF` only feeds the pop-up after a
+take by hand), so failure is timeout-only.
 
 ### Cancel
 

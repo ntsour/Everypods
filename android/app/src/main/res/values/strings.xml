@@ -1063,4 +1063,8 @@ Protocol requests: %4$d</string>
     <string name="hr_lost_text_sharing">Your heart rate no longer reaches the app or device that was receiving it.</string>
     <string name="hr_lost_text_restart">EveryPods was restarted, so your heart rate is no longer shared.</string>
     <string name="hr_lost_start_again">Start again</string>
+    <string name="peer_handover_off_title">Handover is off on %1$s</string>
+    <string name="peer_handover_off_text">It keeps the AirPods. Turn on Handover to other devices in EveryPods on that device, then try again.</string>
+    <string name="reconnect_failed_held">%1$s still has the AirPods. Try again, or disconnect them there first.</string>
+    <string name="reconnect_failed_text">Put the AirPods in your ears or open their case near the phone, then try again.</string>
 </resources>

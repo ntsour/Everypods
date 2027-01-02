@@ -1045,4 +1045,8 @@ Protokollanfragen: %4$d</string>
     <string name="hr_lost_text_sharing">Deine Herzfrequenz erreicht die App oder das Gerät nicht mehr, das sie empfangen hat.</string>
     <string name="hr_lost_text_restart">EveryPods wurde neu gestartet, daher wird deine Herzfrequenz nicht mehr geteilt.</string>
     <string name="hr_lost_start_again">Erneut starten</string>
+    <string name="peer_handover_off_title">Übergabe ist auf %1$s aus</string>
+    <string name="peer_handover_off_text">Das Gerät behält die AirPods. Schalte dort in EveryPods „Übergabe an andere Geräte“ ein und versuche es erneut.</string>
+    <string name="reconnect_failed_held">%1$s hat die AirPods noch. Versuche es erneut oder trenne sie zuerst dort.</string>
+    <string name="reconnect_failed_text">Setze die AirPods ein oder öffne das Case nahe am Telefon und versuche es erneut.</string>
 </resources>

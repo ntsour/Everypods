@@ -13,6 +13,9 @@ version a few days later.
   it: another device has the AirPods, they're out of your ears or in the case, or
   the receiver is gone. It says why and offers to go on. Option: **Warn when heart
   rate is lost**, on by default.
+- **Reconnect to last device** says why it can't get the AirPods, for example that
+  **Handover to other devices** is off on the device that has them. Update
+  EveryPods on both devices for this.
 - Removed Find my Case. A closed case stops the signal it relied on, so it
   couldn't find AirPods that were put away.
 - **Grant required permissions** no longer asks for location. Only Gym automation
