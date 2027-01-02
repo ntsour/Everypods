@@ -37,6 +37,8 @@ class AudioConnectionDriver(
 
     private var pendingLoaded = false
     private var pendingCommand: AudioCommandFenceStore.Pending? = null
+    /** When Android must have ended [pendingCommand]. Null = restored from disk, its timer still runs. */
+    private var pendingExpiresAtMs: Long? = null
     private var releaseGeneration = 0L
     private var profileQueryGeneration = 0L
 
@@ -47,7 +49,11 @@ class AudioConnectionDriver(
             AudioCommandFenceStore.Pending("", "", false)
         }
         pendingCommand?.takeIf { it.headset.isNotBlank() && it.token.isNotBlank() }
-            ?.let { coordinator.restoreUnresolved(it.headset, it.observedConnecting) }
+            ?.let {
+                coordinator.restoreUnresolved(it.headset, it.observedConnecting)
+                // Its age is unknown, so it gets the full time from here.
+                port.scheduleCommandTimeout(commandTimeoutMs) { onRestoredCommandTimeout(it.token) }
+            }
     }
 
     /** An unresolved local OS command is not an idle ownership report. */
@@ -58,13 +64,26 @@ class AudioConnectionDriver(
 
     @Synchronized fun reconcilePending() {
         ensurePendingLoaded()
-        val snapshot = coordinator.snapshot
-        if (snapshot.unresolved) snapshot.intent?.let { dispatch(listOf(AudioConnectionCoordinator.Effect.QueryProfile(it.headset))) }
+        queryUnresolved()
     }
 
     private fun resolvePending(token: String?) {
         if (token == null || pendingCommand?.token != token) return
-        if (runCatching { port.resolvePendingCommand(token) }.getOrDefault(false)) pendingCommand = null
+        if (runCatching { port.resolvePendingCommand(token) }.getOrDefault(false)) {
+            pendingCommand = null
+            pendingExpiresAtMs = null
+        }
+    }
+
+    @Synchronized private fun onRestoredCommandTimeout(token: String) {
+        if (pendingCommand?.token != token) return
+        pendingExpiresAtMs = Long.MIN_VALUE
+        queryUnresolved()
+    }
+
+    private fun queryUnresolved() {
+        val snapshot = coordinator.snapshot
+        if (snapshot.unresolved) snapshot.intent?.let { dispatch(listOf(AudioConnectionCoordinator.Effect.QueryProfile(it.headset))) }
     }
 
     @Synchronized fun submit(intent: AudioConnectionCoordinator.Intent) {
@@ -144,21 +163,21 @@ class AudioConnectionDriver(
         else dispatch(coordinator.assess(evidence))
     }
 
-    private fun scheduleCommandTimeout(intentId: Long, commandNumber: Int) {
-        val snapshot = coordinator.snapshot
-        val intent = snapshot.intent ?: return
-        if (intent.id != intentId || snapshot.commandIntentId != intentId ||
-            snapshot.commands != commandNumber || !snapshot.unresolved || snapshot.result != null) return
-        val expiresAt = port.evidence(intent.headset, intent).nowMs + commandTimeoutMs
+    /** Runs until the command is resolved, also when a newer intent replaced the one that sent it. */
+    private fun scheduleCommandTimeout(intentId: Long, headset: String, commandNumber: Int, token: String?) {
+        if (token == null || pendingCommand?.token != token) return
+        val expiresAt = port.evidence(headset, coordinator.snapshot.intent).nowMs + commandTimeoutMs
+        pendingExpiresAtMs = expiresAt
         fun check() {
             synchronized(this) {
+                if (pendingCommand?.token != token) return
                 val current = coordinator.snapshot
-                val currentIntent = current.intent ?: return
-                if (currentIntent.id != intentId || current.commandIntentId != intentId ||
-                    current.commands != commandNumber || !current.unresolved || current.result != null) return
-                val remaining = expiresAt - port.evidence(currentIntent.headset, currentIntent).nowMs
+                val remaining = expiresAt - port.evidence(headset, current.intent).nowMs
                 if (remaining > 0) port.scheduleCommandTimeout(remaining, ::check)
-                else dispatch(coordinator.timeout(intentId))
+                else if (current.intent?.id == intentId && current.commandIntentId == intentId &&
+                    current.commands == commandNumber && current.unresolved && current.result == null) {
+                    dispatch(coordinator.timeout(intentId))
+                } else queryUnresolved()
             }
         }
         port.scheduleCommandTimeout(commandTimeoutMs, ::check)
@@ -177,6 +196,8 @@ class AudioConnectionDriver(
                                 current.intent?.id == requested.intent?.id &&
                                 current.commandIntentId == requested.commandIntentId &&
                                 current.unresolved == requested.unresolved) {
+                                val expiresAt = pendingExpiresAtMs
+                                if (pendingCommand != null && expiresAt != null && evidence.nowMs >= expiresAt) coordinator.commandExpired()
                                 val effects = coordinator.reconciledProfile(effect.headset, evidence)
                                 val updated = coordinator.snapshot
                                 val pending = pendingCommand
@@ -234,7 +255,7 @@ class AudioConnectionDriver(
                                 dispatch(coordinator.commandRejected(effect.intentId, port.evidence(effect.headset, coordinator.snapshot.intent)))
                             }
                         }, dispatched = {
-                            synchronized(this) { scheduleCommandTimeout(effect.intentId, commandNumber) }
+                            synchronized(this) { scheduleCommandTimeout(effect.intentId, effect.headset, commandNumber, operationToken) }
                         })
                     }
                 }

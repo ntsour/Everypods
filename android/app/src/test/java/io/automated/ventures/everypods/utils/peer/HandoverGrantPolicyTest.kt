@@ -73,4 +73,14 @@ class HandoverGrantPolicyTest {
             assertEquals(grant, decide(HandoverIntent.MEDIA, holder(u, 10_000)))
         }
     }
+
+    @Test fun `shared heart rate lets only the user take the AirPods`() {
+        val sharing = holder(PeerAudioUse.IDLE).copy(heartRateProtected = true)
+        assertEquals(deny(GrantDenial.HEART_RATE), decide(HandoverIntent.MEDIA, sharing))
+        assertEquals(deny(GrantDenial.HEART_RATE), decide(HandoverIntent.CALL, sharing))
+        assertEquals(grant, decide(HandoverIntent.MANUAL, sharing))
+        assertEquals(deny(GrantDenial.HELD), decide(HandoverIntent.PASSIVE, sharing))
+        assertEquals(deny(GrantDenial.CALL_ACTIVE), decide(HandoverIntent.MANUAL, sharing.copy(audioUse = PeerAudioUse.CALL)))
+        assertEquals(grant, decide(HandoverIntent.MEDIA, sharing.copy(holds = false)))
+    }
 }

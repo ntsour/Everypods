@@ -34,4 +34,11 @@ class HrOwnerRecordTest {
         assertNull(HrOwnerRecord.liveOwner(r, active = true, bootId = "8"))
         assertNull(HrOwnerRecord.liveOwner(null, active = true, bootId = "7"))
     }
+
+    @Test fun sharingMethodSurvivesAndIsOptional() {
+        val shared = HrOwnerRecord(HeartRateSource.HEART_RATE_SCREEN, "7", 1L, sharing = "BLUETOOTH")
+        org.junit.Assert.assertEquals(shared, HrOwnerRecord.decode(HrOwnerRecord.encode(shared)))
+        val read = HrOwnerRecord(HeartRateSource.HEART_RATE_SCREEN, "7", 1L)
+        org.junit.Assert.assertNull(HrOwnerRecord.decode(HrOwnerRecord.encode(read))?.sharing)
+    }
 }

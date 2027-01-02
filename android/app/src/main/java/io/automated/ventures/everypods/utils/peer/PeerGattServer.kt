@@ -47,6 +47,8 @@ object PeerGattServer {
         fun isAllowedPeer(address: String): Boolean
         fun localHello(): PeerGattRecords.Hello
         fun onSessionReady(address: String, hello: PeerGattRecords.Hello)
+        /** The central said HELLO again on a ready session: it restarted its side and forgot what we told it. */
+        fun onSessionRenewed(address: String) {}
         fun onLegacyPacket(address: String, packet: ByteArray)
         fun onSessionEnded(address: String)
         /** Every [KEEPALIVE_MS] for each ready session (legacy status keep-alive). */
@@ -589,7 +591,7 @@ object PeerGattServer {
                     return
                 }
                 session.hello = hello
-                maybeReady(session)
+                if (session.ready) deliver { onSessionRenewed(session.address) } else maybeReady(session)
             }
             PeerGattRecords.LEGACY -> if (session.ready) {
                 val packet = record.payload

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.automated.ventures.everypods.billing.BillingManager
+import io.automated.ventures.everypods.bluetooth.hrm.HeartRateSharingPrefs
 import io.automated.ventures.everypods.services.ServiceManager
 import kotlin.math.roundToInt
 
@@ -26,6 +27,7 @@ data class AppSettingsUiState(
     val takeoverWhenVoipAnswered: Boolean = false,
     val takeoverWhenMediaStart: Boolean = false,
     val holdPlaybackUntilConnected: Boolean = false,
+    val protectHeartRateSharing: Boolean = true,
     val conversationalAwarenessVolume: Float = 43f,
     val isPremium: Boolean = true,
     val connectionSuccessful: Boolean = false,
@@ -48,6 +50,9 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
         }
         if (key == "hold_playback_until_connected") {
             _uiState.update { it.copy(holdPlaybackUntilConnected = sharedPref.getBoolean(key, false)) }
+        }
+        if (key == HeartRateSharingPrefs.PROTECT) {
+            _uiState.update { it.copy(protectHeartRateSharing = sharedPref.getBoolean(key, true)) }
         }
         if (key == "takeover_when_voip_answered") {
             _uiState.update { it.copy(takeoverWhenVoipAnswered = sharedPref.getBoolean(key, true)) }
@@ -93,6 +98,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     sharedPreferences.getBoolean("takeover_when_ringing_call", true)),
                 takeoverWhenMediaStart = sharedPreferences.getBoolean("takeover_when_media_start", true),
                 holdPlaybackUntilConnected = sharedPreferences.getBoolean("hold_playback_until_connected", false),
+                protectHeartRateSharing = HeartRateSharingPrefs.protectFromHandover(getApplication()),
                 conversationalAwarenessVolume = sharedPreferences.getInt("conversational_awareness_volume", 43).toFloat(),
                 connectionSuccessful = sharedPreferences.getBoolean("connection_successful", false),
                 showBottomSheetPopup = sharedPreferences.getBoolean("show_bottom_sheet_popup", false),
@@ -154,6 +160,11 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun setHoldPlaybackUntilConnected(enabled: Boolean) {
         sharedPreferences.edit { putBoolean("hold_playback_until_connected", enabled) }
         _uiState.update { it.copy(holdPlaybackUntilConnected = enabled) }
+    }
+
+    fun setProtectHeartRateSharing(enabled: Boolean) {
+        HeartRateSharingPrefs.setProtectFromHandover(getApplication(), enabled)
+        _uiState.update { it.copy(protectHeartRateSharing = enabled) }
     }
 
     fun setConversationalAwarenessVolume(volume: Float) {

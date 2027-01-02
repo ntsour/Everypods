@@ -33,4 +33,15 @@ class LegacyHandoverRequestTest {
     @Test fun grantYields() {
         assertEquals(Action.Yield, LegacyHandoverRequest.resolve(Kind.DISCONNECT) { GrantDecision.Grant })
     }
+
+    @Test fun requestTakeIsManual() {
+        assertEquals(HandoverIntent.MANUAL, LegacyHandoverRequest.intentFor(Kind.TAKE))
+    }
+
+    @Test fun onlyAHolderWithTheSwitchOffSaysSo() {
+        assertEquals(true, LegacyHandoverRequest.answersHandoverOff(switchedOn = false, handoverReady = true, holdsAirPods = true))
+        assertEquals(false, LegacyHandoverRequest.answersHandoverOff(switchedOn = true, handoverReady = true, holdsAirPods = true))
+        assertEquals(false, LegacyHandoverRequest.answersHandoverOff(switchedOn = false, handoverReady = false, holdsAirPods = true))
+        assertEquals(false, LegacyHandoverRequest.answersHandoverOff(switchedOn = false, handoverReady = true, holdsAirPods = false))
+    }
 }

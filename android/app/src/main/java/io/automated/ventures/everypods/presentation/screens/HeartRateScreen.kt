@@ -44,11 +44,14 @@ fun HeartRateScreen(viewModel: AirPodsViewModel, navController: NavController) {
     val ui by viewModel.uiState.collectAsState()
     val session by viewModel.heartRateState.collectAsState()
     val sharing by viewModel.heartRateSharingState.collectAsState()
+    val loss by viewModel.heartRateLoss.collectAsState()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var method by remember { mutableStateOf(HeartRateSharingPrefs.method(context)) }
     var configuredMethod by remember { mutableStateOf(HeartRateSharingPrefs.configuredMethod(context)) }
     var gymAuto by remember { mutableStateOf(HeartRateSharingPrefs.gymAuto(context)) }
+    var protect by remember { mutableStateOf(HeartRateSharingPrefs.protectFromHandover(context)) }
+    var warn by remember { mutableStateOf(HeartRateSharingPrefs.warnWhenLost(context)) }
     var denied by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
     var pendingMethod by remember { mutableStateOf(method) }
@@ -60,6 +63,8 @@ fun HeartRateScreen(viewModel: AirPodsViewModel, navController: NavController) {
             method = HeartRateSharingPrefs.method(context)
             configuredMethod = HeartRateSharingPrefs.configuredMethod(context)
             gymAuto = HeartRateSharingPrefs.gymAuto(context)
+            protect = HeartRateSharingPrefs.protectFromHandover(context)
+            warn = HeartRateSharingPrefs.warnWhenLost(context)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -110,6 +115,23 @@ fun HeartRateScreen(viewModel: AirPodsViewModel, navController: NavController) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.height(top))
+            loss?.let { lost ->
+                SettingsGroup {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(lost.titleRes()), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.error)
+                        Text(lost.text(context), fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (lost.canResume) Button(onClick = viewModel::takeBackForHeartRate, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(lost.resumeRes()))
+                            }
+                            TextButton(onClick = viewModel::dismissHeartRateLoss, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(android.R.string.ok))
+                            }
+                        }
+                    }
+                }
+            }
             if (!ui.aacpAvailable && !session.running && session.status != HeartRateStatus.RECOVERING && !sharing.active) {
                 Text(stringResource(R.string.requires_aacp_message), fontSize = 16.sp)
             } else if (!supported && !session.running && session.status != HeartRateStatus.RECOVERING && !sharing.active) {
@@ -238,6 +260,32 @@ fun HeartRateScreen(viewModel: AirPodsViewModel, navController: NavController) {
                         }
                         if (configuredMethod != null || sharing.active) Text(stringResource(R.string.hrs_background_hint), fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                SettingsGroup {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.protect_heart_rate), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Switch(checked = protect, onCheckedChange = {
+                                protect = it
+                                HeartRateSharingPrefs.setProtectFromHandover(context, it)
+                            })
+                        }
+                        Text(stringResource(R.string.protect_heart_rate_desc), fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                }
+                SettingsGroup {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.warn_heart_rate_lost), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Switch(checked = warn, onCheckedChange = {
+                                warn = it
+                                HeartRateSharingPrefs.setWarnWhenLost(context, it)
+                            })
+                        }
+                        Text(stringResource(R.string.warn_heart_rate_lost_desc), fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                     }
                 }
                 SettingsHeading(stringResource(R.string.ui_automation))

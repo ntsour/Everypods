@@ -26,6 +26,8 @@ class AudioRestartFenceTest {
         var failResolve = false
         var authorize: () -> Boolean = { true }
         var inCommand: () -> Unit = {}
+        val timeouts = mutableListOf<() -> Unit>()
+        override fun scheduleCommandTimeout(delayMs: Long, callback: () -> Unit) { timeouts.add(callback) }
         val queries = ArrayDeque<(AudioConnectionCoordinator.Evidence) -> Unit>()
         val outcomes = mutableListOf<AudioConnectionCoordinator.Result>()
         override fun loadPendingCommand() = store.load()
@@ -186,6 +188,22 @@ class AudioRestartFenceTest {
         assertEquals(0, port.commands)
         assertNull(store.load())
         assertFalse(driver.hasUnresolvedCommand())
+    }
+
+    @Test fun `restored command is released after the full timeout and a new press connects`() {
+        val store = AudioCommandFenceStore(prefs)
+        assertNotNull(store.begin("headset"))
+        val port = Port(AudioCommandFenceStore(prefs))
+        val driver = AudioConnectionDriver(AudioConnectionCoordinator(), port)
+        driver.reconcilePending()
+        port.reply(AudioConnectionCoordinator.Profile.DISCONNECTED)
+        assertTrue(driver.hasUnresolvedCommand())
+        port.timeouts.single().invoke()
+        port.reply(AudioConnectionCoordinator.Profile.DISCONNECTED)
+        assertFalse(driver.hasUnresolvedCommand())
+        assertEquals(0, port.commands)
+        driver.submit(intent(1))
+        assertEquals(1, port.commands)
     }
 
 }

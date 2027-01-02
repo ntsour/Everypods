@@ -21,7 +21,9 @@ class AudioConnectionCoordinator(private val maxPassiveCommands: Int = 2) {
     data class Snapshot(val phase: Phase = Phase.IDLE, val intent: Intent? = null,
                         val commands: Int = 0, val unresolved: Boolean = false,
                         val observedConnecting: Boolean = false, val commandIntentId: Long? = null,
-                        val result: Result? = null)
+                        val result: Result? = null,
+                        /** The command is older than Android's own connect timeout (see [commandExpired]). */
+                        val commandExpired: Boolean = false)
     sealed interface Effect {
         data class QueryProfile(val headset: String) : Effect
         data class Coordinate(val intentId: Long, val commandNumber: Int) : Effect
@@ -77,7 +79,8 @@ class AudioConnectionCoordinator(private val maxPassiveCommands: Int = 2) {
                 return listOf(Effect.Outcome(intent.id, Result.UNRESOLVED))
             }
             snapshot = Snapshot(Phase.RECONCILING, intent, unresolved = true,
-                observedConnecting = old.observedConnecting, commandIntentId = old.commandIntentId)
+                observedConnecting = old.observedConnecting, commandIntentId = old.commandIntentId,
+                commandExpired = old.commandExpired)
             return replaced + Effect.QueryProfile(intent.headset)
         }
         snapshot = Snapshot(Phase.ASSESSING, intent)
@@ -109,7 +112,7 @@ class AudioConnectionCoordinator(private val maxPassiveCommands: Int = 2) {
         }
         val limit = if (intent.trigger == Trigger.PASSIVE) maxPassiveCommands else 2
         if (snapshot.commands >= limit) return finish(Result.FAILED_PROFILE)
-        snapshot = snapshot.copy(phase = Phase.CONNECTING, commands = snapshot.commands + 1, unresolved = true, observedConnecting = false, commandIntentId = intent.id)
+        snapshot = snapshot.copy(phase = Phase.CONNECTING, commands = snapshot.commands + 1, unresolved = true, observedConnecting = false, commandIntentId = intent.id, commandExpired = false)
         return listOf(Effect.Connect(intent.id, intent.headset))
     }
 
@@ -147,6 +150,15 @@ class AudioConnectionCoordinator(private val maxPassiveCommands: Int = 2) {
         return listOf(Effect.QueryProfile(intent.headset))
     }
 
+    /**
+     * Android must have ended the outstanding command by now. From here on a fresh DISCONNECTED answer is its
+     * outcome, even if CONNECTING was never seen: both broadcasts can arrive after the attempt is over, and without
+     * this no later intent could ever connect (2 January 2027: blocked for 2.5 hours, also across restarts).
+     */
+    @Synchronized fun commandExpired() {
+        if (snapshot.unresolved) snapshot = snapshot.copy(commandExpired = true)
+    }
+
     /** Broadcasts are untagged and may be stale: reconcile through a fresh query. */
     @Synchronized fun observedProfile(headset: String, profile: Profile): List<Effect> {
         val intent = snapshot.intent ?: return emptyList()
@@ -169,7 +181,7 @@ class AudioConnectionCoordinator(private val maxPassiveCommands: Int = 2) {
             }
             Profile.DISCONNECTED -> {
                 // A query directly after dispatch may still show the previous state.
-                if (snapshot.unresolved && !snapshot.observedConnecting) return emptyList()
+                if (snapshot.unresolved && !snapshot.observedConnecting && !snapshot.commandExpired) return emptyList()
                 val wasUnresolved = snapshot.unresolved
                 val wasCurrentCommand = snapshot.commandIntentId == intent.id
                 snapshot = snapshot.copy(unresolved = false, commandIntentId = null)

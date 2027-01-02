@@ -137,6 +137,8 @@ object PlaybackHold {
     private const val USER_CANCEL_SUPPRESS_MS = 5_000L
     /** Delay between our pause key and abandoning focus on stay-paused. */
     private const val PAUSE_BEFORE_ABANDON_MS = 250L
+    /** A connection that ends within this time never really succeeded. */
+    private const val SETTLE_MS = 5_000L
     private const val PREF_MUTED = "playback_hold_muted"
 
     private val _status = MutableStateFlow<HoldStatus?>(null)
@@ -162,6 +164,7 @@ object PlaybackHold {
     private var holdToken = 0
     private var focusGrantedAt = 0L
     private var reholdsUsed = 0
+    private var settleUntil = 0L
     @Volatile private var kind = HoldKind.MEDIA
 
     /** True from [start] / [startCall] until the hold is released or cancelled. */
@@ -286,6 +289,7 @@ object PlaybackHold {
         focusRequest = req
         focusGrantedAt = now
         reholdsUsed = 0
+        settleUntil = 0L
         mac = deviceMac
         kind = HoldKind.MEDIA
         profileConnecting = false
@@ -322,6 +326,7 @@ object PlaybackHold {
      * next try connected in 90 ms on 29 Nov); after that, show the failure.
      */
     fun onA2dpDisconnected(deviceMac: String) = onMain {
+        if (!active && deviceMac.equals(mac, true)) droppedAfterRelease()
         if (!active || !deviceMac.equals(mac, true)) return@onMain
         val wasConnecting = profileConnecting
         profileConnecting = false
@@ -336,6 +341,19 @@ object PlaybackHold {
             Log.d(TAG, "retrying once at once")
             retry()
         }
+    }
+
+    /**
+     * The AirPods left just after they connected: the other device can take them back within a second (2 January
+     * 2027). Its video must not go on without them, and the user should know.
+     */
+    private fun droppedAfterRelease(): Boolean {
+        if (SystemClock.uptimeMillis() >= settleUntil) return false
+        settleUntil = 0L
+        handler.removeCallbacks(safetyNet)
+        Log.w(TAG, "the AirPods left just after they connected; not resuming")
+        ServiceManager.getService()?.onAirPodsLeftAfterHold()
+        return true
     }
 
     /** A2DP profile reported STATE_CONNECTED for our MAC. */
@@ -582,6 +600,7 @@ object PlaybackHold {
             MediaController.iPausedTheMedia = true
             return
         } else {
+            settleUntil = SystemClock.uptimeMillis() + SETTLE_MS
             release(replaySafetyNet = true)
         }
         // Leave CONNECTED published briefly so the overlay can show it, then clear —
@@ -685,15 +704,20 @@ object PlaybackHold {
         }
         Log.d(TAG, "released (safetyNet=$replaySafetyNet)")
         if (replaySafetyNet) {
-            handler.postDelayed({
-                val am = audioManager ?: return@postDelayed
-                if (!am.isMusicActive) {
-                    Log.d(TAG, "safety net: music not active ${SAFETY_NET_DELAY_MS}ms after release → sendPlay(force)")
-                    MediaController.sendPlay(force = true, routeToRelay = false)
-                } else {
-                    Log.d(TAG, "safety net: music resumed by itself")
-                }
-            }, SAFETY_NET_DELAY_MS)
+            handler.removeCallbacks(safetyNet)
+            handler.postDelayed(safetyNet, SAFETY_NET_DELAY_MS)
+        }
+    }
+
+    private val safetyNet = Runnable {
+        val am = audioManager ?: return@Runnable
+        // Bluetooth notices can come late: ask, unless this release was for the speaker.
+        if (settleUntil != 0L && ServiceManager.getService()?.isA2dpConnected() == false && droppedAfterRelease()) return@Runnable
+        if (!am.isMusicActive) {
+            Log.d(TAG, "safety net: music not active ${SAFETY_NET_DELAY_MS}ms after release → sendPlay(force)")
+            MediaController.sendPlay(force = true, routeToRelay = false)
+        } else {
+            Log.d(TAG, "safety net: music resumed by itself")
         }
     }
 

@@ -148,6 +148,9 @@ class AirPodsViewModel(
         source: io.automated.ventures.everypods.automation.HeartRateSource =
             io.automated.ventures.everypods.automation.HeartRateSource.HEART_RATE_SCREEN,
     ) = service.startHeartRateSharingFrom(method, source)
+    val heartRateLoss = service.heartRateLoss
+    fun takeBackForHeartRate() = service.takeBackForHeartRate()
+    fun dismissHeartRateLoss() = service.dismissHeartRateLoss()
     /** Shared shortcut start step (see AirPodsService.ensureHeartRateStarted). */
     fun ensureHeartRateStarted(source: io.automated.ventures.everypods.automation.HeartRateSource) =
         service.ensureHeartRateStarted(source)

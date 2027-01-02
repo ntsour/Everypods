@@ -885,6 +885,12 @@ private fun ConnectionContent(state: AirPodsUiState, appState: AppSettingsUiStat
                 checked = appState.holdPlaybackUntilConnected, onCheckedChange = appSettingsViewModel::setHoldPlaybackUntilConnected, enabled = appState.takeoverWhenMediaStart && !handoverTemporarilyPaused)
         } }
         if (appState.takeoverWhenMediaStart) io.automated.ventures.everypods.presentation.components.MediaHandoverAccessNotice()
+        if (state.instance?.model?.capabilities?.contains(Capability.HRM) == true) {
+            AnchorWrapper("protect_heart_rate") { rowModifier -> Box(rowModifier) {
+                StyledToggle(label = stringResource(R.string.protect_heart_rate), description = stringResource(R.string.protect_heart_rate_desc),
+                    checked = appState.protectHeartRateSharing, onCheckedChange = appSettingsViewModel::setProtectHeartRateSharing, enabled = handoverAvailable)
+            } }
+        }
     } }
     AnchorWrapper("ear_detection") { modifier -> SettingsSection(stringResource(R.string.ear_detection), modifier) {
         StyledToggle(label = stringResource(R.string.ear_detection), checked = state.automaticEarDetectionEnabled,

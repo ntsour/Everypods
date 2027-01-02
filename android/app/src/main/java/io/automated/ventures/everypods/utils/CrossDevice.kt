@@ -106,6 +106,13 @@ enum class CrossDevicePackets(val packet: ByteArray) {
     REQUEST_TAKEOVER(byteArrayOf(0x00, 0x02, 0x00, 0x05)),
     COURTESY_GRANT(byteArrayOf(0x00, 0x06, 0x00, 0x00)),
     COURTESY_DENY(byteArrayOf(0x00, 0x06, 0x00, 0x01)),
+    // The sender shares the heart rate and keeps the AirPods, or no longer does (docs/dev/heart-rate-hold.md).
+    HEART_RATE_HOLD_ACTIVE(byteArrayOf(0x00, 0x03, 0x00, 0x04)),
+    HEART_RATE_HOLD_IDLE(byteArrayOf(0x00, 0x03, 0x00, 0x05)),
+    // The user takes the AirPods by hand. Sent only to a peer that announced HEART_RATE_HOLD_ACTIVE.
+    REQUEST_TAKE(byteArrayOf(0x00, 0x02, 0x00, 0x06)),
+    // The holder's answer to a request while its "Handover to other devices" is off. Older versions ignore it.
+    HANDOVER_OFF(byteArrayOf(0x00, 0x06, 0x00, 0x02)),
 }
 
 object CrossDevice {
@@ -671,8 +678,34 @@ object CrossDevice {
             peerOwnershipStore.invalidate(mac)
             Log.d(TAG, "[$mac] peer ownership is UNKNOWN until a fresh status arrives")
             callRelay.linkDown(mac)
+            heartRateNotice.linkChanged(mac)
+            heartRateHolders.remove(mac.uppercase())
         }
         refreshCallRelay()
+    }
+
+    /** Linked peers that share the heart rate and keep the AirPods for it, by uppercase address. */
+    private val heartRateHolders: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun keepsForHeartRate(mac: String): Boolean = mac.uppercase() in heartRateHolders
+
+    private val heartRateNotice = io.automated.ventures.everypods.utils.peer.HeartRateHoldNotice { mac, active ->
+        Log.d(TAG, "[$mac] telling this peer: heart rate ${if (active) "keeps the AirPods here" else "no longer keeps the AirPods"}")
+        sendTo(mac, if (active) CrossDevicePackets.HEART_RATE_HOLD_ACTIVE.packet else CrossDevicePackets.HEART_RATE_HOLD_IDLE.packet)
+    }
+
+    /** Tells the linked peers when heart rate sharing starts or stops keeping the AirPods here. */
+    fun refreshHeartRateHold() {
+        val service = ServiceManager.getService() ?: return
+        runCatching {
+            heartRateNotice.update(configuredPeers.filter(::isConnectedTo).toSet(), service::heartRateKeepsAirPodsFrom)
+        }.onFailure { Log.w(TAG, "heart rate notice failed", it) }
+    }
+
+    /** [mac] has a new link: it knows nothing yet. */
+    private fun announceHeartRateHold(mac: String) {
+        heartRateNotice.linkChanged(mac)
+        refreshHeartRateHold()
     }
 
     /** Passes "another device holds the AirPods in a call" to the computers (PeerCallRelay). */
@@ -1592,8 +1625,19 @@ object CrossDevice {
                 else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
             ServiceManager.getService()?.resendHolderEarState(address)
             startLeV2(address, hello, central = false)
+            announceHeartRateHold(address)
             refreshCallRelay()  // a computer that just linked hears about a call already running elsewhere
             shareAirPodsKeys(address)
+        }
+
+        override fun onSessionRenewed(address: String) {
+            Log.d(TAG, "[$address] said HELLO again; repeating what it must know")
+            PeerGattServer.send(address,
+                if (ServiceManager.getService()?.holdsAirPods() == true) CrossDevicePackets.AIRPODS_CONNECTED.packet
+                else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
+            announceHeartRateHold(address)
+            callRelay.linkDown(address)
+            refreshCallRelay()
         }
 
         override fun onLegacyPacket(address: String, packet: ByteArray) = processPacket(packet, address)
@@ -1666,6 +1710,7 @@ object CrossDevice {
                 if (ServiceManager.getService()?.holdsAirPods() == true) CrossDevicePackets.AIRPODS_CONNECTED.packet
                 else CrossDevicePackets.AIRPODS_DISCONNECTED.packet)
             ServiceManager.getService()?.resendHolderEarState(address)
+            announceHeartRateHold(address)
             startLeV2(address, hello, central = true)
         }
 
@@ -1755,6 +1800,7 @@ object CrossDevice {
                 CrossDevicePackets.AIRPODS_DISCONNECTED.packet
         )
         ServiceManager.getService()?.resendHolderEarState(addr)
+        announceHeartRateHold(addr)
         runCatching { socket.remoteDevice.address }.getOrNull()?.let { shareAirPodsKeys(it) }
 
         // Server-side keep-alive: when this device is "server only" (role election
@@ -1875,7 +1921,7 @@ object CrossDevice {
             return
         }
         val action = LegacyHandoverRequest.resolve(kind) { intent ->
-            service?.peerHandoverDecision(intent) ?: GrantDecision.Grant
+            service?.peerHandoverDecision(intent, sourceMac) ?: GrantDecision.Grant
         }
         // A call refusal takes the pre-existing path unchanged: disconnectForCD() applies the
         // call-hold veto itself (it broadcasts AIRPODS_CONNECTED and keeps the AirPods).
@@ -1885,12 +1931,14 @@ object CrossDevice {
             action == LegacyHandoverRequest.Action.Yield || callVeto -> {
                 Log.d(TAG, "[$sourceMac] $kind — releasing AirPods (eagerly marking peer as holder)")
                 holders.add(sourceMac)
+                if (kind == LegacyHandoverRequest.Kind.TAKE && !callVeto) service?.onHeartRateTakenByHand(sourceMac)
                 service?.markPeerTakeoverAttempt()
                 service?.disconnectForCD()
             }
             action is LegacyHandoverRequest.Action.ReplyStillHeld -> {
                 Log.d(TAG, "[$sourceMac] $kind denied (${action.reason}) — keeping AirPods, broadcasting AIRPODS_CONNECTED")
                 notifyConnected()   // broadcast, like the former call-hold veto
+                if (action.reason == GrantDenial.HEART_RATE) service?.askAboutHeartRate(sourceMac)
             }
         }
     }
@@ -1900,11 +1948,16 @@ object CrossDevice {
             Log.w(TAG, "Ignoring packet from peer without an authorized coordination capability")
             return
         }
-        if (raw.contentEquals(CrossDevicePackets.REQUEST_HANDOVER.packet) || raw.contentEquals(CrossDevicePackets.REQUEST_DISCONNECT.packet)) {
-            val allowsHandover = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("cross_device_enabled", true) &&
-                io.automated.ventures.everypods.relay.DeviceConnectionStore(context).handoverReady(sourceMac)
-            if (!allowsHandover) {
-                Log.i(TAG, "[$sourceMac] Ignoring handover request: no enabled BT handover connection")
+        if (raw.contentEquals(CrossDevicePackets.REQUEST_HANDOVER.packet) || raw.contentEquals(CrossDevicePackets.REQUEST_DISCONNECT.packet) ||
+            raw.contentEquals(CrossDevicePackets.REQUEST_TAKE.packet)) {
+            val switchedOn = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("cross_device_enabled", true)
+            val ready = io.automated.ventures.everypods.relay.DeviceConnectionStore(context).handoverReady(sourceMac)
+            if (!switchedOn || !ready) {
+                Log.i(TAG, "[$sourceMac] Ignoring handover request: switchedOn=$switchedOn ready=$ready")
+                val holding = ServiceManager.getService()?.holdsAirPods() == true
+                if (LegacyHandoverRequest.answersHandoverOff(switchedOn, ready, holding)) {
+                    sendTo(sourceMac, CrossDevicePackets.HANDOVER_OFF.packet)
+                }
                 return
             }
         }
@@ -1914,6 +1967,21 @@ object CrossDevice {
                 handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.HANDOVER, sourceMac)
             raw.contentEquals(CrossDevicePackets.REQUEST_DISCONNECT.packet) ->
                 handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.DISCONNECT, sourceMac)
+            raw.contentEquals(CrossDevicePackets.REQUEST_TAKE.packet) ->
+                handleLegacyHandoverRequest(LegacyHandoverRequest.Kind.TAKE, sourceMac)
+            raw.contentEquals(CrossDevicePackets.HANDOVER_OFF.packet) -> {
+                Log.i(TAG, "[$sourceMac] keeps the AirPods: its handover is off")
+                ServiceManager.getService()?.onPeerHandoverOff(sourceMac)
+            }
+            raw.contentEquals(CrossDevicePackets.HEART_RATE_HOLD_ACTIVE.packet) -> {
+                if (heartRateHolders.add(sourceMac.uppercase())) Log.d(TAG, "[$sourceMac] shares the heart rate and keeps the AirPods")
+            }
+            raw.contentEquals(CrossDevicePackets.HEART_RATE_HOLD_IDLE.packet) -> {
+                if (heartRateHolders.remove(sourceMac.uppercase())) {
+                    Log.d(TAG, "[$sourceMac] no longer keeps the AirPods for the heart rate")
+                    ServiceManager.getService()?.onPeerHeartRateReleased()
+                }
+            }
             raw.contentEquals(CrossDevicePackets.AIRPODS_CONNECTED.packet) -> {
                 holders.add(sourceMac)
                 ownershipObservations[sourceMac.uppercase()] =

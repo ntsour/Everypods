@@ -5,6 +5,22 @@ version a few days later.
 
 ## Unreleased · Android
 
+- New: while you share your heart rate, another device must ask before it takes
+  the AirPods. A pop-up offers **Release** or **Ignore**, and the other device can
+  still take them by hand. On by default: **Connection → Protect heart rate
+  sharing**. Update EveryPods on all your devices for this.
+- New: an alert when reading or sharing your heart rate stops and you didn't stop
+  it: another device has the AirPods, they're out of your ears or in the case, or
+  the receiver is gone. It says why and offers to go on. Option: **Warn when heart
+  rate is lost**, on by default.
+- Fixed: after a connection attempt that Android ended while the phone was busy,
+  EveryPods could stop connecting the AirPods altogether, even after a restart.
+- Fixed: when the other device took the AirPods back right after a move, the video
+  went on without them. Now it stays paused and a pop-up offers **Retry**.
+- The "moved to another device" pop-up shows only once the AirPods have left.
+- **Reconnect to last device** says why it can't get the AirPods, for example that
+  **Handover to other devices** is off on the device that has them. Update
+  EveryPods on both devices for this.
 - Removed Find my Case. A closed case stops the signal it relied on, so it
   couldn't find AirPods that were put away.
 - **Grant required permissions** no longer asks for location. Only Gym automation
